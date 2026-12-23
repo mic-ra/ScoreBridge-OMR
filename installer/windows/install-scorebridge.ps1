@@ -99,8 +99,18 @@ function Find-ExistingNode {
 
 $stagingDir = Join-Path ([System.IO.Path]::GetTempPath()) ("scorebridge-setup-" + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $stagingDir -Force | Out-Null
+New-Item -ItemType Directory -Path $RuntimeRoot -Force | Out-Null
+$logPath = Join-Path $RuntimeRoot 'install.log'
+$transcriptStarted = $false
+$exitCode = 0
 
 try {
+  try {
+    Start-Transcript -LiteralPath $logPath -Append -Force | Out-Null
+    $transcriptStarted = $true
+  } catch {
+    # Continue even if transcript cannot be opened
+  }
   $tempRoot = Join-Path $RuntimeRoot 'tmp'
   $tessdataDir = Join-Path $PluginDir 'tessdata'
   $nodeDir = Join-Path $RuntimeRoot 'node'
@@ -167,19 +177,31 @@ try {
     if (-not $asset) {
       throw "Kein Windows-ZIP-Asset in Poppler-Release $PopplerReleaseTag gefunden."
     }
-    Assert-HttpsUrl $asset.browser_download_url
-    $popplerZipPath = Join-Path $stagingDir $asset.name
-    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $popplerZipPath -UseBasicParsing
 
     $expectedPopplerSha = $PopplerSha256
     if ([string]::IsNullOrWhiteSpace($expectedPopplerSha) -and $asset.PSObject.Properties['digest'] -and $asset.digest -match '^sha256:([a-fA-F0-9]{64})$') {
       $expectedPopplerSha = $Matches[1]
     }
-    if (-not [string]::IsNullOrWhiteSpace($expectedPopplerSha)) {
-      Assert-Sha256 -Path $popplerZipPath -ExpectedHex $expectedPopplerSha -Label $asset.name
-    } else {
-      throw "Keine SHA-256-Prüfsumme für $($asset.name) verfügbar. Bitte -PopplerSha256 angeben."
+    if ([string]::IsNullOrWhiteSpace($expectedPopplerSha)) {
+      # Older release tags (e.g. 2024) predate GitHub asset digests; fall back to latest release over HTTPS (still requires verified SHA-256 digest).
+      Write-Host (Msg "  No SHA-256 digest on $PopplerReleaseTag; checking latest release..." "  Keine SHA-256-Prüfsumme bei $PopplerReleaseTag hinterlegt; prüfe neuestes Release...")
+      $latestApiUrl = 'https://api.github.com/repos/oschwartz10612/poppler-windows/releases/latest'
+      Assert-HttpsUrl $latestApiUrl
+      $latestRelease = Invoke-RestMethod -Uri $latestApiUrl -Headers @{ 'User-Agent' = 'ScoreBridgeOMR-Installer' } -UseBasicParsing
+      $latestAsset = $latestRelease.assets | Where-Object { $_.name -like 'Release-*.zip' } | Select-Object -First 1
+      if ($latestAsset -and $latestAsset.PSObject.Properties['digest'] -and $latestAsset.digest -match '^sha256:([a-fA-F0-9]{64})$') {
+        $asset = $latestAsset
+        $expectedPopplerSha = $Matches[1]
+      }
     }
+    if ([string]::IsNullOrWhiteSpace($expectedPopplerSha)) {
+      throw (Msg "No SHA-256 checksum available for $($asset.name). Pass -PopplerSha256 explicitly." "Keine SHA-256-Prüfsumme für $($asset.name) verfügbar. Bitte -PopplerSha256 angeben.")
+    }
+
+    Assert-HttpsUrl $asset.browser_download_url
+    $popplerZipPath = Join-Path $stagingDir $asset.name
+    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $popplerZipPath -UseBasicParsing
+    Assert-Sha256 -Path $popplerZipPath -ExpectedHex $expectedPopplerSha -Label $asset.name
 
     if (Test-Path -LiteralPath $popplerDir) { Remove-Item -LiteralPath $popplerDir -Recurse -Force }
     Expand-Archive -LiteralPath $popplerZipPath -DestinationPath $popplerDir -Force
@@ -272,8 +294,17 @@ try {
 
   Write-Host ""
   Write-Host (Msg "Installation completed! Enable 'ScoreBridge OMR (Offline)' in MuseScore -> Plugins -> Plugin Manager." "Installation erfolgreich abgeschlossen! Aktiviere 'ScoreBridge OMR (Offline)' in MuseScore -> Plugins -> Plugin-Verwaltung.")
+} catch {
+  $exitCode = 1
+  Write-Host ""
+  Write-Host ((Msg 'ERROR: ' 'FEHLER: ') + $_.Exception.Message) -ForegroundColor Red
+  Write-Host ((Msg 'Log file: ' 'Protokolldatei: ') + $logPath) -ForegroundColor Yellow
 } finally {
+  if ($transcriptStarted) {
+    try { Stop-Transcript | Out-Null } catch { }
+  }
   if (Test-Path -LiteralPath $stagingDir) {
     Remove-Item -LiteralPath $stagingDir -Recurse -Force -ErrorAction SilentlyContinue
   }
 }
+exit $exitCode

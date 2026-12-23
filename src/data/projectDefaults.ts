@@ -305,6 +305,14 @@ export const DEFAULT_PROJECT_STATE: ProjectState = {
   ],
   changelog: [
     {
+      id: 'chg-73',
+      timestamp: '2026-12-23 12:16',
+      version: '1.0.0',
+      summary:
+        'Windows-Installer gegen lautlose Abbrüche gehärtet (`installer/windows/install-scorebridge.ps1` & `ScoreBridgeOMR.iss`): (1) `Start-Transcript` protokolliert den gesamten Installationslauf dauerhaft nach `%LOCALAPPDATA%\\ScoreBridgeOMR\\install.log`, Fehler geben Klartext + Exit-Code `1` aus. (2) `ScoreBridgeOMR.iss` prüft den Exit-Code des PowerShell-Skripts in `CurStepChanged(ssPostInstall)` und zeigt bei Fehlern eine Dialogmeldung mit Verweis auf `install.log`. (3) Wenn ein älteres Poppler-Release-Tag (`v24.08.0-0`) kein GitHub-`digest`-Feld (`sha256:`) liefert, prüft der Installer automatisch `releases/latest` über HTTPS (weiterhin mit zwingender 64-Hex-SHA-256-Prüfung vor dem Entpacken).',
+      author: 'ScoreBridge Studio',
+    },
+    {
       id: 'chg-72',
       timestamp: '2026-12-23 11:53',
       version: '1.0.0',

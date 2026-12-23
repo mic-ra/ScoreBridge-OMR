@@ -29,18 +29,14 @@ Name: "german"; MessagesFile: "compiler:Languages\German.isl"
 [CustomMessages]
 english.SetupStatusMsg=Installing Node.js, Poppler, OCR language data (DE/EN), and user access rights...
 german.SetupStatusMsg=Installiere Node.js, Poppler, OCR-Sprachdaten (DE/EN) und Benutzer-Zugriffsrechte...
+english.SetupScriptFailed=The component setup script failed (exit code %1).%n%nPlease check the log file:%n%2
+german.SetupScriptFailed=Die Komponenten-Installation ist fehlgeschlagen (Exit-Code %1).%n%nBitte prüfe die Protokolldatei:%n%2
 
 [Files]
 Source: "..\..\dist-plugin\ScoreBridgeOMR.qml"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\dist-plugin\omr-bridge-cli.mjs"; DestDir: "{app}"; Flags: ignoreversion
 Source: "install-scorebridge.ps1"; DestDir: "{app}\setup"; Flags: ignoreversion
 Source: "uninstall-cleanup.ps1"; DestDir: "{app}\setup"; Flags: ignoreversion
-
-[Run]
-Filename: "powershell.exe"; \
-  Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\setup\install-scorebridge.ps1"" -SourceDir ""{app}"" -PluginDir ""{app}"" -UiLanguage ""{code:GetUiLanguageCode}"""; \
-  StatusMsg: "{cm:SetupStatusMsg}"; \
-  Flags: waituntilterminated
 
 [UninstallRun]
 Filename: "powershell.exe"; \
@@ -54,4 +50,25 @@ begin
     Result := 'de'
   else
     Result := 'en';
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Params: String;
+  ResultCode: Integer;
+  LogFile: String;
+begin
+  if CurStep = ssPostInstall then
+  begin
+    WizardForm.StatusLabel.Caption := CustomMessage('SetupStatusMsg');
+    Params := '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\setup\install-scorebridge.ps1') +
+              '" -SourceDir "' + ExpandConstant('{app}') +
+              '" -PluginDir "' + ExpandConstant('{app}') +
+              '" -UiLanguage "' + GetUiLanguageCode('') + '"';
+    LogFile := ExpandConstant('{localappdata}\ScoreBridgeOMR\install.log');
+    if not Exec('powershell.exe', Params, '', SW_SHOW, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
+    begin
+      MsgBox(FmtMessage(CustomMessage('SetupScriptFailed'), [IntToStr(ResultCode), LogFile]), mbError, MB_OK);
+    end;
+  end;
 end;
