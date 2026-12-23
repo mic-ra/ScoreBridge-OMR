@@ -1,7 +1,6 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import QtQuick.Dialogs
 import MuseScore 3.0
 import FileIO 3.0
 
@@ -14,6 +13,8 @@ MuseScore {
     categoryCode: "import-export"
     requiresScore: false
 
+    implicitWidth: 600
+    implicitHeight: 460
     width: 600
     height: 460
 
@@ -22,6 +23,8 @@ MuseScore {
     property string statusKey: "ready"
     property string statusArg: ""
     property bool runtimeConfigLoaded: false
+    property bool updatingSelectors: false
+    property var activeSheetPicker: null
 
     property string selectedFilePath: ""
     property string engineMode: "classical-cv-offline"
@@ -38,12 +41,23 @@ MuseScore {
     property string cliScriptPath: resolveLocalPath(Qt.resolvedUrl("omr-bridge-cli.mjs").toString())
     property string runtimeConfigPath: resolveLocalPath(Qt.resolvedUrl("runtime-config.json").toString())
 
+    SystemPalette {
+        id: sysPalette
+        colorGroup: SystemPalette.Active
+    }
+
     FileIO {
         id: tempHelper
+        onError: function(msg) {
+            // Ignored: tempPath lookup errors are handled safely by path validation
+        }
     }
 
     FileIO {
         id: configHelper
+        onError: function(msg) {
+            // Optional runtime-config.json missing or unreadable -> keep defaults
+        }
     }
 
     QProcess {
@@ -51,8 +65,15 @@ MuseScore {
     }
 
     Component.onCompleted: {
-        loadRuntimeConfig();
-        runtimeConfigLoaded = true;
+        syncSelectors();
+    }
+
+    onRun: {
+        if (!runtimeConfigLoaded) {
+            loadRuntimeConfig();
+            runtimeConfigLoaded = true;
+        }
+        syncSelectors();
     }
 
     Timer {
@@ -84,12 +105,31 @@ MuseScore {
         statusArg = arg ? ("" + arg) : "";
     }
 
+    function syncSelectors() {
+        updatingSelectors = true;
+        try {
+            uiLangSelector.currentIndex = uiLanguage === "de" ? 1 : 0;
+            lyricLangSelector.currentIndex = lyricLang === "deu" ? 1 : (lyricLang === "eng" ? 2 : 0);
+            if (defaultClef === "treble") {
+                clefSelector.currentIndex = 1;
+            } else if (defaultClef === "bass") {
+                clefSelector.currentIndex = 2;
+            } else {
+                clefSelector.currentIndex = 0;
+            }
+        } finally {
+            updatingSelectors = false;
+        }
+    }
+
     function getStatusText() {
         switch (statusKey) {
             case "ready":
                 return tr("Status: Ready — please select a sheet music file.", "Status: Bereit — bitte Notenblatt auswählen.");
             case "fileReady":
                 return tr("Ready for local offline recognition (direct user call, no port).", "Bereit zur lokalen Offline-Erkennung (direkter Benutzer-Aufruf ohne Port).");
+            case "pickerUnavailable":
+                return tr("File dialog is unavailable in this MuseScore build. Please paste or type the full file path above.", "Der Dateidialog ist in dieser MuseScore-Version nicht verfügbar. Bitte füge den vollständigen Dateipfad oben direkt ein.");
             case "invalidPath":
                 return tr("File path is invalid or contains unsupported special characters.", "Dateipfad ungültig oder enthält nicht unterstützte Sonderzeichen.");
             case "invalidCliPath":
@@ -117,228 +157,290 @@ MuseScore {
         }
     }
 
-    FileDialog {
-        id: sheetPicker
-        title: tr("Select sheet music (image or PDF)", "Notenblatt (Bild oder PDF) auswählen")
-        nameFilters: [tr("Sheet Music & PDFs (*.png *.jpg *.jpeg *.pdf)", "Notenblätter & PDFs (*.png *.jpg *.jpeg *.pdf)")]
-        onAccepted: {
-            var urlStr = selectedFile.toString();
-            var resolved = resolveLocalPath(urlStr);
-            if (!resolved || !isSafeCliPath(resolved)) {
-                selectedFilePath = "";
-                fileLabel.text = "";
-                runButton.enabled = false;
-                setStatusKey("invalidPath");
-                return;
-            }
-            selectedFilePath = resolved;
-            fileLabel.text = selectedFilePath;
-            runButton.enabled = true;
-            setStatusKey("fileReady");
+    function applySelectedFile(rawValue, updateField) {
+        var resolved = resolveLocalPath("" + (rawValue || "")).replace(/^"|"$/g, "").trim();
+        if (!resolved) {
+            selectedFilePath = "";
+            if (updateField) fileLabel.text = "";
+            runButton.enabled = false;
+            setStatusKey("ready");
+            return;
         }
+        if (!isSafeCliPath(resolved)) {
+            selectedFilePath = "";
+            runButton.enabled = false;
+            setStatusKey("invalidPath");
+            return;
+        }
+        selectedFilePath = resolved;
+        if (updateField) fileLabel.text = selectedFilePath;
+        runButton.enabled = true;
+        setStatusKey("fileReady");
     }
 
-    ColumnLayout {
+    function openSheetPicker() {
+        var picker = activeSheetPicker;
+        if (!picker) {
+            var candidates = ["import QtQuick 2.15; import QtQuick.Dialogs; FileDialog {}", "import QtQuick 2.15; import QtQuick.Dialogs 1.3; FileDialog {}"];
+            for (var i = 0; i < candidates.length; i++) {
+                try {
+                    picker = Qt.createQmlObject(candidates[i], pluginRoot, "ScoreBridgeFilePicker");
+                    if (picker) break;
+                } catch (err) {
+                    picker = null;
+                }
+            }
+            if (!picker) {
+                setStatusKey("pickerUnavailable");
+                return;
+            }
+            picker.accepted.connect(function() {
+                var picked = (typeof picker.selectedFile !== "undefined") ? picker.selectedFile : picker.fileUrl;
+                applySelectedFile(picked ? picked.toString() : "", true);
+            });
+            activeSheetPicker = picker;
+        }
+        try {
+            picker.title = tr("Select sheet music (image or PDF)", "Notenblatt (Bild oder PDF) auswählen");
+        } catch (errTitle) {
+            // Optional title property
+        }
+        try {
+            picker.nameFilters = [tr("Sheet Music & PDFs (*.png *.jpg *.jpeg *.pdf)", "Notenblätter & PDFs (*.png *.jpg *.jpeg *.pdf)")];
+        } catch (errFilters) {
+            // Optional nameFilters property
+        }
+        picker.open();
+    }
+
+    Rectangle {
         anchors.fill: parent
-        anchors.margins: 18
-        spacing: 12
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
-
-            Label {
-                text: settingsOpen
-                    ? tr("Settings", "Einstellungen")
-                    : tr("ScoreBridge OMR — Offline Import", "ScoreBridge OMR — Offline Import")
-                font.pixelSize: 18
-                font.bold: true
-                Layout.fillWidth: true
-            }
-
-            Button {
-                id: settingsToggleButton
-                text: settingsOpen ? tr("Back", "Zurück") : tr("Settings", "Einstellungen")
-                onClicked: {
-                    settingsFeedback = "";
-                    settingsOpen = !settingsOpen;
-                }
-            }
-        }
+        color: sysPalette.window
 
         ColumnLayout {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
+            anchors.fill: parent
+            anchors.margins: 18
             spacing: 12
-            visible: settingsOpen
-
-            Label {
-                text: tr("Choose the display language for the MuseScore plugin. English is the default.", "Wähle die Anzeigesprache des MuseScore-Plugins. Standard ist English.")
-                wrapMode: Text.WordWrap
-                Layout.fillWidth: true
-                opacity: 0.85
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 12
-
-                Label {
-                    text: tr("Language:", "Sprache:")
-                    font.bold: true
-                }
-
-                ComboBox {
-                    id: uiLangSelector
-                    Layout.fillWidth: true
-                    model: ["English", "Deutsch"]
-                    currentIndex: uiLanguage === "de" ? 1 : 0
-                    onActivated: {
-                        var nextLang = currentIndex === 1 ? "de" : "en";
-                        if (nextLang !== uiLanguage) {
-                            uiLanguage = nextLang;
-                            persistUiLanguage(nextLang);
-                        }
-                    }
-                }
-            }
-
-            Label {
-                text: settingsFeedback
-                wrapMode: Text.WordWrap
-                Layout.fillWidth: true
-                opacity: 0.78
-                font.pixelSize: 11
-            }
-
-            Label {
-                text: tr("Note: Changing the plugin display language does not alter OCR recognition languages (DE + EN remain available).", "Hinweis: Die Anzeigesprache ändert nicht die OCR-Erkennungssprachen (DE + EN bleiben verfügbar).")
-                wrapMode: Text.WordWrap
-                Layout.fillWidth: true
-                opacity: 0.72
-                font.pixelSize: 11
-            }
-
-            Item { Layout.fillHeight: true }
-
-            RowLayout {
-                Layout.fillWidth: true
-                Item { Layout.fillWidth: true }
-                Button {
-                    text: tr("Done", "Fertig")
-                    onClicked: {
-                        settingsFeedback = "";
-                        settingsOpen = false;
-                    }
-                }
-            }
-        }
-
-        ColumnLayout {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            spacing: 12
-            visible: !settingsOpen
-
-            Label {
-                text: tr("Select a sheet music image (PNG/JPG) or PDF file. Recognition runs once under your user account via omr-bridge-cli.mjs — no background daemon and no open network port.", "Wähle ein Notenbild (PNG/JPG) oder eine PDF-Datei aus. Die Erkennung läuft einmalig mit deinen Benutzerrechten über omr-bridge-cli.mjs — ohne Hintergrunddienst und ohne offenen Netzwerkport.")
-                wrapMode: Text.WordWrap
-                Layout.fillWidth: true
-                opacity: 0.85
-            }
 
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
 
-                TextField {
-                    id: fileLabel
+                Label {
+                    text: settingsOpen
+                        ? tr("Settings", "Einstellungen")
+                        : tr("ScoreBridge OMR — Offline Import", "ScoreBridge OMR — Offline Import")
+                    color: sysPalette.windowText
+                    font.pixelSize: 18
+                    font.bold: true
                     Layout.fillWidth: true
-                    readOnly: true
-                    placeholderText: tr("No file selected yet…", "Noch keine Datei gewählt...")
                 }
 
                 Button {
-                    text: tr("Browse…", "Datei wählen…")
-                    onClicked: sheetPicker.open()
-                }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 12
-
-                Label { text: tr("Clef:", "Notenschlüssel:") }
-                ComboBox {
-                    id: clefSelector
-                    model: ["auto", "treble", "bass"]
-                    onCurrentTextChanged: defaultClef = currentText
-                }
-
-                CheckBox {
-                    text: tr("Auto-Quantize", "Auto-Quantisierung")
-                    checked: autoQuantize
-                    onCheckedChanged: autoQuantize = checked
-                }
-
-                CheckBox {
-                    text: tr("OCR (Chords/Lyrics)", "OCR (Akkorde/Text)")
-                    checked: enableOcr
-                    onCheckedChanged: enableOcr = checked
-                }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 12
-                enabled: enableOcr
-
-                Label { text: tr("Lyrics language:", "Liedtext-Sprache:") }
-                ComboBox {
-                    id: lyricLangSelector
-                    Layout.fillWidth: true
-                    model: uiLanguage === "de"
-                        ? ["Auto (Deutsch + Englisch)", "Deutsch", "Englisch"]
-                        : ["Auto (German + English)", "German", "English"]
-                    currentIndex: lyricLang === "deu" ? 1 : (lyricLang === "eng" ? 2 : 0)
-                    onActivated: {
-                        lyricLang = currentIndex === 1 ? "deu" : (currentIndex === 2 ? "eng" : "deu+eng");
+                    id: settingsToggleButton
+                    text: settingsOpen ? tr("Back", "Zurück") : tr("Settings", "Einstellungen")
+                    onClicked: {
+                        settingsFeedback = "";
+                        settingsOpen = !settingsOpen;
                     }
                 }
             }
 
-            Label {
-                id: privacyNote
-                text: tr("Protection: No TCP port, no session token in process list, private output file (readable by this user only).", "Schutz: Kein TCP-Port, kein Sitzungs-Token in der Prozessliste, private Ausgabedatei (nur für diesen Benutzer lesbar).")
-                wrapMode: Text.WordWrap
+            ColumnLayout {
                 Layout.fillWidth: true
-                opacity: 0.72
-                font.pixelSize: 11
-            }
+                Layout.fillHeight: true
+                spacing: 12
+                visible: settingsOpen
 
-            Label {
-                id: statusLabel
-                text: getStatusText()
-                wrapMode: Text.WordWrap
-                Layout.fillWidth: true
-            }
-
-            Item { Layout.fillHeight: true }
-
-            RowLayout {
-                Layout.fillWidth: true
-                Item { Layout.fillWidth: true }
-
-                Button {
-                    text: tr("Cancel", "Abbrechen")
-                    onClicked: quit()
+                Label {
+                    text: tr("Choose the display language for the MuseScore plugin. English is the default.", "Wähle die Anzeigesprache des MuseScore-Plugins. Standard ist English.")
+                    color: sysPalette.windowText
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                    opacity: 0.85
                 }
 
-                Button {
-                    id: runButton
-                    text: tr("Recognize & Import Locally", "Lokal erkennen & importieren")
-                    enabled: false
-                    onClicked: startOfflineOmrImport()
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+
+                    Label {
+                        text: tr("Language:", "Sprache:")
+                        color: sysPalette.windowText
+                        font.bold: true
+                    }
+
+                    ComboBox {
+                        id: uiLangSelector
+                        Layout.fillWidth: true
+                        model: ["English", "Deutsch"]
+                        onActivated: function(index) {
+                            if (updatingSelectors) return;
+                            var idx = (typeof index === "number") ? index : currentIndex;
+                            var nextLang = idx === 1 ? "de" : "en";
+                            if (nextLang !== uiLanguage) {
+                                uiLanguage = nextLang;
+                                syncSelectors();
+                                persistUiLanguage(nextLang);
+                            }
+                        }
+                    }
+                }
+
+                Label {
+                    text: settingsFeedback
+                    color: sysPalette.windowText
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                    opacity: 0.78
+                    font.pixelSize: 11
+                }
+
+                Label {
+                    text: tr("Note: Changing the plugin display language does not alter OCR recognition languages (DE + EN remain available).", "Hinweis: Die Anzeigesprache ändert nicht die OCR-Erkennungssprachen (DE + EN bleiben verfügbar).")
+                    color: sysPalette.windowText
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                    opacity: 0.72
+                    font.pixelSize: 11
+                }
+
+                Item { Layout.fillHeight: true }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Item { Layout.fillWidth: true }
+                    Button {
+                        text: tr("Done", "Fertig")
+                        onClicked: {
+                            settingsFeedback = "";
+                            settingsOpen = false;
+                        }
+                    }
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 12
+                visible: !settingsOpen
+
+                Label {
+                    text: tr("Select a sheet music image (PNG/JPG) or PDF file. Recognition runs once under your user account via omr-bridge-cli.mjs — no background daemon and no open network port.", "Wähle ein Notenbild (PNG/JPG) oder eine PDF-Datei aus. Die Erkennung läuft einmalig mit deinen Benutzerrechten über omr-bridge-cli.mjs — ohne Hintergrunddienst und ohne offenen Netzwerkport.")
+                    color: sysPalette.windowText
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                    opacity: 0.85
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    TextField {
+                        id: fileLabel
+                        Layout.fillWidth: true
+                        placeholderText: tr("No file selected yet…", "Noch keine Datei gewählt...")
+                        onTextChanged: applySelectedFile(text, false)
+                    }
+
+                    Button {
+                        text: tr("Browse…", "Datei wählen…")
+                        onClicked: openSheetPicker()
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+
+                    Label {
+                        text: tr("Clef:", "Notenschlüssel:")
+                        color: sysPalette.windowText
+                    }
+                    ComboBox {
+                        id: clefSelector
+                        model: ["auto", "treble", "bass"]
+                        onCurrentTextChanged: {
+                            if (!updatingSelectors && currentText) {
+                                defaultClef = currentText;
+                            }
+                        }
+                    }
+
+                    CheckBox {
+                        text: tr("Auto-Quantize", "Auto-Quantisierung")
+                        checked: autoQuantize
+                        onCheckedChanged: autoQuantize = checked
+                    }
+
+                    CheckBox {
+                        text: tr("OCR (Chords/Lyrics)", "OCR (Akkorde/Text)")
+                        checked: enableOcr
+                        onCheckedChanged: enableOcr = checked
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    enabled: enableOcr
+
+                    Label {
+                        text: tr("Lyrics language:", "Liedtext-Sprache:")
+                        color: sysPalette.windowText
+                    }
+                    ComboBox {
+                        id: lyricLangSelector
+                        Layout.fillWidth: true
+                        model: uiLanguage === "de"
+                            ? ["Auto (Deutsch + Englisch)", "Deutsch", "Englisch"]
+                            : ["Auto (German + English)", "German", "English"]
+                        onModelChanged: syncSelectors()
+                        onActivated: function(index) {
+                            if (updatingSelectors) return;
+                            var idx = (typeof index === "number") ? index : currentIndex;
+                            lyricLang = idx === 1 ? "deu" : (idx === 2 ? "eng" : "deu+eng");
+                        }
+                    }
+                }
+
+                Label {
+                    id: privacyNote
+                    text: tr("Protection: No TCP port, no session token in process list, private output file (readable by this user only).", "Schutz: Kein TCP-Port, kein Sitzungs-Token in der Prozessliste, private Ausgabedatei (nur für diesen Benutzer lesbar).")
+                    color: sysPalette.windowText
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                    opacity: 0.72
+                    font.pixelSize: 11
+                }
+
+                Label {
+                    id: statusLabel
+                    text: getStatusText()
+                    color: sysPalette.windowText
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
+
+                Item { Layout.fillHeight: true }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Item { Layout.fillWidth: true }
+
+                    Button {
+                        text: tr("Cancel", "Abbrechen")
+                        onClicked: quit()
+                    }
+
+                    Button {
+                        id: runButton
+                        text: tr("Recognize & Import Locally", "Lokal erkennen & importieren")
+                        enabled: false
+                        onClicked: startOfflineOmrImport()
+                    }
                 }
             }
         }
@@ -346,6 +448,7 @@ MuseScore {
 
     function resolveLocalPath(urlStr) {
         if (!urlStr || typeof urlStr !== "string") return "";
+        if (urlStr.indexOf("file://") !== 0) return urlStr;
         try {
             var decoded = decodeURIComponent(urlStr).replace(/^file:\/\/(?:\/([A-Za-z]:))?/, "$1");
             if (/[\u0000-\u001F\u007F]/.test(decoded)) return "";
@@ -404,9 +507,9 @@ MuseScore {
                 nodeBinary = cfg.nodePath.trim();
             }
             if (typeof cfg.tempRoot === "string" && isSafeCliPath(cfg.tempRoot)) {
-                var tr = cfg.tempRoot.trim();
-                if (!/(?:^|[\\\/])\.\.(?:$|[\\\/])/.test(tr) && !/\/downloads\//i.test(tr.replace(/\\/g, "/"))) {
-                    configuredTempRoot = tr;
+                var trimmedRoot = cfg.tempRoot.trim();
+                if (!/(?:^|[\\\/])\.\.(?:$|[\\\/])/.test(trimmedRoot) && !/\/downloads\//i.test(trimmedRoot.replace(/\\/g, "/"))) {
+                    configuredTempRoot = trimmedRoot;
                 }
             }
             if (cfg.defaultLyricLang) {

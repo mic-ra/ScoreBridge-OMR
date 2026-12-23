@@ -305,6 +305,14 @@ export const DEFAULT_PROJECT_STATE: ProjectState = {
   ],
   changelog: [
     {
+      id: 'chg-72',
+      timestamp: '2026-12-23 11:53',
+      version: '1.0.0',
+      summary:
+        'MuseScore-4-Plugin-Dialog (`ScoreBridgeOMR.qml` `v1.0.0-offline-cli`) gegen leeres Fenster in MuseScore 4.0–4.6 gehärtet: (1) Top-Level-`import QtQuick.Dialogs` entfernt und `FileDialog` stattdessen lazy über `Qt.createQmlObject` geladen (Qt-6-`selectedFile` mit Fallback auf Qt-5-`fileUrl`); falls das Modul fehlt, erscheint eine klare Meldung und der Dateipfad kann direkt in das Textfeld eingefügt werden. (2) Explizite `implicitWidth`/`implicitHeight`, `SystemPalette`-Hintergrund/Textfarbe für Dunkel- und Hellmodus, `FileIO`-`onError`-Handler, `onRun`-Initialisierung sowie entkoppelte `ComboBox`-Synchronisation (`syncSelectors`) ergänzt. (3) Variablen-Shadowing (`tr` -> `trimmedRoot`) in `loadRuntimeConfig()` beseitigt und `dist-plugin/ScoreBridgeOMR.qml` neu erzeugt.',
+      author: 'ScoreBridge Studio',
+    },
+    {
       id: 'chg-71',
       timestamp: '2026-12-23 11:38',
       version: '1.0.0',
