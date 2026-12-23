@@ -13,6 +13,7 @@ import {
 import { detectInstrumentNamesForSystems } from '../omr/instrumentNameOcr.ts';
 import { detectChordSymbolsForSystems } from '../omr/chordSymbolOcr.ts';
 import { detectLyricsForSystems } from '../omr/lyricOcr.ts';
+import { terminateSharedOcrWorkers } from '../omr/sharedOcrWorker.ts';
 import { getLocalTessdataAvailability, normalizeOcrLanguage } from '../omr/tessdataResolver.ts';
 import { buildFinalScoreFromGuided } from '../utils/guidedScoreBuilder.ts';
 import type { ClefType, GuidedOmrSessionState, LyricOcrLanguage, UiLanguage } from '../types/omr.ts';
@@ -27,6 +28,7 @@ const MAX_IMAGE_DIM_PX = 12000;
 const MAX_IMAGE_PIXELS = 40_000_000;
 const STALE_OUT_DIR_MS = 5 * 60 * 1000; // 5 Minuten
 const DEFAULT_DPI = 300;
+const OCR_BUDGET_MS = 55_000;
 
 const ALLOWED_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.pdf']);
 const ALLOWED_CLEF_HINTS = new Set<ClefType | 'auto'>(['auto', 'treble', 'bass', 'alto']);
@@ -619,8 +621,19 @@ async function runGuidedOfflinePipelineWithOcr(
   mimeType: string,
   filename: string,
   opts: CliOptions
-): Promise<{ title: string; musicXml: string; ocrUsed: boolean }> {
-  const init: GuidedOmrSessionState = initGuidedOmrSession(buffer, mimeType, filename);
+): Promise<{
+  title: string;
+  musicXml: string;
+  ocrUsed: boolean;
+  ocrBudgetExceeded: boolean;
+  timingsMs: Record<string, number>;
+}> {
+  const tStart = Date.now();
+  const timingsMs: Record<string, number> = {};
+  const init: GuidedOmrSessionState = initGuidedOmrSession(buffer, mimeType, filename, {
+    skipPreviewDataUrl: true,
+  });
+  timingsMs.init = Date.now() - tStart;
   if (!init.systems || init.systems.length === 0) {
     const fallback = runClassicalOfflineOmr(buffer, mimeType, {
       filename,
@@ -628,7 +641,13 @@ async function runGuidedOfflinePipelineWithOcr(
       autoQuantize: opts.quantize,
       includeDynamics: opts.dynamics,
     });
-    return { title: fallback.title || filename, musicXml: fallback.musicXml, ocrUsed: false };
+    return {
+      title: fallback.title || filename,
+      musicXml: fallback.musicXml,
+      ocrUsed: false,
+      ocrBudgetExceeded: false,
+      timingsMs,
+    };
   }
 
   let systems = init.systems;
@@ -672,9 +691,11 @@ async function runGuidedOfflinePipelineWithOcr(
     if (patch.arcs) arcs = patch.arcs;
   };
 
+  const tCv = Date.now();
   for (const step of [2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as const) {
     runStep(step);
   }
+  timingsMs.cvSteps = Date.now() - tCv;
 
   if (opts.clef !== 'auto' && clefs.length > 0) {
     clefs = clefs.map((c) => ({ ...c, clef: opts.clef as ClefType }));
@@ -683,68 +704,98 @@ async function runGuidedOfflinePipelineWithOcr(
   let harmonies = init.harmonies ?? [];
   let lyrics = init.lyrics ?? [];
   let ocrUsed = false;
+  let ocrBudgetExceeded = false;
 
   const tessAvail = getLocalTessdataAvailability();
   if (opts.ocr && (tessAvail.deu || tessAvail.eng)) {
+    const ocrDeadlineMs = Date.now() + OCR_BUDGET_MS;
     const cached = getOrCreateGuidedCachedSession({ sessionId: init.sessionId });
+
+    const tInstr = Date.now();
     try {
-      systems = await detectInstrumentNamesForSystems(cached.bin, cached.width, cached.height, systems);
+      systems = await detectInstrumentNamesForSystems(
+        cached.bin,
+        cached.width,
+        cached.height,
+        systems,
+        { language: opts.lyricLang, deadlineMs: ocrDeadlineMs }
+      );
       ocrUsed = true;
     } catch {
       // Optional instrument OCR failure must not break score import
     }
+    timingsMs.instrumentOcr = Date.now() - tInstr;
 
     let chordSearchBands: Record<string, { topY: number; bottomY: number }> | undefined;
-    try {
-      const chordRes = await detectChordSymbolsForSystems(
-        cached.bin,
-        cached.width,
-        cached.height,
-        systems,
-        {
-          clefs,
-          keyBoxes,
-          timeSignature,
-          timeSignatures,
-          noteheads,
-          rests,
-        }
-      );
-      harmonies = chordRes.harmonies;
-      chordSearchBands = chordRes.resolvedSearchBands;
-      ocrUsed = true;
-    } catch {
-      // Optional chord OCR failure must not break score import
+    const tChord = Date.now();
+    if (Date.now() < ocrDeadlineMs) {
+      try {
+        const chordRes = await detectChordSymbolsForSystems(
+          cached.bin,
+          cached.width,
+          cached.height,
+          systems,
+          {
+            clefs,
+            keyBoxes,
+            timeSignature,
+            timeSignatures,
+            noteheads,
+            rests,
+            language: opts.lyricLang,
+            deadlineMs: ocrDeadlineMs,
+          }
+        );
+        harmonies = chordRes.harmonies;
+        chordSearchBands = chordRes.resolvedSearchBands;
+        ocrUsed = true;
+      } catch {
+        // Optional chord OCR failure must not break score import
+      }
+    } else {
+      ocrBudgetExceeded = true;
     }
+    timingsMs.chordOcr = Date.now() - tChord;
 
-    try {
-      const lyricRes = await detectLyricsForSystems(
-        cached.bin,
-        cached.width,
-        cached.height,
-        systems,
-        {
-          clefs,
-          keyBoxes,
-          timeSignature,
-          timeSignatures,
-          barlines,
-          noteheads,
-          beams,
-          rests,
-          arcs,
-          harmonies,
-          chordSearchBands,
-          language: opts.lyricLang,
-        }
-      );
-      lyrics = lyricRes.lyrics;
-      ocrUsed = true;
-    } catch {
-      // Optional lyric OCR failure must not break score import
+    const tLyric = Date.now();
+    if (Date.now() < ocrDeadlineMs) {
+      try {
+        const lyricRes = await detectLyricsForSystems(
+          cached.bin,
+          cached.width,
+          cached.height,
+          systems,
+          {
+            clefs,
+            keyBoxes,
+            timeSignature,
+            timeSignatures,
+            barlines,
+            noteheads,
+            beams,
+            rests,
+            arcs,
+            harmonies,
+            chordSearchBands,
+            language: opts.lyricLang,
+            deadlineMs: ocrDeadlineMs,
+          }
+        );
+        lyrics = lyricRes.lyrics;
+        ocrUsed = true;
+      } catch {
+        // Optional lyric OCR failure must not break score import
+      }
+    } else {
+      ocrBudgetExceeded = true;
+    }
+    timingsMs.lyricOcr = Date.now() - tLyric;
+    if (Date.now() >= ocrDeadlineMs) {
+      ocrBudgetExceeded = true;
     }
   }
 
+  const tBuild = Date.now();
   const score = buildFinalScoreFromGuided({
     filename,
     systems,
@@ -760,11 +811,15 @@ async function runGuidedOfflinePipelineWithOcr(
     harmonies,
     lyrics,
   });
+  timingsMs.build = Date.now() - tBuild;
+  timingsMs.total = Date.now() - tStart;
 
   return {
     title: score.title || filename,
     musicXml: score.musicXml,
     ocrUsed,
+    ocrBudgetExceeded,
+    timingsMs,
   };
 }
 
@@ -876,7 +931,14 @@ async function main(): Promise<void> {
       buffer = fs.readFileSync(realPath);
     }
 
-    let result: { title: string; musicXml: string; ocrUsed: boolean; engine: string };
+    let result: {
+      title: string;
+      musicXml: string;
+      ocrUsed: boolean;
+      ocrBudgetExceeded?: boolean;
+      timingsMs?: Record<string, number>;
+      engine: string;
+    };
     if (opts.ocr) {
       const guided = await runGuidedOfflinePipelineWithOcr(buffer, mimeType, filename, opts);
       result = { ...guided, engine: 'guided-offline-ocr' };
@@ -898,6 +960,16 @@ async function main(): Promise<void> {
     const written = writePrivateMusicXml(result.musicXml, tempRoot);
     outDir = written.outDir;
 
+    await terminateSharedOcrWorkers(1500);
+    if (tmpPdfDir) {
+      try {
+        fs.rmSync(tmpPdfDir, { recursive: true, force: true });
+      } catch {
+        // Best-effort cleanup
+      }
+      tmpPdfDir = '';
+    }
+
     writeJsonAndExit(
       {
         ok: true,
@@ -905,22 +977,42 @@ async function main(): Promise<void> {
         outputXmlPath: written.outFile,
         tempDir: tempRoot,
         ocrUsed: result.ocrUsed,
+        ...(result.ocrBudgetExceeded ? { ocrBudgetExceeded: true } : {}),
+        ...(result.timingsMs ? { timingsMs: result.timingsMs } : {}),
         lyricLang: opts.lyricLang,
         engine: result.engine,
       },
       0
     );
   } catch (err) {
+    await terminateSharedOcrWorkers(1000);
     if (outDir) {
-      fs.rmSync(outDir, { recursive: true, force: true });
+      try {
+        fs.rmSync(outDir, { recursive: true, force: true });
+      } catch {
+        // Best-effort cleanup
+      }
+    }
+    if (tmpPdfDir) {
+      try {
+        fs.rmSync(tmpPdfDir, { recursive: true, force: true });
+      } catch {
+        // Best-effort cleanup
+      }
+      tmpPdfDir = '';
     }
     writeJsonAndExit(
       { ok: false, error: err instanceof Error ? err.message : 'Verarbeitungsfehler.' },
       1
     );
   } finally {
+    await terminateSharedOcrWorkers(500);
     if (tmpPdfDir) {
-      fs.rmSync(tmpPdfDir, { recursive: true, force: true });
+      try {
+        fs.rmSync(tmpPdfDir, { recursive: true, force: true });
+      } catch {
+        // Best-effort cleanup
+      }
     }
   }
 }

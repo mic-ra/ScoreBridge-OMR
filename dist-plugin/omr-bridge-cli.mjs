@@ -12332,7 +12332,7 @@ function detectGuidedStep10TimeSignature(session, systems, barlines, noteheads, 
     timeSignatures
   };
 }
-function initGuidedOmrSession(buffer, mimeType, filename) {
+function initGuidedOmrSession(buffer, mimeType, filename, options) {
   const decoded = decodeImageBuffer2(buffer, mimeType);
   const img = normalizeResolution2(decoded);
   const { bin: rawBin, otsuThreshold, usedAdaptive } = toGrayscaleAndAdaptiveBin2(img);
@@ -12342,7 +12342,7 @@ function initGuidedOmrSession(buffer, mimeType, filename) {
     img.width,
     img.height
   );
-  const normalizedPngDataUrl = encodeRgbaToPngDataUrl(rgba, img.width, img.height);
+  const normalizedPngDataUrl = options?.skipPreviewDataUrl ? "" : encodeRgbaToPngDataUrl(rgba, img.width, img.height);
   const systems = detectInitialStaffSystems(bin, img.width, img.height);
   const sessionId = crypto.randomUUID();
   const preprocessingInfo = `${img.width}\xD7${img.height} px \xB7 ${usedAdaptive ? "Sauvola-Lokaladaptiv" : `Otsu ${otsuThreshold}/255`}${angleDeg !== 0 ? ` \xB7 Entzerrt ${angleDeg.toFixed(2)}\xB0` : ""}`;
@@ -12710,39 +12710,169 @@ function resolveLocalTessdataSetup(requested, customDir) {
   return null;
 }
 
-// src/omr/instrumentNameOcr.ts
-var workerPromise = null;
-async function getOcrWorker() {
-  if (!workerPromise) {
-    workerPromise = (async () => {
-      try {
-        const setup = resolveLocalTessdataSetup("deu+eng");
-        if (!setup) {
-          console.warn("[instrument-ocr] Keine lokalen deu/eng-Sprachdaten gefunden.");
-          return null;
+// src/omr/sharedOcrWorker.ts
+var DEFAULT_INIT_TIMEOUT_MS = 15e3;
+var DEFAULT_SET_PARAMS_TIMEOUT_MS = 5e3;
+var DEFAULT_RECOGNIZE_TIMEOUT_MS = 8e3;
+var workerCache = /* @__PURE__ */ new Map();
+function withOcrTimeout(promise, timeoutMs, label) {
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    return promise;
+  }
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`OCR-Zeit\xFCberschreitung (${label}, >${Math.round(timeoutMs)} ms).`));
+    }, timeoutMs);
+    if (typeof timer.unref === "function") {
+      timer.unref();
+    }
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+function wrapRawWorker(raw, language, markBroken) {
+  const lastParams = /* @__PURE__ */ new Map();
+  let terminated = false;
+  return {
+    language,
+    async configure(params, timeoutMs = DEFAULT_SET_PARAMS_TIMEOUT_MS) {
+      if (terminated) throw new Error("OCR-Worker wurde bereits beendet.");
+      const diff = {};
+      let hasDiff = false;
+      for (const [key, value] of Object.entries(params)) {
+        const strVal = String(value);
+        if (lastParams.get(key) !== strVal) {
+          diff[key] = strVal;
+          hasDiff = true;
         }
-        const tesseract = await import("tesseract.js");
-        const worker = await tesseract.createWorker(setup.tessLang, tesseract.OEM.LSTM_ONLY, {
-          langPath: setup.langPath,
-          gzip: true,
-          cacheMethod: "none",
-          logger: () => void 0
-        });
-        await worker.setParameters({
-          tessedit_pageseg_mode: String(tesseract.PSM.SINGLE_LINE),
-          preserve_interword_spaces: "1",
-          tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZ\xC4\xD6\xDCabcdefghijklmnopqrstuvwxyz\xE4\xF6\xFC\xDF0123456789 .\u2019-'-()/"
-        });
-        return worker;
+      }
+      if (!hasDiff) return;
+      try {
+        await withOcrTimeout(raw.setParameters(diff), timeoutMs, "setParameters");
+        for (const [key, value] of Object.entries(diff)) {
+          lastParams.set(key, value);
+        }
       } catch (err) {
-        console.warn("[instrument-ocr] Initialisierung fehlgeschlagen:", err);
-        workerPromise = null;
+        markBroken();
+        throw err;
+      }
+    },
+    async recognize(image, options, output, timeoutMs = DEFAULT_RECOGNIZE_TIMEOUT_MS) {
+      if (terminated) throw new Error("OCR-Worker wurde bereits beendet.");
+      try {
+        return await withOcrTimeout(raw.recognize(image, options, output), timeoutMs, "recognize");
+      } catch (err) {
+        markBroken();
+        throw err;
+      }
+    },
+    async terminate() {
+      if (terminated) return;
+      terminated = true;
+      try {
+        await withOcrTimeout(raw.terminate(), 2e3, "terminate");
+      } catch {
+      }
+    }
+  };
+}
+async function getSharedOcrWorker(requestedLang = "deu+eng", options = {}) {
+  const safeLang = normalizeOcrLanguage(requestedLang);
+  const existing = workerCache.get(safeLang);
+  if (existing) {
+    return existing.promise;
+  }
+  const logTag = options.logTag ?? "ocr";
+  const initTimeoutMs = options.initTimeoutMs ?? DEFAULT_INIT_TIMEOUT_MS;
+  const entry = {
+    promise: Promise.resolve(null),
+    worker: null
+  };
+  let broken = false;
+  const markBroken = () => {
+    if (broken) return;
+    broken = true;
+    const current = workerCache.get(safeLang);
+    if (current === entry) {
+      workerCache.delete(safeLang);
+    }
+  };
+  entry.promise = (async () => {
+    let rawWorker = null;
+    try {
+      const setup = resolveLocalTessdataSetup(safeLang);
+      if (!setup) {
+        console.warn(`[${logTag}] Keine lokalen Sprachdaten (${safeLang}) gefunden.`);
+        markBroken();
         return null;
       }
-    })();
-  }
-  return workerPromise;
+      const tesseract = await import("tesseract.js");
+      const initPromise = tesseract.createWorker(setup.tessLang, tesseract.OEM.LSTM_ONLY, {
+        langPath: setup.langPath,
+        gzip: true,
+        cacheMethod: "none",
+        logger: () => void 0,
+        errorHandler: () => {
+          markBroken();
+        }
+      });
+      rawWorker = await withOcrTimeout(
+        initPromise,
+        initTimeoutMs,
+        `createWorker(${safeLang})`
+      );
+      if (broken) {
+        try {
+          await withOcrTimeout(rawWorker.terminate(), 1e3, "terminate-stale");
+        } catch {
+        }
+        return null;
+      }
+      const wrapped = wrapRawWorker(rawWorker, safeLang, markBroken);
+      entry.worker = wrapped;
+      return wrapped;
+    } catch (err) {
+      console.warn(`[${logTag}] Initialisierung (${safeLang}) fehlgeschlagen:`, err);
+      markBroken();
+      if (rawWorker) {
+        try {
+          await withOcrTimeout(rawWorker.terminate(), 1e3, "terminate-failed");
+        } catch {
+        }
+      }
+      return null;
+    }
+  })();
+  workerCache.set(safeLang, entry);
+  return entry.promise;
 }
+async function terminateSharedOcrWorkers(timeoutMs = 1500) {
+  const entries = Array.from(workerCache.values());
+  workerCache.clear();
+  if (entries.length === 0) return;
+  await Promise.allSettled(
+    entries.map(async (entry) => {
+      try {
+        const resolved = entry.worker ?? await withOcrTimeout(entry.promise, 400, "await-init");
+        if (resolved) {
+          await withOcrTimeout(resolved.terminate(), timeoutMs, "terminate");
+        }
+      } catch {
+      }
+    })
+  );
+}
+
+// src/omr/instrumentNameOcr.ts
+var INSTRUMENT_CHAR_WHITELIST = "ABCDEFGHIJKLMNOPQRSTUVWXYZ\xC4\xD6\xDCabcdefghijklmnopqrstuvwxyz\xE4\xF6\xFC\xDF0123456789 .\u2019-'-()/";
 function getColumnInkCount(bin, width, x, y0, y1) {
   let ink = 0;
   for (let y = y0; y <= y1; y++) {
@@ -12875,7 +13005,8 @@ function cropTextBandToPng(bin, width, height, textRightX, yTop, yBottom, avgGap
 }
 async function detectInstrumentNamesForSystems(bin, width, height, systems, options = {}) {
   if (systems.length === 0) return systems;
-  const { overwriteExisting = false } = options;
+  const { overwriteExisting = false, language = "deu+eng", deadlineMs } = options;
+  if (deadlineMs !== void 0 && Date.now() >= deadlineMs) return systems;
   const tasks = [];
   const handledGrandStaffIds = /* @__PURE__ */ new Set();
   for (const sys of systems) {
@@ -12933,18 +13064,22 @@ async function detectInstrumentNamesForSystems(bin, width, height, systems, opti
     });
   }
   if (crops.length === 0) return systems;
-  const worker = await getOcrWorker();
+  const worker = await getSharedOcrWorker(language, { logTag: "instrument-ocr" });
   if (!worker) return systems;
   const tesseract = await import("tesseract.js");
   const detectedBySystemId = /* @__PURE__ */ new Map();
   for (const crop of crops) {
+    if (deadlineMs !== void 0 && Date.now() >= deadlineMs) break;
     try {
-      await worker.setParameters({
+      await worker.configure({
         tessedit_pageseg_mode: String(
           crop.isMultiLine ? tesseract.PSM.SINGLE_BLOCK : tesseract.PSM.SINGLE_LINE
-        )
+        ),
+        preserve_interword_spaces: "1",
+        tessedit_char_whitelist: INSTRUMENT_CHAR_WHITELIST
       });
-      const res = await worker.recognize(crop.png);
+      const remainingMs = deadlineMs !== void 0 ? Math.max(1500, Math.min(8e3, deadlineMs - Date.now())) : 8e3;
+      const res = await worker.recognize(crop.png, void 0, void 0, remainingMs);
       const matched = matchOcrInstrumentNameDetails(res.data.text ?? "");
       if (matched) {
         for (const id of crop.task.systemIds) {
@@ -12975,38 +13110,8 @@ async function detectInstrumentNamesForSystems(bin, width, height, systems, opti
 
 // src/omr/chordSymbolOcr.ts
 var import_pngjs4 = __toESM(require_png(), 1);
-var chordWorkerPromise = null;
-async function getChordOcrWorker() {
-  if (!chordWorkerPromise) {
-    chordWorkerPromise = (async () => {
-      try {
-        const setup = resolveLocalTessdataSetup("deu+eng");
-        if (!setup) {
-          console.warn("[chord-ocr] Keine lokalen deu/eng-Sprachdaten gefunden.");
-          return null;
-        }
-        const tesseract = await import("tesseract.js");
-        const worker = await tesseract.createWorker(setup.tessLang, tesseract.OEM.LSTM_ONLY, {
-          langPath: setup.langPath,
-          gzip: true,
-          cacheMethod: "none",
-          logger: () => void 0
-        });
-        await worker.setParameters({
-          tessedit_pageseg_mode: String(tesseract.PSM.SINGLE_WORD),
-          preserve_interword_spaces: "0",
-          tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZ\xC4\xD6\xDCabcdefghijklmnopqrstuvwxyz\xE4\xF6\xFC\xDF0123456789#b/+-\u2013()[]\xB0\xBA\xF8\u0394\u266F\u266D.,"
-        });
-        return worker;
-      } catch (err) {
-        console.warn("[chord-ocr] Initialisierung fehlgeschlagen:", err);
-        chordWorkerPromise = null;
-        return null;
-      }
-    })();
-  }
-  return chordWorkerPromise;
-}
+var CHORD_CHAR_WHITELIST = "ABCDEFGHIJKLMNOPQRSTUVWXYZ\xC4\xD6\xDCabcdefghijklmnopqrstuvwxyz\xE4\xF6\xFC\xDF0123456789#b/+-\u2013()[]\xB0\xBA\xF8\u0394\u266F\u266D.,";
+var MAX_CHORD_OCR_CLUSTERS = 140;
 function getSystemTopAtX(sys, x) {
   const span = Math.max(1, sys.rightX - sys.leftX);
   const t = Math.max(0, Math.min(1, (x - sys.leftX) / span));
@@ -13338,39 +13443,23 @@ async function detectChordSymbolsForSystems(bin, width, height, systems, options
       resolvedSearchBands: {}
     };
   }
-  const worker = await getChordOcrWorker();
   const ordered = [...systems].sort(
     (a, b) => (a.leftTopY + a.rightTopY) / 2 - (b.leftTopY + b.rightTopY) / 2
   );
   const resolvedSearchBands = {};
+  const rowsBySystem = [];
+  let totalCandidateTokens = 0;
   for (let sIdx = 0; sIdx < ordered.length; sIdx++) {
     const sys = ordered[sIdx];
     const prevSys = sIdx > 0 ? ordered[sIdx - 1] : null;
     const manual = options.searchBands?.[sys.id];
-    if (manual && Number.isFinite(manual.topY) && Number.isFinite(manual.bottomY) && manual.bottomY > manual.topY + 6) {
-      resolvedSearchBands[sys.id] = {
-        topY: Math.max(0, Math.min(height - 8, Math.round(manual.topY))),
-        bottomY: Math.max(8, Math.min(height - 1, Math.round(manual.bottomY)))
-      };
-    } else {
-      resolvedSearchBands[sys.id] = computeAutoSearchBand(bin, width, height, sys, prevSys);
-    }
-  }
-  if (!worker) {
-    return {
-      harmonies: [],
-      detectedNotation: "en",
-      scannedClusters: 0,
-      resolvedSearchBands
-    };
-  }
-  const selectedEntries = [];
-  let scannedClusters = 0;
-  for (let sIdx = 0; sIdx < ordered.length; sIdx++) {
-    const sys = ordered[sIdx];
+    const band = manual && Number.isFinite(manual.topY) && Number.isFinite(manual.bottomY) && manual.bottomY > manual.topY + 6 ? {
+      topY: Math.max(0, Math.min(height - 8, Math.round(manual.topY))),
+      bottomY: Math.max(8, Math.min(height - 1, Math.round(manual.bottomY)))
+    } : computeAutoSearchBand(bin, width, height, sys, prevSys);
+    resolvedSearchBands[sys.id] = band;
+    if (band.bottomY <= band.topY + 6) continue;
     const avgGap = getSystemAvgGap(sys);
-    const band = resolvedSearchBands[sys.id];
-    if (!band || band.bottomY <= band.topY + 6) continue;
     const xStart = findHeaderEndX(
       sys,
       options.clefs ?? [],
@@ -13393,9 +13482,44 @@ async function detectChordSymbolsForSystems(bin, width, height, systems, options
     );
     const rows = groupIntoTextRows(comps, avgGap);
     if (rows.length === 0) continue;
+    rowsBySystem.push({ sys, avgGap, rows });
+    for (const r of rows) totalCandidateTokens += r.tokens.length;
+  }
+  const deadlineMs = options.deadlineMs;
+  if (totalCandidateTokens === 0 || deadlineMs !== void 0 && Date.now() >= deadlineMs) {
+    return {
+      harmonies: [],
+      detectedNotation: "en",
+      scannedClusters: 0,
+      resolvedSearchBands
+    };
+  }
+  const worker = await getSharedOcrWorker(options.language ?? "deu+eng", {
+    logTag: "chord-ocr"
+  });
+  if (!worker) {
+    return {
+      harmonies: [],
+      detectedNotation: "en",
+      scannedClusters: 0,
+      resolvedSearchBands
+    };
+  }
+  const tesseract = await import("tesseract.js");
+  await worker.configure({
+    tessedit_pageseg_mode: String(tesseract.PSM.SINGLE_WORD),
+    preserve_interword_spaces: "0",
+    tessedit_char_whitelist: CHORD_CHAR_WHITELIST
+  });
+  const selectedEntries = [];
+  let scannedClusters = 0;
+  let budgetHit = false;
+  for (const { sys, avgGap, rows } of rowsBySystem) {
+    if (budgetHit) break;
     const hasManualBand = Boolean(options.searchBands?.[sys.id]);
     const scoredRows = [];
     for (const row of rows) {
+      if (budgetHit) break;
       const rowEntries = [];
       let chordHitCount = 0;
       let multiCharChordCount = 0;
@@ -13403,11 +13527,16 @@ async function detectChordSymbolsForSystems(bin, width, height, systems, options
       let nonChordWordCount = 0;
       let confSum = 0;
       for (let tIdx = 0; tIdx < row.tokens.length; tIdx++) {
+        if (scannedClusters >= MAX_CHORD_OCR_CLUSTERS || deadlineMs !== void 0 && Date.now() >= deadlineMs) {
+          budgetHit = true;
+          break;
+        }
         const box = row.tokens[tIdx];
         scannedClusters++;
         try {
           const pngBuf = cropClusterToPngBuffer(bin, width, height, box, 10, 2);
-          const result = await worker.recognize(pngBuf);
+          const remainingMs = deadlineMs !== void 0 ? Math.max(1500, Math.min(6e3, deadlineMs - Date.now())) : 6e3;
+          const result = await worker.recognize(pngBuf, void 0, void 0, remainingMs);
           const rawOut = result.data.text ?? "";
           const text = normalizeChordOcrText(rawOut);
           const conf = Number(result.data.confidence ?? 0);
@@ -13552,39 +13681,8 @@ async function detectChordSymbolsForSystems(bin, width, height, systems, options
 
 // src/omr/lyricOcr.ts
 var import_pngjs5 = __toESM(require_png(), 1);
-var lyricWorkerCache = /* @__PURE__ */ new Map();
-async function getLyricOcrWorker(language) {
-  const safeLang = normalizeOcrLanguage(language);
-  let promise = lyricWorkerCache.get(safeLang);
-  if (!promise) {
-    promise = (async () => {
-      try {
-        const setup = resolveLocalTessdataSetup(safeLang);
-        if (!setup) {
-          return null;
-        }
-        const tesseract = await import("tesseract.js");
-        const worker = await tesseract.createWorker(setup.tessLang, tesseract.OEM.LSTM_ONLY, {
-          langPath: setup.langPath,
-          gzip: true,
-          cacheMethod: "none",
-          logger: () => void 0
-        });
-        await worker.setParameters({
-          tessedit_pageseg_mode: String(tesseract.PSM.SINGLE_LINE),
-          preserve_interword_spaces: "0"
-        });
-        return worker;
-      } catch (err) {
-        console.warn(`[lyric-ocr] Initialisierung (${safeLang}) fehlgeschlagen:`, err);
-        lyricWorkerCache.delete(safeLang);
-        return null;
-      }
-    })();
-    lyricWorkerCache.set(safeLang, promise);
-  }
-  return promise;
-}
+var MAX_LYRIC_RESCUES_PER_ROW = 24;
+var MAX_LYRIC_TOTAL_RESCUES = 100;
 function getSystemAvgGap2(sys) {
   const lh = Math.max(16, sys.leftBottomY - sys.leftTopY);
   const rh = Math.max(16, sys.rightBottomY - sys.rightTopY);
@@ -14319,7 +14417,7 @@ async function detectLyricsForSystems(bin, width, height, systems, options = {})
     };
   }
   const safeLanguage = normalizeOcrLanguage(options.language);
-  const worker = await getLyricOcrWorker(safeLanguage);
+  const deadlineMs = options.deadlineMs;
   const ordered = [...systems].sort(
     (a, b) => (a.leftTopY + a.rightTopY) / 2 - (b.leftTopY + b.rightTopY) / 2
   );
@@ -14328,6 +14426,7 @@ async function detectLyricsForSystems(bin, width, height, systems, options = {})
   const harmonies = options.harmonies ?? [];
   const resolvedSearchBands = {};
   const clustersBySystem = /* @__PURE__ */ new Map();
+  let totalClusters = 0;
   for (let sIdx = 0; sIdx < ordered.length; sIdx++) {
     const sys = ordered[sIdx];
     const nextSys = sIdx + 1 < ordered.length ? ordered[sIdx + 1] : null;
@@ -14354,7 +14453,17 @@ async function detectLyricsForSystems(bin, width, height, systems, options = {})
     );
     resolvedSearchBands[sys.id] = band;
     clustersBySystem.set(sys.id, clusters);
+    totalClusters += clusters.length;
   }
+  if (totalClusters === 0 || deadlineMs !== void 0 && Date.now() >= deadlineMs) {
+    return {
+      lyrics: [],
+      scannedClusters: 0,
+      verseCount: 0,
+      resolvedSearchBands
+    };
+  }
+  const worker = await getSharedOcrWorker(safeLanguage, { logTag: "lyric-ocr" });
   if (!worker) {
     return {
       lyrics: [],
@@ -14364,10 +14473,17 @@ async function detectLyricsForSystems(bin, width, height, systems, options = {})
     };
   }
   const tesseract = await import("tesseract.js");
+  await worker.configure({
+    tessedit_pageseg_mode: String(tesseract.PSM.SINGLE_LINE),
+    preserve_interword_spaces: "0",
+    tessedit_char_whitelist: ""
+  });
   const lyrics = [];
   let scannedClusters = 0;
+  let totalRescues = 0;
   let maxVerseSeen = 0;
   for (let sIdx = 0; sIdx < ordered.length; sIdx++) {
+    if (deadlineMs !== void 0 && Date.now() >= deadlineMs) break;
     const sys = ordered[sIdx];
     const avgGap = getSystemAvgGap2(sys);
     const band = resolvedSearchBands[sys.id];
@@ -14377,7 +14493,9 @@ async function detectLyricsForSystems(bin, width, height, systems, options = {})
     const bandRows = band.rows ?? [];
     let autoVerseCursor = 1;
     for (let rIdx = 0; rIdx < clusters.length; rIdx++) {
+      if (deadlineMs !== void 0 && Date.now() >= deadlineMs) break;
       const row = clusters[rIdx];
+      let rowRescues = 0;
       const matchedBandRow = bandRows.find((rb) => row.yMid >= rb.yTop - 4 && row.yMid <= rb.yBottom + 4) ?? bandRows[rIdx];
       const rowId = matchedBandRow?.id ?? `lrow-${sys.id}-${rIdx + 1}`;
       let rowVerses = matchedBandRow?.verses && matchedBandRow.verses.length > 0 ? [...matchedBandRow.verses] : [autoVerseCursor];
@@ -14388,10 +14506,18 @@ async function detectLyricsForSystems(bin, width, height, systems, options = {})
       const lineRender = renderCleanRowToPngBuffer(bin, width, height, row, avgGap);
       if (lineRender) {
         try {
-          await worker.setParameters({
-            tessedit_pageseg_mode: String(tesseract.PSM.SINGLE_LINE)
+          await worker.configure({
+            tessedit_pageseg_mode: String(tesseract.PSM.SINGLE_LINE),
+            preserve_interword_spaces: "0",
+            tessedit_char_whitelist: ""
           });
-          const lineRes = await worker.recognize(lineRender.buffer, {}, { blocks: true });
+          const remainingMs = deadlineMs !== void 0 ? Math.max(1500, Math.min(8e3, deadlineMs - Date.now())) : 8e3;
+          const lineRes = await worker.recognize(
+            lineRender.buffer,
+            {},
+            { blocks: true },
+            remainingMs
+          );
           for (const blk of lineRes.data.blocks ?? []) {
             for (const par of blk.paragraphs ?? []) {
               for (const ln of par.lines ?? []) {
@@ -14539,16 +14665,24 @@ async function detectLyricsForSystems(bin, width, height, systems, options = {})
       }
       for (let tIdx = 0; tIdx < row.tokens.length; tIdx++) {
         if (usedTokenIndices.has(tIdx)) continue;
+        if (rowRescues >= MAX_LYRIC_RESCUES_PER_ROW || totalRescues >= MAX_LYRIC_TOTAL_RESCUES || deadlineMs !== void 0 && Date.now() >= deadlineMs) {
+          break;
+        }
         const tok = row.tokens[tIdx];
         scannedClusters++;
+        rowRescues++;
+        totalRescues++;
         try {
           const bh = tok.box.y1 - tok.box.y0 + 1;
           const rescueScale = Math.max(2, Math.min(4, Math.round(42 / Math.max(6, bh))));
-          await worker.setParameters({
-            tessedit_pageseg_mode: String(tesseract.PSM.SINGLE_WORD)
+          await worker.configure({
+            tessedit_pageseg_mode: String(tesseract.PSM.SINGLE_WORD),
+            preserve_interword_spaces: "0",
+            tessedit_char_whitelist: ""
           });
           const wordPng = cropTokenToPngBuffer(bin, width, height, tok.box, 14, rescueScale);
-          const wordRes = await worker.recognize(wordPng);
+          const remainingMs = deadlineMs !== void 0 ? Math.max(1500, Math.min(5e3, deadlineMs - Date.now())) : 5e3;
+          const wordRes = await worker.recognize(wordPng, void 0, void 0, remainingMs);
           const wordConf = Number(wordRes.data.confidence ?? 0);
           const cleaned = cleanSingleWordOcrArtifact(
             wordRes.data.text ?? "",
@@ -14586,15 +14720,23 @@ async function detectLyricsForSystems(bin, width, height, systems, options = {})
         cand.text = cleanedLineText;
         const needsRescue = cand.tokIdx !== null && (!cand.text || cand.conf < 52 || !/^\d+[.):]$/.test(cand.text) && isNonLyricNoiseToken(cand.text));
         if (!needsRescue || cand.tokIdx === null) continue;
+        if (rowRescues >= MAX_LYRIC_RESCUES_PER_ROW || totalRescues >= MAX_LYRIC_TOTAL_RESCUES || deadlineMs !== void 0 && Date.now() >= deadlineMs) {
+          continue;
+        }
+        rowRescues++;
+        totalRescues++;
         try {
           const tok = row.tokens[cand.tokIdx];
           const bh = tok.box.y1 - tok.box.y0 + 1;
           const rescueScale = Math.max(2, Math.min(4, Math.round(42 / Math.max(6, bh))));
-          await worker.setParameters({
-            tessedit_pageseg_mode: String(tesseract.PSM.SINGLE_WORD)
+          await worker.configure({
+            tessedit_pageseg_mode: String(tesseract.PSM.SINGLE_WORD),
+            preserve_interword_spaces: "0",
+            tessedit_char_whitelist: ""
           });
           const wordPng = cropTokenToPngBuffer(bin, width, height, tok.box, 14, rescueScale);
-          const wordRes = await worker.recognize(wordPng);
+          const remainingMs = deadlineMs !== void 0 ? Math.max(1500, Math.min(5e3, deadlineMs - Date.now())) : 5e3;
+          const wordRes = await worker.recognize(wordPng, void 0, void 0, remainingMs);
           const wordConf = Number(wordRes.data.confidence ?? 0);
           const wordCleaned = cleanSingleWordOcrArtifact(wordRes.data.text ?? "", tok.box, avgGap);
           const wordParts = splitLyricTextIntoSyllables(wordCleaned);
@@ -14744,6 +14886,7 @@ var MAX_IMAGE_DIM_PX = 12e3;
 var MAX_IMAGE_PIXELS3 = 4e7;
 var STALE_OUT_DIR_MS = 5 * 60 * 1e3;
 var DEFAULT_DPI = 300;
+var OCR_BUDGET_MS = 55e3;
 var ALLOWED_EXTENSIONS = /* @__PURE__ */ new Set([".png", ".jpg", ".jpeg", ".pdf"]);
 var ALLOWED_CLEF_HINTS = /* @__PURE__ */ new Set(["auto", "treble", "bass", "alto"]);
 var MIME_MAP = {
@@ -15230,7 +15373,12 @@ function writePrivateMusicXml(musicXml, tempRoot) {
   return { outDir, outFile };
 }
 async function runGuidedOfflinePipelineWithOcr(buffer, mimeType, filename, opts) {
-  const init = initGuidedOmrSession(buffer, mimeType, filename);
+  const tStart = Date.now();
+  const timingsMs = {};
+  const init = initGuidedOmrSession(buffer, mimeType, filename, {
+    skipPreviewDataUrl: true
+  });
+  timingsMs.init = Date.now() - tStart;
   if (!init.systems || init.systems.length === 0) {
     const fallback = runClassicalOfflineOmr(buffer, mimeType, {
       filename,
@@ -15238,7 +15386,13 @@ async function runGuidedOfflinePipelineWithOcr(buffer, mimeType, filename, opts)
       autoQuantize: opts.quantize,
       includeDynamics: opts.dynamics
     });
-    return { title: fallback.title || filename, musicXml: fallback.musicXml, ocrUsed: false };
+    return {
+      title: fallback.title || filename,
+      musicXml: fallback.musicXml,
+      ocrUsed: false,
+      ocrBudgetExceeded: false,
+      timingsMs
+    };
   }
   let systems = init.systems;
   let barlines = init.barlines;
@@ -15279,70 +15433,101 @@ async function runGuidedOfflinePipelineWithOcr(buffer, mimeType, filename, opts)
     if (patch.rests) rests = patch.rests;
     if (patch.arcs) arcs = patch.arcs;
   };
+  const tCv = Date.now();
   for (const step of [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) {
     runStep(step);
   }
+  timingsMs.cvSteps = Date.now() - tCv;
   if (opts.clef !== "auto" && clefs.length > 0) {
     clefs = clefs.map((c) => ({ ...c, clef: opts.clef }));
   }
   let harmonies = init.harmonies ?? [];
   let lyrics = init.lyrics ?? [];
   let ocrUsed = false;
+  let ocrBudgetExceeded = false;
   const tessAvail = getLocalTessdataAvailability();
   if (opts.ocr && (tessAvail.deu || tessAvail.eng)) {
+    const ocrDeadlineMs = Date.now() + OCR_BUDGET_MS;
     const cached = getOrCreateGuidedCachedSession({ sessionId: init.sessionId });
+    const tInstr = Date.now();
     try {
-      systems = await detectInstrumentNamesForSystems(cached.bin, cached.width, cached.height, systems);
+      systems = await detectInstrumentNamesForSystems(
+        cached.bin,
+        cached.width,
+        cached.height,
+        systems,
+        { language: opts.lyricLang, deadlineMs: ocrDeadlineMs }
+      );
       ocrUsed = true;
     } catch {
     }
+    timingsMs.instrumentOcr = Date.now() - tInstr;
     let chordSearchBands;
-    try {
-      const chordRes = await detectChordSymbolsForSystems(
-        cached.bin,
-        cached.width,
-        cached.height,
-        systems,
-        {
-          clefs,
-          keyBoxes,
-          timeSignature,
-          timeSignatures,
-          noteheads,
-          rests
-        }
-      );
-      harmonies = chordRes.harmonies;
-      chordSearchBands = chordRes.resolvedSearchBands;
-      ocrUsed = true;
-    } catch {
+    const tChord = Date.now();
+    if (Date.now() < ocrDeadlineMs) {
+      try {
+        const chordRes = await detectChordSymbolsForSystems(
+          cached.bin,
+          cached.width,
+          cached.height,
+          systems,
+          {
+            clefs,
+            keyBoxes,
+            timeSignature,
+            timeSignatures,
+            noteheads,
+            rests,
+            language: opts.lyricLang,
+            deadlineMs: ocrDeadlineMs
+          }
+        );
+        harmonies = chordRes.harmonies;
+        chordSearchBands = chordRes.resolvedSearchBands;
+        ocrUsed = true;
+      } catch {
+      }
+    } else {
+      ocrBudgetExceeded = true;
     }
-    try {
-      const lyricRes = await detectLyricsForSystems(
-        cached.bin,
-        cached.width,
-        cached.height,
-        systems,
-        {
-          clefs,
-          keyBoxes,
-          timeSignature,
-          timeSignatures,
-          barlines,
-          noteheads,
-          beams,
-          rests,
-          arcs,
-          harmonies,
-          chordSearchBands,
-          language: opts.lyricLang
-        }
-      );
-      lyrics = lyricRes.lyrics;
-      ocrUsed = true;
-    } catch {
+    timingsMs.chordOcr = Date.now() - tChord;
+    const tLyric = Date.now();
+    if (Date.now() < ocrDeadlineMs) {
+      try {
+        const lyricRes = await detectLyricsForSystems(
+          cached.bin,
+          cached.width,
+          cached.height,
+          systems,
+          {
+            clefs,
+            keyBoxes,
+            timeSignature,
+            timeSignatures,
+            barlines,
+            noteheads,
+            beams,
+            rests,
+            arcs,
+            harmonies,
+            chordSearchBands,
+            language: opts.lyricLang,
+            deadlineMs: ocrDeadlineMs
+          }
+        );
+        lyrics = lyricRes.lyrics;
+        ocrUsed = true;
+      } catch {
+      }
+    } else {
+      ocrBudgetExceeded = true;
+    }
+    timingsMs.lyricOcr = Date.now() - tLyric;
+    if (Date.now() >= ocrDeadlineMs) {
+      ocrBudgetExceeded = true;
     }
   }
+  const tBuild = Date.now();
   const score = buildFinalScoreFromGuided({
     filename,
     systems,
@@ -15358,10 +15543,14 @@ async function runGuidedOfflinePipelineWithOcr(buffer, mimeType, filename, opts)
     harmonies,
     lyrics
   });
+  timingsMs.build = Date.now() - tBuild;
+  timingsMs.total = Date.now() - tStart;
   return {
     title: score.title || filename,
     musicXml: score.musicXml,
-    ocrUsed
+    ocrUsed,
+    ocrBudgetExceeded,
+    timingsMs
   };
 }
 async function main() {
@@ -15482,6 +15671,14 @@ async function main() {
     }
     const written = writePrivateMusicXml(result.musicXml, tempRoot);
     outDir = written.outDir;
+    await terminateSharedOcrWorkers(1500);
+    if (tmpPdfDir) {
+      try {
+        fs2.rmSync(tmpPdfDir, { recursive: true, force: true });
+      } catch {
+      }
+      tmpPdfDir = "";
+    }
     writeJsonAndExit(
       {
         ok: true,
@@ -15489,22 +15686,39 @@ async function main() {
         outputXmlPath: written.outFile,
         tempDir: tempRoot,
         ocrUsed: result.ocrUsed,
+        ...result.ocrBudgetExceeded ? { ocrBudgetExceeded: true } : {},
+        ...result.timingsMs ? { timingsMs: result.timingsMs } : {},
         lyricLang: opts.lyricLang,
         engine: result.engine
       },
       0
     );
   } catch (err) {
+    await terminateSharedOcrWorkers(1e3);
     if (outDir) {
-      fs2.rmSync(outDir, { recursive: true, force: true });
+      try {
+        fs2.rmSync(outDir, { recursive: true, force: true });
+      } catch {
+      }
+    }
+    if (tmpPdfDir) {
+      try {
+        fs2.rmSync(tmpPdfDir, { recursive: true, force: true });
+      } catch {
+      }
+      tmpPdfDir = "";
     }
     writeJsonAndExit(
       { ok: false, error: err instanceof Error ? err.message : "Verarbeitungsfehler." },
       1
     );
   } finally {
+    await terminateSharedOcrWorkers(500);
     if (tmpPdfDir) {
-      fs2.rmSync(tmpPdfDir, { recursive: true, force: true });
+      try {
+        fs2.rmSync(tmpPdfDir, { recursive: true, force: true });
+      } catch {
+      }
     }
   }
 }

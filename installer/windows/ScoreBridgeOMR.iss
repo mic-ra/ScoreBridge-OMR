@@ -2,7 +2,7 @@
 ; Build: iscc installer\windows\ScoreBridgeOMR.iss
 
 #define AppName "ScoreBridge OMR (MuseScore Offline-Plugin)"
-#define AppVersion "1.0.0"
+#define AppVersion "1.0.1"
 #define AppPublisher "ScoreBridge OMR"
 
 [Setup]

@@ -8,7 +8,7 @@ MuseScore {
     id: pluginRoot
     title: "ScoreBridge OMR (Offline) — Sheet Music Import"
     description: "Recognizes sheet music locally offline without an open network port or background daemon. Invokes omr-bridge-cli.mjs under the current user's permissions and imports MusicXML into MuseScore."
-    version: "1.0.0-offline-cli"
+    version: "1.0.1-offline-cli"
     pluginType: "dialog"
     categoryCode: "import-export"
     requiresScore: false
@@ -139,9 +139,11 @@ MuseScore {
             case "running":
                 return tr("Recognizing sheet music locally (one-shot process running)…", "Notenblatt wird lokal erkannt (Einmal-Prozess läuft)…");
             case "timeout":
-                return tr("Timeout: Recognition took longer than 90 seconds.", "Zeitüberschreitung: Erkennung dauerte länger als 90 Sekunden.");
+                return tr("Timeout: Recognition took longer than 120 seconds.", "Zeitüberschreitung: Erkennung dauerte länger als 120 Sekunden.");
             case "noResponse":
-                return tr("Error: No valid response from omr-bridge-cli.mjs. Verify Node.js is installed.", "Fehler: Keine gültige Antwort von omr-bridge-cli.mjs. Prüfe, ob Node.js installiert ist.");
+                return statusArg
+                    ? tr("Error: No valid response from omr-bridge-cli.mjs: ", "Fehler: Keine gültige Antwort von omr-bridge-cli.mjs: ") + statusArg
+                    : tr("Error: No valid response from omr-bridge-cli.mjs. Verify Node.js is installed.", "Fehler: Keine gültige Antwort von omr-bridge-cli.mjs. Prüfe, ob Node.js installiert ist.");
             case "cliError":
                 return tr("Error: ", "Fehler: ") + statusArg;
             case "unsafeOutput":
@@ -437,7 +439,7 @@ MuseScore {
 
                     Button {
                         id: runButton
-                        text: tr("Recognize & Import Locally", "Lokal erkennen & importieren")
+                        text: tr("Recognize && Import Locally", "Lokal erkennen && importieren")
                         enabled: false
                         onClicked: startOfflineOmrImport()
                     }
@@ -640,8 +642,13 @@ MuseScore {
 
         try {
             omrProcess.start(cmd);
-            var finished = omrProcess.waitForFinished(90000);
+            var finished = omrProcess.waitForFinished(120000);
             if (!finished) {
+                try {
+                    omrProcess.kill();
+                } catch (errKill) {
+                    // Ignore kill failure if process already exited
+                }
                 runButton.enabled = true;
                 setStatusKey("timeout");
                 return;
@@ -650,8 +657,14 @@ MuseScore {
             var rawOut = "" + omrProcess.readAllStandardOutput();
             var res = parseLastJsonLine(rawOut);
             if (!res || typeof res !== "object") {
+                var rawErr = "";
+                try {
+                    rawErr = "" + omrProcess.readAllStandardError();
+                } catch (errRead) {
+                    rawErr = "";
+                }
                 runButton.enabled = true;
-                setStatusKey("noResponse");
+                setStatusKey("noResponse", sanitizeDisplayText(rawErr, ""));
                 return;
             }
 

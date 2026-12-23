@@ -1,7 +1,7 @@
 import type { ProjectState } from '../types/omr.ts';
 
 export const DEFAULT_PROJECT_STATE: ProjectState = {
-  prdVersion: '1.0.0',
+  prdVersion: '1.0.1',
   lastUpdated: '2026-12-23',
   productName: 'ScoreBridge OMR (Geführter Offline-Workflow) — MuseScore Plugin',
   vision:
@@ -304,6 +304,30 @@ export const DEFAULT_PROJECT_STATE: ProjectState = {
     },
   ],
   changelog: [
+    {
+      id: 'chg-76',
+      timestamp: '2026-12-23 13:32',
+      version: '1.0.1',
+      summary:
+        'Version einheitlich auf `1.0.1` erhöht (`package.json`, `ScoreBridgeOMR.qml` `v1.0.1-offline-cli`, Windows-Installer `ScoreBridgeOMR.iss` / `install-scorebridge.ps1` → `ScoreBridgeOMR-Setup-v1.0.1-x64.exe`, `README.md`, `project-state.json` und `PRD.md`), damit alle bisherigen Korrekturen (gehärtetes MuseScore-4-QML, Poppler-Digest-Fallback, Windows-`icacls`-Fix sowie gemeinsamer Offline-OCR-Worker mit Timeouts und `&&`-Button-Fix) als Release-Stand `v1.0.1` auf GitHub veröffentlicht werden können.',
+      author: 'ScoreBridge Studio',
+    },
+    {
+      id: 'chg-75',
+      timestamp: '2026-12-23 13:29',
+      version: '1.0.0',
+      summary:
+        'Zeitüberschreitung bei der Offline-Erkennung (`oh-tannenbaum.pdf`) und Button-Beschriftung behoben: (1) Neues gemeinsames OCR-Worker-Modul `src/omr/sharedOcrWorker.ts` teilt einen einzigen Tesseract.js-Worker über Instrumenten-, Akkord- und Liedtext-OCR (statt 3 getrennter Kaltstarts), ergänzt `errorHandler`, Parameter-Diffing (inkl. explizitem Zurücksetzen von `tessedit_char_whitelist` für Liedtexte), feste Timeouts (15 s Init / 8 s Recognize) und sauberes Beenden (`terminateSharedOcrWorkers`). (2) Akkord- und Liedtext-OCR starten den Worker erst lazy nach erkannten CV-Kandidaten (`chordOcr` im Benchmark: 910 ms -> 37 ms), begrenzen Scans (`140` Akkord-Cluster, `24` Liedtext-Rettungen pro Zeile / `100` gesamt) und teilen ein 55-s-OCR-Zeitbudget; `omrBridgeCli.ts` überspringt die ungenutzte Full-Page-PNG-Base64-Vorschau (`skipPreviewDataUrl: true`, `init`: 1472 ms -> 1110 ms) und gibt `timingsMs` im JSON zurück. (3) `ScoreBridgeOMR.qml` maskiert `&` als `&&` („Lokal erkennen && importieren“), beendet überfällige Prozesse per `kill()`, erhöht das QML-Sicherheitslimit auf 120 s und zeigt gekürzte `stderr`-Diagnose bei fehlender JSON-Antwort.',
+      author: 'ScoreBridge Studio',
+    },
+    {
+      id: 'chg-74',
+      timestamp: '2026-12-23 13:07',
+      version: '1.0.0',
+      summary:
+        'Kritischen Windows-`icacls`-Fehler in `installer/windows/install-scorebridge.ps1` behoben: Das gleichzeitige Übergeben von `/inheritance:r`, `(OI)(CI)F` und `/T` hatte die Dateirechte (DACL) aller erzeugten Dateien geleert (inkl. `install.log`, `ScoreBridgeOMR.qml`, `node.exe` und `runtime-config.json` -> „Zugriff verweigert“ & fehlgeschlagenes `--check`). `Set-PrivateUserAcl` sperrt nun zunächst ausschließlich den Ordner selbst (ohne `/T`) und setzt anschließend alle Kind-Einträge per `/reset /T` zurück, sodass Dateien sauber Vollzugriff für den aktuellen Benutzer und `SYSTEM` erben. Zusätzlich schreibt `Write-Utf8NoBom` `package.json`, `runtime-config.json` und `manifest.sha256` ohne UTF-8-BOM.',
+      author: 'ScoreBridge Studio',
+    },
     {
       id: 'chg-73',
       timestamp: '2026-12-23 12:16',

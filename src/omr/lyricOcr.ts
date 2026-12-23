@@ -1,5 +1,6 @@
 import { PNG } from 'pngjs';
-import { normalizeOcrLanguage, resolveLocalTessdataSetup } from './tessdataResolver.ts';
+import { getSharedOcrWorker } from './sharedOcrWorker.ts';
+import { normalizeOcrLanguage } from './tessdataResolver.ts';
 import type {
   ChordSearchBand,
   GuidedArc,
@@ -28,69 +29,8 @@ import {
   splitLyricTextIntoSyllables,
 } from '../utils/lyricSyllableParser.ts';
 
-interface TesseractWordBox {
-  text?: string;
-  confidence?: number;
-  bbox?: { x0: number; y0: number; x1: number; y1: number };
-}
-
-interface LyricOcrWorkerLike {
-  recognize: (
-    image: Buffer,
-    options?: Record<string, unknown>,
-    output?: Record<string, boolean>
-  ) => Promise<{
-    data: {
-      text: string;
-      confidence?: number;
-      blocks?: Array<{
-        paragraphs?: Array<{
-          lines?: Array<{
-            words?: TesseractWordBox[];
-          }>;
-        }>;
-      }>;
-    };
-  }>;
-  setParameters: (params: Record<string, string>) => Promise<unknown>;
-  terminate: () => Promise<unknown>;
-}
-
-const lyricWorkerCache = new Map<LyricOcrLanguage, Promise<LyricOcrWorkerLike | null>>();
-
-async function getLyricOcrWorker(language: LyricOcrLanguage): Promise<LyricOcrWorkerLike | null> {
-  const safeLang = normalizeOcrLanguage(language);
-  let promise = lyricWorkerCache.get(safeLang);
-  if (!promise) {
-    promise = (async () => {
-      try {
-        const setup = resolveLocalTessdataSetup(safeLang);
-        if (!setup) {
-          return null;
-        }
-        const tesseract = await import('tesseract.js');
-        const worker = (await tesseract.createWorker(setup.tessLang, tesseract.OEM.LSTM_ONLY, {
-          langPath: setup.langPath,
-          gzip: true,
-          cacheMethod: 'none',
-          logger: () => undefined,
-        })) as unknown as LyricOcrWorkerLike;
-        // Do NOT restrict LSTM with tessedit_char_whitelist; clean tokens in post-processing instead.
-        await worker.setParameters({
-          tessedit_pageseg_mode: String(tesseract.PSM.SINGLE_LINE),
-          preserve_interword_spaces: '0',
-        });
-        return worker;
-      } catch (err) {
-        console.warn(`[lyric-ocr] Initialisierung (${safeLang}) fehlgeschlagen:`, err);
-        lyricWorkerCache.delete(safeLang);
-        return null;
-      }
-    })();
-    lyricWorkerCache.set(safeLang, promise);
-  }
-  return promise;
-}
+const MAX_LYRIC_RESCUES_PER_ROW = 24;
+const MAX_LYRIC_TOTAL_RESCUES = 100;
 
 function getSystemAvgGap(sys: GuidedStaffSystem): number {
   const lh = Math.max(16, sys.leftBottomY - sys.leftTopY);
@@ -1097,6 +1037,7 @@ export interface DetectLyricsOptions {
   chordSearchBands?: Record<string, ChordSearchBand>;
   searchBands?: Record<string, LyricSearchBand>;
   language?: LyricOcrLanguage;
+  deadlineMs?: number;
 }
 
 /**
@@ -1170,7 +1111,7 @@ export async function detectLyricsForSystems(
   }
 
   const safeLanguage = normalizeOcrLanguage(options.language);
-  const worker = await getLyricOcrWorker(safeLanguage);
+  const deadlineMs = options.deadlineMs;
   const ordered = [...systems].sort(
     (a, b) => (a.leftTopY + a.rightTopY) / 2 - (b.leftTopY + b.rightTopY) / 2
   );
@@ -1180,6 +1121,7 @@ export async function detectLyricsForSystems(
   const harmonies = options.harmonies ?? [];
   const resolvedSearchBands: Record<string, LyricSearchBand> = {};
   const clustersBySystem = new Map<string, LyricRowCluster[]>();
+  let totalClusters = 0;
 
   for (let sIdx = 0; sIdx < ordered.length; sIdx++) {
     const sys = ordered[sIdx];
@@ -1207,8 +1149,19 @@ export async function detectLyricsForSystems(
     );
     resolvedSearchBands[sys.id] = band;
     clustersBySystem.set(sys.id, clusters);
+    totalClusters += clusters.length;
   }
 
+  if (totalClusters === 0 || (deadlineMs !== undefined && Date.now() >= deadlineMs)) {
+    return {
+      lyrics: [],
+      scannedClusters: 0,
+      verseCount: 0,
+      resolvedSearchBands,
+    };
+  }
+
+  const worker = await getSharedOcrWorker(safeLanguage, { logTag: 'lyric-ocr' });
   if (!worker) {
     return {
       lyrics: [],
@@ -1219,11 +1172,19 @@ export async function detectLyricsForSystems(
   }
 
   const tesseract = await import('tesseract.js');
+  // Do NOT restrict LSTM with tessedit_char_whitelist; explicitly clear any whitelist from prior OCR stages.
+  await worker.configure({
+    tessedit_pageseg_mode: String(tesseract.PSM.SINGLE_LINE),
+    preserve_interword_spaces: '0',
+    tessedit_char_whitelist: '',
+  });
   const lyrics: GuidedLyricItem[] = [];
   let scannedClusters = 0;
+  let totalRescues = 0;
   let maxVerseSeen = 0;
 
   for (let sIdx = 0; sIdx < ordered.length; sIdx++) {
+    if (deadlineMs !== undefined && Date.now() >= deadlineMs) break;
     const sys = ordered[sIdx];
     const avgGap = getSystemAvgGap(sys);
     const band = resolvedSearchBands[sys.id];
@@ -1235,7 +1196,9 @@ export async function detectLyricsForSystems(
 
     let autoVerseCursor = 1;
     for (let rIdx = 0; rIdx < clusters.length; rIdx++) {
+      if (deadlineMs !== undefined && Date.now() >= deadlineMs) break;
       const row = clusters[rIdx];
+      let rowRescues = 0;
       const matchedBandRow =
         bandRows.find((rb) => row.yMid >= rb.yTop - 4 && row.yMid <= rb.yBottom + 4) ??
         bandRows[rIdx];
@@ -1272,10 +1235,19 @@ export async function detectLyricsForSystems(
       const lineRender = renderCleanRowToPngBuffer(bin, width, height, row, avgGap);
       if (lineRender) {
         try {
-          await worker.setParameters({
+          await worker.configure({
             tessedit_pageseg_mode: String(tesseract.PSM.SINGLE_LINE),
+            preserve_interword_spaces: '0',
+            tessedit_char_whitelist: '',
           });
-          const lineRes = await worker.recognize(lineRender.buffer, {}, { blocks: true });
+          const remainingMs =
+            deadlineMs !== undefined ? Math.max(1500, Math.min(8000, deadlineMs - Date.now())) : 8000;
+          const lineRes = await worker.recognize(
+            lineRender.buffer,
+            {},
+            { blocks: true },
+            remainingMs
+          );
           for (const blk of lineRes.data.blocks ?? []) {
             for (const par of blk.paragraphs ?? []) {
               for (const ln of par.lines ?? []) {
@@ -1448,16 +1420,29 @@ export async function detectLyricsForSystems(
       // Pass 2a: Rescue OCR (PSM.SINGLE_WORD) for CV tokens that received NO syllable from Pass 1
       for (let tIdx = 0; tIdx < row.tokens.length; tIdx++) {
         if (usedTokenIndices.has(tIdx)) continue;
+        if (
+          rowRescues >= MAX_LYRIC_RESCUES_PER_ROW ||
+          totalRescues >= MAX_LYRIC_TOTAL_RESCUES ||
+          (deadlineMs !== undefined && Date.now() >= deadlineMs)
+        ) {
+          break;
+        }
         const tok = row.tokens[tIdx];
         scannedClusters++;
+        rowRescues++;
+        totalRescues++;
         try {
           const bh = tok.box.y1 - tok.box.y0 + 1;
           const rescueScale = Math.max(2, Math.min(4, Math.round(42 / Math.max(6, bh))));
-          await worker.setParameters({
+          await worker.configure({
             tessedit_pageseg_mode: String(tesseract.PSM.SINGLE_WORD),
+            preserve_interword_spaces: '0',
+            tessedit_char_whitelist: '',
           });
           const wordPng = cropTokenToPngBuffer(bin, width, height, tok.box, 14, rescueScale);
-          const wordRes = await worker.recognize(wordPng);
+          const remainingMs =
+            deadlineMs !== undefined ? Math.max(1500, Math.min(5000, deadlineMs - Date.now())) : 5000;
+          const wordRes = await worker.recognize(wordPng, undefined, undefined, remainingMs);
           const wordConf = Number(wordRes.data.confidence ?? 0);
           const cleaned = cleanSingleWordOcrArtifact(
             wordRes.data.text ?? '',
@@ -1504,15 +1489,28 @@ export async function detectLyricsForSystems(
             cand.conf < 52 ||
             (!/^\d+[.):]$/.test(cand.text) && isNonLyricNoiseToken(cand.text)));
         if (!needsRescue || cand.tokIdx === null) continue;
+        if (
+          rowRescues >= MAX_LYRIC_RESCUES_PER_ROW ||
+          totalRescues >= MAX_LYRIC_TOTAL_RESCUES ||
+          (deadlineMs !== undefined && Date.now() >= deadlineMs)
+        ) {
+          continue;
+        }
+        rowRescues++;
+        totalRescues++;
         try {
           const tok = row.tokens[cand.tokIdx];
           const bh = tok.box.y1 - tok.box.y0 + 1;
           const rescueScale = Math.max(2, Math.min(4, Math.round(42 / Math.max(6, bh))));
-          await worker.setParameters({
+          await worker.configure({
             tessedit_pageseg_mode: String(tesseract.PSM.SINGLE_WORD),
+            preserve_interword_spaces: '0',
+            tessedit_char_whitelist: '',
           });
           const wordPng = cropTokenToPngBuffer(bin, width, height, tok.box, 14, rescueScale);
-          const wordRes = await worker.recognize(wordPng);
+          const remainingMs =
+            deadlineMs !== undefined ? Math.max(1500, Math.min(5000, deadlineMs - Date.now())) : 5000;
+          const wordRes = await worker.recognize(wordPng, undefined, undefined, remainingMs);
           const wordConf = Number(wordRes.data.confidence ?? 0);
           const wordCleaned = cleanSingleWordOcrArtifact(wordRes.data.text ?? '', tok.box, avgGap);
           const wordParts = splitLyricTextIntoSyllables(wordCleaned);

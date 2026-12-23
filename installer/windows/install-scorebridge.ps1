@@ -57,23 +57,30 @@ function Assert-Sha256 {
   Write-Host "  [OK] SHA-256 bestätigt: $Label"
 }
 
+function Write-Utf8NoBom {
+  param([string]$Path, [string]$Content)
+  $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+  [System.IO.File]::WriteAllText($Path, $Content, $utf8NoBom)
+}
+
 function Set-PrivateUserAcl {
   param([string]$Directory)
   if (-not (Test-Path -LiteralPath $Directory)) {
     New-Item -ItemType Directory -Path $Directory -Force | Out-Null
   }
   $currentSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-  # Vererbung deaktivieren; nur aktueller Benutzer und SYSTEM erhalten Vollzugriff
-  $icaclsArgs = @(
-    $Directory,
-    '/inheritance:r',
-    '/grant:r', "*$currentSid`:(OI)(CI)F",
-    '/grant:r', '*S-1-5-18:(OI)(CI)F',
-    '/T', '/C', '/Q'
-  )
-  & icacls.exe @icaclsArgs | Out-Null
+  # Step 1: Lock down the directory itself ONLY (no /T here: combining /inheritance:r + (OI)(CI) + /T strips ACEs from child files!).
+  & icacls.exe $Directory '/inheritance:r' '/grant:r' "*${currentSid}:(OI)(CI)F" '/grant:r' '*S-1-5-18:(OI)(CI)F' '/Q' | Out-Null
   if ($LASTEXITCODE -ne 0) {
-    throw "icacls konnte Benutzerrechte für '$Directory' nicht setzen (Exit $LASTEXITCODE)."
+    throw "icacls konnte Verzeichnisrechte für '$Directory' nicht setzen (Exit $LASTEXITCODE)."
+  }
+  # Step 2: Reset all child items so files and subfolders cleanly inherit Full Control for current user and SYSTEM only.
+  $children = Get-ChildItem -LiteralPath $Directory -Force -ErrorAction SilentlyContinue
+  foreach ($child in $children) {
+    & icacls.exe $child.FullName '/reset' '/T' '/C' '/Q' | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+      throw "icacls konnte Dateirechte für '$($child.FullName)' nicht zurücksetzen (Exit $LASTEXITCODE)."
+    }
   }
 }
 
@@ -222,17 +229,18 @@ try {
 
   $pluginPkgPath = Join-Path $PluginDir 'package.json'
   if (-not (Test-Path -LiteralPath $pluginPkgPath)) {
-    @{
+    $pkgJson = @{
       name = 'scorebridge-omr-plugin-runtime'
       private = $true
-      version = '1.0.0'
+      version = '1.0.1'
       type = 'module'
       dependencies = @{
         'tesseract.js' = '7.0.0'
         '@tesseract.js-data/deu' = '1.0.0'
         '@tesseract.js-data/eng' = '1.0.0'
       }
-    } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $pluginPkgPath -Encoding UTF8
+    } | ConvertTo-Json -Depth 4
+    Write-Utf8NoBom -Path $pluginPkgPath -Content ($pkgJson + "`n")
   }
 
   Push-Location -LiteralPath $PluginDir
@@ -271,7 +279,7 @@ try {
     uiLanguage = $UiLanguage
   }
   $runtimeConfigPath = Join-Path $PluginDir 'runtime-config.json'
-  $runtimeConfig | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $runtimeConfigPath -Encoding UTF8
+  Write-Utf8NoBom -Path $runtimeConfigPath -Content (($runtimeConfig | ConvertTo-Json -Depth 3) + "`n")
 
   # Note: runtime-config.json is user-editable (e.g. UI language in Settings), so only immutable code files are hashed.
   $manifestLines = @(
@@ -279,7 +287,7 @@ try {
     "$(Get-FileSha256 (Join-Path $PluginDir 'ScoreBridgeOMR.qml'))  ScoreBridgeOMR.qml"
     "$(Get-FileSha256 (Join-Path $PluginDir 'omr-bridge-cli.mjs'))  omr-bridge-cli.mjs"
   )
-  $manifestLines | Set-Content -LiteralPath (Join-Path $PluginDir 'manifest.sha256') -Encoding UTF8
+  Write-Utf8NoBom -Path (Join-Path $PluginDir 'manifest.sha256') -Content (($manifestLines -join "`n") + "`n")
 
   Set-PrivateUserAcl -Directory $PluginDir
   Set-PrivateUserAcl -Directory $RuntimeRoot

@@ -1,6 +1,6 @@
 # ScoreBridge OMR — Offline MuseScore Plugin
 
-**Version:** `1.0.0`
+**Version:** `1.0.1`
 
 **ScoreBridge OMR** is a local, fully offline Optical Music Recognition (OMR) plugin for **MuseScore (4.x & 3.6)**. It converts printed or scanned sheet music (PNG, JPG, JPEG, PDF) into MusicXML 4.0 using classical computer vision and offline Tesseract OCR (German & English), and imports the result directly into MuseScore.
 
@@ -27,18 +27,18 @@ A hardened per-user **Inno Setup** installer (`PrivilegesRequired=lowest`, no ad
 This repository includes `.github/workflows/build-windows-installer.yml`.
 
 1. Open the **Actions** tab in GitHub.
-2. Run **Build Windows Installer** manually (or push a version tag such as `v1.0.0`).
+2. Run **Build Windows Installer** manually (or push a version tag such as `v1.0.1`).
 3. Download the **ScoreBridgeOMR-Windows-Installer** artifact containing:
-   - `ScoreBridgeOMR-Setup-v1.0.0-x64.exe`
-   - `ScoreBridgeOMR-Setup-v1.0.0-x64.exe.sha256`
+   - `ScoreBridgeOMR-Setup-v1.0.1-x64.exe`
+   - `ScoreBridgeOMR-Setup-v1.0.1-x64.exe.sha256`
 
 ### Verifying & Running the Installer
 
 Before running the installer on Windows, verify its SHA-256 checksum in PowerShell:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\ScoreBridgeOMR-Setup-v1.0.0-x64.exe
-Get-Content .\ScoreBridgeOMR-Setup-v1.0.0-x64.exe.sha256
+Get-FileHash -Algorithm SHA256 .\ScoreBridgeOMR-Setup-v1.0.1-x64.exe
+Get-Content .\ScoreBridgeOMR-Setup-v1.0.1-x64.exe.sha256
 ```
 
 During installation:

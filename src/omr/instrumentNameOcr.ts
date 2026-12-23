@@ -1,48 +1,10 @@
 import { PNG } from 'pngjs';
-import { resolveLocalTessdataSetup } from './tessdataResolver.ts';
-import type { GuidedStaffSystem } from '../types/omr.ts';
+import { getSharedOcrWorker } from './sharedOcrWorker.ts';
+import type { GuidedStaffSystem, LyricOcrLanguage } from '../types/omr.ts';
 import { matchOcrInstrumentNameDetails, type OcrInstrumentMatch } from '../data/instruments.ts';
 
-interface OcrWorkerLike {
-  recognize: (image: Buffer) => Promise<{ data: { text: string; confidence?: number } }>;
-  setParameters: (params: Record<string, string>) => Promise<unknown>;
-  terminate: () => Promise<unknown>;
-}
-
-let workerPromise: Promise<OcrWorkerLike | null> | null = null;
-
-async function getOcrWorker(): Promise<OcrWorkerLike | null> {
-  if (!workerPromise) {
-    workerPromise = (async () => {
-      try {
-        const setup = resolveLocalTessdataSetup('deu+eng');
-        if (!setup) {
-          console.warn('[instrument-ocr] Keine lokalen deu/eng-Sprachdaten gefunden.');
-          return null;
-        }
-        const tesseract = await import('tesseract.js');
-        const worker = (await tesseract.createWorker(setup.tessLang, tesseract.OEM.LSTM_ONLY, {
-          langPath: setup.langPath,
-          gzip: true,
-          cacheMethod: 'none',
-          logger: () => undefined,
-        })) as unknown as OcrWorkerLike;
-        await worker.setParameters({
-          tessedit_pageseg_mode: String(tesseract.PSM.SINGLE_LINE),
-          preserve_interword_spaces: '1',
-          tessedit_char_whitelist:
-            "ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜabcdefghijklmnopqrstuvwxyzäöüß0123456789 .’-'-()/",
-        });
-        return worker;
-      } catch (err) {
-        console.warn('[instrument-ocr] Initialisierung fehlgeschlagen:', err);
-        workerPromise = null;
-        return null;
-      }
-    })();
-  }
-  return workerPromise;
-}
+const INSTRUMENT_CHAR_WHITELIST =
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜabcdefghijklmnopqrstuvwxyzäöüß0123456789 .’-'-()/";
 
 function getColumnInkCount(
   bin: Uint8Array,
@@ -255,10 +217,11 @@ export async function detectInstrumentNamesForSystems(
   width: number,
   height: number,
   systems: GuidedStaffSystem[],
-  options: { overwriteExisting?: boolean } = {}
+  options: { overwriteExisting?: boolean; language?: LyricOcrLanguage; deadlineMs?: number } = {}
 ): Promise<GuidedStaffSystem[]> {
   if (systems.length === 0) return systems;
-  const { overwriteExisting = false } = options;
+  const { overwriteExisting = false, language = 'deu+eng', deadlineMs } = options;
+  if (deadlineMs !== undefined && Date.now() >= deadlineMs) return systems;
 
   // Group grand-staff pairs so centered names (e.g. "Piano") are recognized once
   // and applied to every staff in that grand-staff group.
@@ -324,20 +287,24 @@ export async function detectInstrumentNamesForSystems(
 
   if (crops.length === 0) return systems;
 
-  const worker = await getOcrWorker();
+  const worker = await getSharedOcrWorker(language, { logTag: 'instrument-ocr' });
   if (!worker) return systems;
 
   const tesseract = await import('tesseract.js');
   const detectedBySystemId = new Map<string, OcrInstrumentMatch>();
 
   for (const crop of crops) {
+    if (deadlineMs !== undefined && Date.now() >= deadlineMs) break;
     try {
-      await worker.setParameters({
+      await worker.configure({
         tessedit_pageseg_mode: String(
           crop.isMultiLine ? tesseract.PSM.SINGLE_BLOCK : tesseract.PSM.SINGLE_LINE
         ),
+        preserve_interword_spaces: '1',
+        tessedit_char_whitelist: INSTRUMENT_CHAR_WHITELIST,
       });
-      const res = await worker.recognize(crop.png);
+      const remainingMs = deadlineMs !== undefined ? Math.max(1500, Math.min(8000, deadlineMs - Date.now())) : 8000;
+      const res = await worker.recognize(crop.png, undefined, undefined, remainingMs);
       const matched = matchOcrInstrumentNameDetails(res.data.text ?? '');
       if (matched) {
         for (const id of crop.task.systemIds) {

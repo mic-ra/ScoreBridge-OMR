@@ -5549,7 +5549,8 @@ export function detectGuidedStep10TimeSignature(
 export function initGuidedOmrSession(
   buffer: Buffer,
   mimeType: string,
-  filename: string
+  filename: string,
+  options?: { skipPreviewDataUrl?: boolean }
 ): GuidedOmrSessionState {
   const decoded = decodeImageBuffer(buffer, mimeType);
   const img = normalizeResolution(decoded);
@@ -5561,7 +5562,9 @@ export function initGuidedOmrSession(
     img.height
   );
 
-  const normalizedPngDataUrl = encodeRgbaToPngDataUrl(rgba, img.width, img.height);
+  const normalizedPngDataUrl = options?.skipPreviewDataUrl
+    ? ''
+    : encodeRgbaToPngDataUrl(rgba, img.width, img.height);
   const systems = detectInitialStaffSystems(bin, img.width, img.height);
   const sessionId = crypto.randomUUID();
 

@@ -1,5 +1,5 @@
 import { PNG } from 'pngjs';
-import { resolveLocalTessdataSetup } from './tessdataResolver.ts';
+import { getSharedOcrWorker } from './sharedOcrWorker.ts';
 import type {
   ChordNotationMode,
   ChordSearchBand,
@@ -10,6 +10,7 @@ import type {
   GuidedRest,
   GuidedStaffSystem,
   GuidedTimeSignature,
+  LyricOcrLanguage,
 } from '../types/omr.ts';
 import {
   detectChordNotationMode,
@@ -18,53 +19,11 @@ import {
   parseChordSymbol,
 } from '../utils/chordSymbolParser.ts';
 
-interface ChordOcrWorkerLike {
-  recognize: (image: Buffer) => Promise<{
-    data: {
-      text: string;
-      confidence?: number;
-    };
-  }>;
-  setParameters: (params: Record<string, string>) => Promise<unknown>;
-  terminate: () => Promise<unknown>;
-}
-
-let chordWorkerPromise: Promise<ChordOcrWorkerLike | null> | null = null;
-
-async function getChordOcrWorker(): Promise<ChordOcrWorkerLike | null> {
-  if (!chordWorkerPromise) {
-    chordWorkerPromise = (async () => {
-      try {
-        const setup = resolveLocalTessdataSetup('deu+eng');
-        if (!setup) {
-          console.warn('[chord-ocr] Keine lokalen deu/eng-Sprachdaten gefunden.');
-          return null;
-        }
-        const tesseract = await import('tesseract.js');
-        const worker = (await tesseract.createWorker(setup.tessLang, tesseract.OEM.LSTM_ONLY, {
-          langPath: setup.langPath,
-          gzip: true,
-          cacheMethod: 'none',
-          logger: () => undefined,
-        })) as unknown as ChordOcrWorkerLike;
-        // Include full German letters + digits + punctuation/parentheses so numbers like "-1"
-        // and German words (lyrics/tempo) are NOT coerced into single-letter chords like "A".
-        await worker.setParameters({
-          tessedit_pageseg_mode: String(tesseract.PSM.SINGLE_WORD),
-          preserve_interword_spaces: '0',
-          tessedit_char_whitelist:
-            'ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜabcdefghijklmnopqrstuvwxyzäöüß0123456789#b/+-–()[]°ºøΔ♯♭.,',
-        });
-        return worker;
-      } catch (err) {
-        console.warn('[chord-ocr] Initialisierung fehlgeschlagen:', err);
-        chordWorkerPromise = null;
-        return null;
-      }
-    })();
-  }
-  return chordWorkerPromise;
-}
+// Include full German letters + digits + punctuation/parentheses so numbers like "-1"
+// and German words (lyrics/tempo) are NOT coerced into single-letter chords like "A".
+const CHORD_CHAR_WHITELIST =
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜabcdefghijklmnopqrstuvwxyzäöüß0123456789#b/+-–()[]°ºøΔ♯♭.,';
+const MAX_CHORD_OCR_CLUSTERS = 140;
 
 function getSystemTopAtX(sys: GuidedStaffSystem, x: number): number {
   const span = Math.max(1, sys.rightX - sys.leftX);
@@ -546,6 +505,8 @@ export interface DetectHarmoniesOptions {
   noteheads?: GuidedNotehead[];
   rests?: GuidedRest[];
   searchBands?: Record<string, ChordSearchBand>;
+  language?: LyricOcrLanguage;
+  deadlineMs?: number;
 }
 
 interface ScoredRowCandidate {
@@ -584,56 +545,32 @@ export async function detectChordSymbolsForSystems(
     };
   }
 
-  const worker = await getChordOcrWorker();
   const ordered = [...systems].sort(
     (a, b) => (a.leftTopY + a.rightTopY) / 2 - (b.leftTopY + b.rightTopY) / 2
   );
 
   const resolvedSearchBands: Record<string, ChordSearchBand> = {};
+  const rowsBySystem: Array<{ sys: GuidedStaffSystem; avgGap: number; rows: TextRowCluster[] }> = [];
+  let totalCandidateTokens = 0;
+
   for (let sIdx = 0; sIdx < ordered.length; sIdx++) {
     const sys = ordered[sIdx];
     const prevSys = sIdx > 0 ? ordered[sIdx - 1] : null;
     const manual = options.searchBands?.[sys.id];
-    if (
+    const band =
       manual &&
       Number.isFinite(manual.topY) &&
       Number.isFinite(manual.bottomY) &&
       manual.bottomY > manual.topY + 6
-    ) {
-      resolvedSearchBands[sys.id] = {
-        topY: Math.max(0, Math.min(height - 8, Math.round(manual.topY))),
-        bottomY: Math.max(8, Math.min(height - 1, Math.round(manual.bottomY))),
-      };
-    } else {
-      resolvedSearchBands[sys.id] = computeAutoSearchBand(bin, width, height, sys, prevSys);
-    }
-  }
+        ? {
+            topY: Math.max(0, Math.min(height - 8, Math.round(manual.topY))),
+            bottomY: Math.max(8, Math.min(height - 1, Math.round(manual.bottomY))),
+          }
+        : computeAutoSearchBand(bin, width, height, sys, prevSys);
+    resolvedSearchBands[sys.id] = band;
 
-  if (!worker) {
-    return {
-      harmonies: [],
-      detectedNotation: 'en',
-      scannedClusters: 0,
-      resolvedSearchBands,
-    };
-  }
-
-  const selectedEntries: Array<{
-    sys: GuidedStaffSystem;
-    box: TextCompBox;
-    rawText: string;
-    confidence: number;
-    avgGap: number;
-    parenthesized?: boolean;
-  }> = [];
-  let scannedClusters = 0;
-
-  for (let sIdx = 0; sIdx < ordered.length; sIdx++) {
-    const sys = ordered[sIdx];
+    if (band.bottomY <= band.topY + 6) continue;
     const avgGap = getSystemAvgGap(sys);
-    const band = resolvedSearchBands[sys.id];
-    if (!band || band.bottomY <= band.topY + 6) continue;
-
     const xStart = findHeaderEndX(
       sys,
       options.clefs ?? [],
@@ -655,14 +592,59 @@ export async function detectChordSymbolsForSystems(
       avgGap,
       getSystemTopAtX(sys, (xStart + xEnd) / 2)
     );
-
     const rows = groupIntoTextRows(comps, avgGap);
     if (rows.length === 0) continue;
+    rowsBySystem.push({ sys, avgGap, rows });
+    for (const r of rows) totalCandidateTokens += r.tokens.length;
+  }
 
+  const deadlineMs = options.deadlineMs;
+  if (totalCandidateTokens === 0 || (deadlineMs !== undefined && Date.now() >= deadlineMs)) {
+    return {
+      harmonies: [],
+      detectedNotation: 'en',
+      scannedClusters: 0,
+      resolvedSearchBands,
+    };
+  }
+
+  const worker = await getSharedOcrWorker(options.language ?? 'deu+eng', {
+    logTag: 'chord-ocr',
+  });
+  if (!worker) {
+    return {
+      harmonies: [],
+      detectedNotation: 'en',
+      scannedClusters: 0,
+      resolvedSearchBands,
+    };
+  }
+
+  const tesseract = await import('tesseract.js');
+  await worker.configure({
+    tessedit_pageseg_mode: String(tesseract.PSM.SINGLE_WORD),
+    preserve_interword_spaces: '0',
+    tessedit_char_whitelist: CHORD_CHAR_WHITELIST,
+  });
+
+  const selectedEntries: Array<{
+    sys: GuidedStaffSystem;
+    box: TextCompBox;
+    rawText: string;
+    confidence: number;
+    avgGap: number;
+    parenthesized?: boolean;
+  }> = [];
+  let scannedClusters = 0;
+  let budgetHit = false;
+
+  for (const { sys, avgGap, rows } of rowsBySystem) {
+    if (budgetHit) break;
     const hasManualBand = Boolean(options.searchBands?.[sys.id]);
     const scoredRows: ScoredRowCandidate[] = [];
 
     for (const row of rows) {
+      if (budgetHit) break;
       const rowEntries: ScoredRowCandidate['entries'] = [];
       let chordHitCount = 0;
       let multiCharChordCount = 0;
@@ -671,11 +653,20 @@ export async function detectChordSymbolsForSystems(
       let confSum = 0;
 
       for (let tIdx = 0; tIdx < row.tokens.length; tIdx++) {
+        if (
+          scannedClusters >= MAX_CHORD_OCR_CLUSTERS ||
+          (deadlineMs !== undefined && Date.now() >= deadlineMs)
+        ) {
+          budgetHit = true;
+          break;
+        }
         const box = row.tokens[tIdx];
         scannedClusters++;
         try {
           const pngBuf = cropClusterToPngBuffer(bin, width, height, box, 10, 2);
-          const result = await worker.recognize(pngBuf);
+          const remainingMs =
+            deadlineMs !== undefined ? Math.max(1500, Math.min(6000, deadlineMs - Date.now())) : 6000;
+          const result = await worker.recognize(pngBuf, undefined, undefined, remainingMs);
           const rawOut = result.data.text ?? '';
           const text = normalizeChordOcrText(rawOut);
           const conf = Number(result.data.confidence ?? 0);
