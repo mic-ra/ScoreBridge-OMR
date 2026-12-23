@@ -1,0 +1,11247 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  ChevronRight,
+  Loader2,
+  PanelRightClose,
+  Plus,
+  RefreshCw,
+  ScanText,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import type {
+  ArcKind,
+  ArcPlacement,
+  BarlineKind,
+  ChordNotationMode,
+  ChordSearchBand,
+  ClefType,
+  GuidedArc,
+  GuidedBeam,
+  GuidedClefItem,
+  GuidedHarmonyItem,
+  GuidedLyricItem,
+  GuidedNotehead,
+  GuidedOmrSessionState,
+  GuidedRest,
+  GuidedStaffSystem,
+  GuidedStepId,
+  GuidedTimeSignature,
+  LyricOcrLanguage,
+  LyricRowBand,
+  LyricSearchBand,
+  LyricSyllabic,
+  NoteType,
+  OmrScoreResult,
+  StaffGroupType,
+  StemDirection,
+  VoiceAssignment,
+  VoiceNumber,
+} from '../types/omr.ts';
+import {
+  formatChordSymbol,
+  parseChordSymbol,
+  reformatHarmoniesForMode,
+  resolveEffectiveChordNotation,
+} from '../utils/chordSymbolParser.ts';
+import {
+  formatLyricDisplayText,
+  formatLyricRawText,
+  formatLyricRowLabel,
+  formatRowSyllablesToRunningText,
+  getLyricNoteSlotsForSystem,
+  parseLyricSyllableInput,
+  parseRunningLineToParsedSyllables,
+  resolveRowSyllabics,
+  sortGuidedLyrics,
+} from '../utils/lyricSyllableParser.ts';
+import {
+  analyzeGuidedMeasures,
+  autoBeamFlaggedNotesByRules,
+  buildBeamForNoteGroup,
+  buildFinalScoreFromGuided,
+  deriveNoteType,
+  deriveStemDirectionFromVoices,
+  detachNoteheadsFromBeams,
+  findAlignedAccoladeBarlines,
+  findNextArcTargetNote,
+  formatPitchLabel,
+  getArcVoices,
+  getNoteheadStemX,
+  getNoteheadVoice,
+  getNoteheadVoices,
+  getRestVoice,
+  getRestVoices,
+  getSystemGeometryAtX,
+  getSystemKeyFifths,
+  isSystemPolyphonicNotes,
+  normalizeAccoladeSystems,
+  recomputeGuidedNoteheads,
+  reconcileBeamsAndNoteheads,
+  resolveEffectiveTimeSignaturesBySystem,
+  staffPosToY,
+  voicesToLegacyVoice,
+} from '../utils/guidedScoreBuilder.ts';
+import {
+  formatKeySignatureLabel,
+  mergeOmrScores,
+  noteTypeToBeats,
+} from '../utils/musicXmlBuilder.ts';
+import {
+  TRANSPOSE_PRESETS,
+  findInstrumentOption,
+  getTransposePresetKey,
+  parseTransposePresetKey,
+} from '../data/instruments.ts';
+import { SAMPLE_SHEETS } from '../utils/sampleSheets.ts';
+import { ConfirmedScoreWorkspace } from './ConfirmedScoreWorkspace.tsx';
+import { InstrumentCombobox } from './InstrumentCombobox.tsx';
+import {
+  GuidedOverlayCanvas,
+  type EraseTarget,
+  type FocusTarget,
+  type LyricCellNav,
+  type LyricCellTarget,
+  type OverlayToolMode,
+  type RestInputPreset,
+  type SelectionModifierOpts,
+  type StemInputPreset,
+} from './GuidedOverlayCanvas.tsx';
+
+export type WorkflowStepId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
+
+interface GuidedOmrWorkspaceProps {
+  sourceBase64: string | null;
+  sourceMimeType: string | null;
+  sourceFilename: string | null;
+  pdfFile: File | null;
+  pdfPage: number;
+  pdfPageCount: number;
+  isSourceLoading: boolean;
+  sourceError: string | null;
+  onSelectFile: (file: File) => void;
+  onSelectSample: (sampleId: string) => void;
+  onChangePdfPage: (page: number) => void;
+  onRasterizePdfPage?: (page: number) => Promise<{
+    dataUrl: string;
+    pageCount: number;
+    pageNumber: number;
+    filename: string;
+  }>;
+  onSyncActivePageSource?: (payload: {
+    pdfPage: number;
+    sourceBase64: string | null;
+    sourceMimeType: string | null;
+    sourceFilename: string | null;
+  }) => void;
+  onInitializeSession: (override?: {
+    fileBase64: string;
+    mimeType: string;
+    filename: string;
+  }) => Promise<GuidedOmrSessionState>;
+  onScoreConfirmed: (score: OmrScoreResult) => void;
+  onClearScore: () => void;
+  onClearSource?: () => void;
+}
+
+const STEPS_META: { id: WorkflowStepId; short: string; title: string; subtitle: string }[] = [
+  {
+    id: 1,
+    short: 'Upload',
+    title: 'Schritt 1: Notenblatt oder PDF hochladen',
+    subtitle:
+      'Vollständig lokale Bilderkennung ohne KI-Modelle oder Internetverbindung. Wähle ein Notenblatt-Bild, eine PDF-Seite oder eine Beispiel-Partitur und bestätige zum Start.',
+  },
+  {
+    id: 2,
+    short: 'Notenlinien',
+    title: 'Schritt 2: Notenlinien prüfen & anpassen',
+    subtitle:
+      'Verschiebe Anfangs- und Endpunkte der 5er-Zeilen beliebig, füge übersehene Zeilen hinzu, prüfe Akkoladen-Klammern und wähle erkannte Instrumentennamen per Combobox.',
+  },
+  {
+    id: 3,
+    short: 'Taktstriche',
+    title: 'Schritt 3: Taktstriche, Wiederholungen & Endzeichen',
+    subtitle:
+      'Verschiebe erkannte Taktstriche entlang der Notenzeile, wechsle zwischen Taktstrich/Wiederholung/Endzeichen oder ergänze fehlende.',
+  },
+  {
+    id: 4,
+    short: 'Notenschlüssel',
+    title: 'Schritt 4: Notenschlüssel erkennen & korrigieren',
+    subtitle:
+      'Prüfe den erkannten Notenschlüssel je Notenzeile (Violin-, Bass- oder Altschlüssel). Bestätigte Schlüssel werden ab Schritt 7 bei der Noten- und Pausenerkennung ausgeblendet.',
+  },
+  {
+    id: 5,
+    short: 'Tonart',
+    title: 'Schritt 5: Tonart (Generalvorzeichen)',
+    subtitle:
+      'Prüfe die Generalvorzeichen je Notenzeile/System. Bestätigte Tonart-Vorzeichen werden vor Notenköpfen und Pausen ausgeblendet, damit sie nicht als Noten oder lokale Vorzeichen fehlinterpretiert werden.',
+  },
+  {
+    id: 6,
+    short: 'Taktangabe',
+    title: 'Schritt 6: Taktangabe & Taktart',
+    subtitle:
+      'Prüfe die erkannte Taktangabe am Zeilenanfang oder passe Zähler und Nenner an. Die erkannte Taktangabe wird bei der nachfolgenden Noten- und Pausenerkennung ausgespart.',
+  },
+  {
+    id: 7,
+    short: 'Notenköpfe',
+    title: 'Schritt 7: Notenköpfe erkennen & korrigieren',
+    subtitle:
+      'Verschiebe Notenköpfe innerhalb der Notenzeile oder füge Noten hinzu/entferne sie. Schlüssel, Tonart und Taktangabe bleiben dabei maskiert; Füllung und Notenwert folgen in Schritt 8.',
+  },
+  {
+    id: 8,
+    short: 'Notenwert',
+    title: 'Schritt 8: Notenwert & Punktierungen',
+    subtitle:
+      'Prüfe Füllung, Notenwert (1/1–1/64), Punktierungen, Notenbalken und Stimmen (1–4) gemeinsam. So werden gestapelte Punkte bei zweistimmigen Noten in Schritt 9 nicht als Pausen fehlinterpretiert.',
+  },
+  {
+    id: 9,
+    short: 'Pausen',
+    title: 'Schritt 9: Pausen (inkl. Pausen-Punktierungen)',
+    subtitle:
+      'Erkennt Pausen und im selben Schritt deren Punktierungen. Schlüssel, Tonart, Taktangabe und bereits punktierte Notenköpfe werden dabei ausgespart.',
+  },
+  {
+    id: 10,
+    short: 'Bögen',
+    title: 'Schritt 10: Halte- & Bindebögen erkennen',
+    subtitle:
+      'Prüfe erkannte Halte- und Bindebögen, passe die Bogenwölbung per Griff an oder ergänze Bögen im „+“-Modus per Klick (zur nächsten Note) bzw. Ziehen (über mehrere Noten).',
+  },
+  {
+    id: 11,
+    short: 'Vorzeichen',
+    title: 'Schritt 11: Lokale Vorzeichen an Einzelnoten',
+    subtitle:
+      'Prüfe lokale Versetzungszeichen (♯, ♭, ♮) an einzelnen Notenköpfen per Auswahl oder „+“-Werkzeug für die endgültige Tonhöhe.',
+  },
+  {
+    id: 12,
+    short: 'Akkorde',
+    title: 'Schritt 12: Akkordsymbole erkennen (optional)',
+    subtitle:
+      'Erkennt Akkordsymbole in DE (H/B) und EN (B/Bb) automatisch oberhalb der Notenzeilen — auch über Fingersätzen/Zahlen. Bei Bedarf lässt sich der Suchbereich manuell per Maus anpassen.',
+  },
+  {
+    id: 13,
+    short: 'Kontrolle',
+    title: 'Schritt 13: Takte, Stimmen & Endkontrolle',
+    subtitle:
+      'Prüfe jeden Takt pro Stimme auf korrekte Schlagzahlen, korrigiere Kopfdaten sowie Akkordsymbole direkt und prüfe anschließend optional Liedtexte.',
+  },
+  {
+    id: 14,
+    short: 'Liedtext',
+    title: 'Schritt 14: Liedtext erkennen (optional)',
+    subtitle:
+      'Erkennt Liedtexte und mehrstrophige Textzeilen offline als Tabelle unterhalb der Noten. Texteingabe erfolgt direkt inline je Zelle; Zeilen, Strophen und Wiederholungen werden im Menü gesteuert.',
+  },
+  {
+    id: 15,
+    short: 'Partitur',
+    title: 'Schritt 15: Bestätigte Partitur',
+    subtitle:
+      'Prüfe die fertige Partitur, spiele sie ab, exportiere MusicXML oder wähle bei mehrseitigen PDFs die nächste Seite.',
+  },
+];
+
+const BARLINE_LABELS: Record<BarlineKind, string> = {
+  single: 'Einfacher Taktstrich (|)',
+  double: 'Doppeltaktstrich (||)',
+  final: 'Schlussstrich / Endzeichen (|])',
+  'repeat-start': 'Wiederholung Anfang (|:)',
+  'repeat-end': 'Wiederholung Ende (:|)',
+};
+
+const NOTE_TYPE_DE: Record<string, string> = {
+  whole: 'Ganze (1/1)',
+  half: 'Halbe (1/2)',
+  quarter: 'Viertel (1/4)',
+  eighth: 'Achtel (1/8)',
+  '16th': 'Sechzehntel (1/16)',
+  '32nd': 'Zweiunddreißigstel (1/32)',
+  '64th': 'Vierundsechzigstel (1/64)',
+};
+
+type GuidedEditableSnapshot = Pick<
+  GuidedOmrSessionState,
+  | 'systems'
+  | 'barlines'
+  | 'noteheads'
+  | 'beams'
+  | 'rests'
+  | 'arcs'
+  | 'clefs'
+  | 'keyFifths'
+  | 'keyBoxes'
+  | 'timeSignature'
+  | 'timeSignatures'
+  | 'harmonies'
+  | 'chordNotationMode'
+  | 'harmonySearchBands'
+  | 'lyrics'
+  | 'lyricSearchBands'
+>;
+
+interface PdfPageRecord {
+  pdfPageNumber: number;
+  session: GuidedOmrSessionState | null;
+  sourceBase64: string | null;
+  sourceMimeType: string | null;
+  sourceFilename: string | null;
+  initializedSourceKey: string | null;
+  activeStep: WorkflowStepId;
+  maxReachedStep: WorkflowStepId;
+  lockedSteps: WorkflowStepId[];
+  savedWorkflowSteps: WorkflowStepId[];
+  historyByStep: Partial<
+    Record<GuidedStepId, { past: GuidedEditableSnapshot[]; future: GuidedEditableSnapshot[] }>
+  >;
+  pageScore: OmrScoreResult | null;
+}
+
+function takeSessionSnapshot(s: GuidedOmrSessionState): GuidedEditableSnapshot {
+  return {
+    systems: s.systems.map((item) => ({ ...item })),
+    barlines: s.barlines.map((item) => ({ ...item })),
+    noteheads: s.noteheads.map((item) => ({
+      ...item,
+      preliminaryPitch: { ...item.preliminaryPitch },
+      finalPitch: item.finalPitch ? { ...item.finalPitch } : undefined,
+    })),
+    beams: (s.beams ?? []).map((item) => ({ ...item, noteIds: [...item.noteIds] })),
+    rests: (s.rests ?? []).map((item) => ({ ...item })),
+    arcs: (s.arcs ?? []).map((item) => ({ ...item })),
+    clefs: s.clefs.map((item) => ({ ...item })),
+    keyFifths: s.keyFifths,
+    keyBoxes: s.keyBoxes.map((item) => ({ ...item })),
+    timeSignature: { ...s.timeSignature },
+    timeSignatures: s.timeSignatures ? s.timeSignatures.map((item) => ({ ...item })) : undefined,
+    harmonies: s.harmonies ? s.harmonies.map((item) => ({ ...item })) : undefined,
+    chordNotationMode: s.chordNotationMode,
+    harmonySearchBands: s.harmonySearchBands
+      ? Object.fromEntries(
+          Object.entries(s.harmonySearchBands).map(([k, v]) => [k, { ...v }])
+        )
+      : undefined,
+    lyrics: s.lyrics
+      ? s.lyrics.map((item) => ({
+          ...item,
+          ...(item.verses ? { verses: [...item.verses] } : {}),
+          ...(item.repeats ? { repeats: [...item.repeats] } : {}),
+        }))
+      : undefined,
+    lyricSearchBands: s.lyricSearchBands
+      ? Object.fromEntries(
+          Object.entries(s.lyricSearchBands).map(([k, v]) => [
+            k,
+            {
+              ...v,
+              ...(v.rows
+                ? {
+                    rows: v.rows.map((r) => ({
+                      ...r,
+                      verses: [...r.verses],
+                      ...(r.repeats ? { repeats: [...r.repeats] } : {}),
+                    })),
+                  }
+                : {}),
+            },
+          ])
+        )
+      : undefined,
+  };
+}
+
+function snapshotsEqual(a: GuidedEditableSnapshot, b: GuidedEditableSnapshot): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function computeMultiSelection(
+  orderedIds: string[],
+  currentIds: string[],
+  anchorId: string | null,
+  clickedId: string | null,
+  opts?: SelectionModifierOpts
+): { ids: string[]; anchor: string | null } {
+  if (clickedId === null) {
+    return { ids: [], anchor: null };
+  }
+  if (opts?.shiftKey && anchorId && orderedIds.includes(anchorId) && orderedIds.includes(clickedId)) {
+    const a = orderedIds.indexOf(anchorId);
+    const b = orderedIds.indexOf(clickedId);
+    const range = orderedIds.slice(Math.min(a, b), Math.max(a, b) + 1);
+    if (opts.ctrlKey) {
+      const merged = Array.from(new Set([...currentIds, ...range]));
+      return { ids: merged, anchor: anchorId };
+    }
+    return { ids: range, anchor: anchorId };
+  }
+  if (opts?.ctrlKey) {
+    const exists = currentIds.includes(clickedId);
+    const next = exists ? currentIds.filter((id) => id !== clickedId) : [...currentIds, clickedId];
+    return { ids: next, anchor: exists ? (next[next.length - 1] ?? null) : clickedId };
+  }
+  return { ids: [clickedId], anchor: clickedId };
+}
+
+function pickNextIdAfterRemoval(
+  orderedIds: string[],
+  removedIds: Set<string>,
+  referenceId: string | null
+): string | null {
+  const orderedRemaining = orderedIds.filter((id) => !removedIds.has(id));
+  if (orderedRemaining.length === 0) return null;
+
+  let searchFromIdx = -1;
+  for (let i = 0; i < orderedIds.length; i += 1) {
+    if (removedIds.has(orderedIds[i])) {
+      searchFromIdx = i;
+    }
+  }
+  if (referenceId && removedIds.size === 1) {
+    const refIdx = orderedIds.indexOf(referenceId);
+    if (refIdx >= 0) {
+      searchFromIdx = refIdx;
+    }
+  }
+  if (searchFromIdx >= 0) {
+    for (let i = searchFromIdx + 1; i < orderedIds.length; i += 1) {
+      if (!removedIds.has(orderedIds[i])) {
+        return orderedIds[i];
+      }
+    }
+  }
+  return orderedRemaining[0];
+}
+
+const CLEF_OPTIONS: Array<{ value: ClefType; label: string; shortLabel: string }> = [
+  { value: 'treble', label: 'Violinschlüssel (G)', shortLabel: 'Violin' },
+  { value: 'bass', label: 'Bassschlüssel (F)', shortLabel: 'Bass' },
+  { value: 'alto', label: 'Altschlüssel (C)', shortLabel: 'Alt' },
+];
+
+const ClefSvgIcon: React.FC<{ clef: ClefType; className?: string }> = ({
+  clef,
+  className = 'w-4 h-5',
+}) => {
+  if (clef === 'treble') {
+    return (
+      <svg viewBox="0 0 24 32" fill="none" className={className} aria-hidden="true">
+        <path
+          d="M13.6 25.4c0 2-1.4 3.4-3.3 3.4-1.6 0-2.7-1-2.7-2.4 0-1.2 1-2.1 2.1-2.1 1 0 1.8.7 1.8 1.7 0 .6-.3 1.1-.7 1.4.8-.1 1.4-.9 1.4-2V5.2c0-2 .9-3.2 2-3.2 1.2 0 2.2 1.5 2.2 3.8 0 3.7-2.9 6.3-6.4 8.7-2.6 1.8-3.8 3.6-3.8 5.8 0 3 2.5 5 5.8 5 3.1 0 5.4-1.9 5.4-4.7 0-2.5-1.9-4.2-4.3-4.2-2.1 0-3.7 1.4-3.7 3.3 0 1.3.9 2.3 2 2.6"
+          stroke="currentColor"
+          strokeWidth="2.05"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+  if (clef === 'bass') {
+    return (
+      <svg viewBox="0 0 26 28" fill="none" className={className} aria-hidden="true">
+        <circle cx="6.2" cy="9.5" r="2.1" fill="currentColor" />
+        <path
+          d="M6.2 9.5c0-3.5 2.8-5.8 6.4-5.8 3.7 0 6.3 2.4 6.3 6.2 0 5.2-4.8 9.6-12.5 13.8"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+        />
+        <circle cx="22.1" cy="7.5" r="1.65" fill="currentColor" />
+        <circle cx="22.1" cy="13.5" r="1.65" fill="currentColor" />
+      </svg>
+    );
+  }
+  // Standard engraved C-clef (Altschlüssel / Bratschenschlüssel, SMuFL U+E05C):
+  // thick left vertical bar + thin inner bar + symmetric upper/lower arches meeting
+  // in a sharp inward point centered on the middle staff line (y = 14).
+  return (
+    <svg viewBox="0 0 28 28" fill="none" className={className} aria-hidden="true">
+      <rect x="3.2" y="2.8" width="3.2" height="22.4" rx="0.6" fill="currentColor" />
+      <rect x="8.2" y="2.8" width="1.45" height="22.4" rx="0.4" fill="currentColor" />
+      <path
+        d="M10.4 13.7C11.9 13.2 12.6 11.9 12.6 9.8C12.6 5.9 15.1 3.3 18.8 3.3C22.4 3.3 24.7 5.7 24.7 8.9C24.7 11.6 22.9 13.5 20.1 13.5C18.5 13.5 17.5 12.6 17.5 11.2C17.5 10.1 18.3 9.3 19.3 9.3C20.1 9.3 20.7 9.8 20.9 10.4C21.5 9.8 21.8 9.0 21.8 8.2C21.8 6.4 20.4 5.1 18.5 5.1C16.2 5.1 14.9 6.8 14.9 9.7C14.9 11.8 14.0 13.3 12.3 14.0C14.0 14.7 14.9 16.2 14.9 18.3C14.9 21.2 16.2 22.9 18.5 22.9C20.4 22.9 21.8 21.6 21.8 19.8C21.8 19.0 21.5 18.2 20.9 17.6C20.7 18.2 20.1 18.7 19.3 18.7C18.3 18.7 17.5 17.9 17.5 16.8C17.5 15.4 18.5 14.5 20.1 14.5C22.9 14.5 24.7 16.4 24.7 19.1C24.7 22.3 22.4 24.7 18.8 24.7C15.1 24.7 12.6 22.1 12.6 18.2C12.6 16.1 11.9 14.8 10.4 14.3Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+};
+
+interface ClefIconBarProps {
+  value: ClefType | '';
+  disabled?: boolean;
+  compact?: boolean;
+  ariaLabel: string;
+  onChange: (clef: ClefType) => void;
+}
+
+const ClefIconBar: React.FC<ClefIconBarProps> = ({
+  value,
+  disabled = false,
+  compact = false,
+  ariaLabel,
+  onChange,
+}) => (
+  <div
+    role="group"
+    aria-label={ariaLabel}
+    className={`inline-flex items-center rounded-md border border-slate-300 bg-white p-0.5 ${
+      compact ? 'gap-0.5 shrink-0' : 'w-full grid grid-cols-3 gap-0.5'
+    }`}
+  >
+    {CLEF_OPTIONS.map((opt) => {
+      const active = value === opt.value;
+      return (
+        <button
+          key={opt.value}
+          type="button"
+          disabled={disabled}
+          aria-pressed={active}
+          aria-label={opt.label}
+          title={opt.label}
+          onClick={(e) => {
+            e.stopPropagation();
+            onChange(opt.value);
+          }}
+          className={`inline-flex items-center justify-center rounded transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
+            compact ? 'px-2 py-1' : 'gap-1.5 px-2 py-1.5 text-[11px] font-medium'
+          } ${
+            active
+              ? 'bg-blue-700 text-white shadow-xs'
+              : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+          }`}
+        >
+          <ClefSvgIcon clef={opt.value} className={compact ? 'w-4 h-4' : 'w-4 h-5'} />
+          {!compact && <span>{opt.shortLabel}</span>}
+        </button>
+      );
+    })}
+  </div>
+);
+
+const AccidentalSvgIcon: React.FC<{ kind: 'sharp' | 'flat'; className?: string }> = ({
+  kind,
+  className = 'w-3.5 h-3.5',
+}) =>
+  kind === 'sharp' ? (
+    <svg viewBox="0 0 16 20" fill="none" className={className} aria-hidden="true">
+      <line x1="5.6" y1="2.2" x2="5.6" y2="18.2" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+      <line x1="10.4" y1="1.6" x2="10.4" y2="17.4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+      <line x1="2.5" y1="7.8" x2="13.5" y2="6.0" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" />
+      <line x1="2.5" y1="13.8" x2="13.5" y2="12.0" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" />
+    </svg>
+  ) : (
+    <svg viewBox="0 0 16 20" fill="none" className={className} aria-hidden="true">
+      <path
+        d="M5.2 2.0V16.8C8.2 15.2 11.4 13.0 11.4 10.6C11.4 9.0 10.1 8.2 8.6 8.2C7.2 8.2 6.0 9.0 5.2 10.1"
+        stroke="currentColor"
+        strokeWidth="2.0"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+
+interface KeySignatureControlProps {
+  value: number | '';
+  disabled?: boolean;
+  compact?: boolean;
+  inputId?: string;
+  ariaLabel: string;
+  onChange: (fifths: number) => void;
+}
+
+const KeySignatureControl: React.FC<KeySignatureControlProps> = ({
+  value,
+  disabled = false,
+  compact = false,
+  inputId,
+  ariaLabel,
+  onChange,
+}) => {
+  const numVal = value === '' ? 0 : value;
+  const isFlat = value !== '' && value < 0;
+  const isSharp = value !== '' && value > 0;
+  const clampFifths = (raw: number) => Math.max(-7, Math.min(7, Math.round(raw)));
+
+  const handleSelectKind = (kind: 'flat' | 'sharp') => {
+    const absCount = Math.max(1, Math.min(7, Math.abs(numVal)));
+    if (kind === 'flat') {
+      onChange(isFlat ? numVal : -absCount);
+    } else {
+      onChange(isSharp ? numVal : absCount);
+    }
+  };
+
+  return (
+    <div
+      className={`flex items-center gap-1.5 ${compact ? 'shrink-0' : 'flex-wrap'}`}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div
+        role="group"
+        aria-label={`${ariaLabel} Vorzeichen`}
+        className="inline-flex items-center rounded-md border border-slate-300 bg-white p-0.5 gap-0.5 shrink-0"
+      >
+        <button
+          type="button"
+          disabled={disabled}
+          aria-pressed={isFlat}
+          aria-label="b-Vorzeichen (negative Anzahl)"
+          title="b-Vorzeichen (♭, negative Anzahl)"
+          onClick={() => handleSelectKind('flat')}
+          className={`inline-flex items-center justify-center rounded transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
+            compact ? 'px-1.5 py-1' : 'gap-1 px-2 py-1 text-[11px] font-medium'
+          } ${
+            isFlat
+              ? 'bg-amber-700 text-white shadow-xs'
+              : 'text-slate-700 hover:bg-amber-50 hover:text-amber-900'
+          }`}
+        >
+          <AccidentalSvgIcon kind="flat" className={compact ? 'w-3.5 h-3.5' : 'w-3.5 h-4'} />
+          {!compact && <span>♭</span>}
+        </button>
+        <button
+          type="button"
+          disabled={disabled}
+          aria-pressed={isSharp}
+          aria-label="Kreuz-Vorzeichen (positive Anzahl)"
+          title="Kreuz-Vorzeichen (♯, positive Anzahl)"
+          onClick={() => handleSelectKind('sharp')}
+          className={`inline-flex items-center justify-center rounded transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
+            compact ? 'px-1.5 py-1' : 'gap-1 px-2 py-1 text-[11px] font-medium'
+          } ${
+            isSharp
+              ? 'bg-amber-700 text-white shadow-xs'
+              : 'text-slate-700 hover:bg-amber-50 hover:text-amber-900'
+          }`}
+        >
+          <AccidentalSvgIcon kind="sharp" className={compact ? 'w-3.5 h-3.5' : 'w-3.5 h-4'} />
+          {!compact && <span>♯</span>}
+        </button>
+      </div>
+      <input
+        id={inputId}
+        type="number"
+        min={-7}
+        max={7}
+        step={1}
+        disabled={disabled}
+        aria-label={`${ariaLabel} Anzahl (-7 bis +7, b = negativ)`}
+        placeholder={value === '' ? '±' : undefined}
+        value={value === '' ? '' : String(value)}
+        onChange={(e) => {
+          const raw = e.target.value;
+          if (raw === '' || raw === '-') return;
+          const parsed = Number(raw);
+          if (!Number.isFinite(parsed)) return;
+          onChange(clampFifths(parsed));
+        }}
+        className={`bg-white border border-amber-300 rounded-md font-mono tabular-nums text-slate-900 text-center focus:outline-none focus:ring-1 focus:ring-amber-500 disabled:bg-slate-100 disabled:text-slate-400 ${
+          compact ? 'w-12 px-1 py-1 text-[11px]' : 'w-16 px-2 py-1.5 text-xs'
+        }`}
+      />
+      {!compact && value !== '' && (
+        <span className="text-[11px] font-medium text-amber-950 truncate">
+          {formatKeySignatureLabel(value)}
+        </span>
+      )}
+    </div>
+  );
+};
+
+export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
+  sourceBase64,
+  sourceMimeType,
+  sourceFilename,
+  pdfFile,
+  pdfPage,
+  pdfPageCount,
+  isSourceLoading,
+  sourceError,
+  onSelectFile,
+  onSelectSample,
+  onChangePdfPage,
+  onRasterizePdfPage,
+  onSyncActivePageSource,
+  onInitializeSession,
+  onScoreConfirmed,
+  onClearScore,
+  onClearSource,
+}) => {
+  const [session, setSession] = useState<GuidedOmrSessionState | null>(null);
+  const sessionRef = useRef<GuidedOmrSessionState | null>(null);
+  sessionRef.current = session;
+
+  const [activeStep, setActiveStep] = useState<WorkflowStepId>(1);
+  const [maxReachedStep, setMaxReachedStep] = useState<WorkflowStepId>(1);
+  const [lockedSteps, setLockedSteps] = useState<Set<WorkflowStepId>>(() => new Set());
+  const [savedWorkflowSteps, setSavedWorkflowSteps] = useState<Set<WorkflowStepId>>(() => new Set());
+  const [initializedSourceKey, setInitializedSourceKey] = useState<string | null>(null);
+  const [historyByStep, setHistoryByStep] = useState<
+    Partial<Record<GuidedStepId, { past: GuidedEditableSnapshot[]; future: GuidedEditableSnapshot[] }>>
+  >({});
+  const dragSnapshotRef = useRef<GuidedEditableSnapshot | null>(null);
+
+  // Multi-page PDF & Step 13 confirmed score state
+  const isMultiPagePdf = Boolean(pdfFile && pdfPageCount > 1);
+  const [pageRecords, setPageRecords] = useState<Record<number, PdfPageRecord>>({});
+  const pageRecordsRef = useRef<Record<number, PdfPageRecord>>({});
+  pageRecordsRef.current = pageRecords;
+  const [activePdfPageKey, setActivePdfPageKey] = useState<number>(pdfPage);
+  const [combinedScore, setCombinedScore] = useState<OmrScoreResult | null>(null);
+  const [pageJumpInput, setPageJumpInput] = useState<string>('1');
+  const [isNextPageLoading, setIsNextPageLoading] = useState(false);
+  const [nextPageError, setNextPageError] = useState<string | null>(null);
+  const lastPdfFileRef = useRef<File | null>(null);
+
+  useEffect(() => {
+    if (lastPdfFileRef.current !== pdfFile) {
+      lastPdfFileRef.current = pdfFile;
+      setPageRecords({});
+      pageRecordsRef.current = {};
+      setCombinedScore(null);
+      setActivePdfPageKey(1);
+      setPageJumpInput('1');
+      setNextPageError(null);
+    }
+  }, [pdfFile]);
+
+  useEffect(() => {
+    if (activeStep === 1) {
+      setActivePdfPageKey(pdfPage);
+    }
+  }, [activeStep, pdfPage]);
+
+  const processedPageNumbers = useMemo(
+    () =>
+      Object.keys(pageRecords)
+        .map(Number)
+        .sort((a, b) => a - b),
+    [pageRecords]
+  );
+
+  const completedPdfPages = useMemo(
+    () =>
+      processedPageNumbers.filter((num) => Boolean(pageRecords[num]?.pageScore)),
+    [processedPageNumbers, pageRecords]
+  );
+
+  const currentProcessPageIndex = processedPageNumbers.indexOf(activePdfPageKey);
+
+  useEffect(() => {
+    if (currentProcessPageIndex >= 0) {
+      setPageJumpInput(String(currentProcessPageIndex + 1));
+    }
+  }, [currentProcessPageIndex]);
+
+  const [toolMode, setToolMode] = useState<OverlayToolMode>('select');
+  const [isStepLoading, setIsStepLoading] = useState(false);
+  const [stepError, setStepError] = useState<string | null>(null);
+  const [isDetectingInstruments, setIsDetectingInstruments] = useState(false);
+  const [instrumentOcrHint, setInstrumentOcrHint] = useState<string | null>(null);
+
+  const [selectedSystemIds, setSelectedSystemIds] = useState<string[]>([]);
+  const [anchorSystemId, setAnchorSystemId] = useState<string | null>(null);
+  const [selectedBarlineIds, setSelectedBarlineIds] = useState<string[]>([]);
+  const [anchorBarlineId, setAnchorBarlineId] = useState<string | null>(null);
+  const [selectedNoteheadIds, setSelectedNoteheadIds] = useState<string[]>([]);
+  const [anchorNoteheadId, setAnchorNoteheadId] = useState<string | null>(null);
+  const [selectedBeamIds, setSelectedBeamIds] = useState<string[]>([]);
+  const [anchorBeamId, setAnchorBeamId] = useState<string | null>(null);
+  const [selectedRestIds, setSelectedRestIds] = useState<string[]>([]);
+  const [anchorRestId, setAnchorRestId] = useState<string | null>(null);
+  const [selectedArcIds, setSelectedArcIds] = useState<string[]>([]);
+  const [anchorArcId, setAnchorArcId] = useState<string | null>(null);
+  const [selectedClefSystemIds, setSelectedClefSystemIds] = useState<string[]>([]);
+  const [anchorClefSystemId, setAnchorClefSystemId] = useState<string | null>(null);
+  const [selectedKeyBoxSystemIds, setSelectedKeyBoxSystemIds] = useState<string[]>([]);
+  const [anchorKeyBoxSystemId, setAnchorKeyBoxSystemId] = useState<string | null>(null);
+  const [selectedTimeSignatureSystemIds, setSelectedTimeSignatureSystemIds] = useState<string[]>([]);
+  const [anchorTimeSignatureSystemId, setAnchorTimeSignatureSystemId] = useState<string | null>(null);
+
+  const focusSeqRef = useRef(1);
+  const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
+  const focusPoint = (x: number, y: number) => {
+    focusSeqRef.current += 1;
+    setFocusTarget({ x, y, seq: focusSeqRef.current });
+  };
+
+  const [voiceFilter, setVoiceFilter] = useState<'all' | VoiceNumber>('all');
+  const [voiceDisplayMode, setVoiceDisplayMode] = useState<'filter' | 'highlight'>('filter');
+  const [barlineInputPreset, setBarlineInputPreset] = useState<BarlineKind>('single');
+  const [coupleAccoladeBarlines, setCoupleAccoladeBarlines] = useState(true);
+  const [stemAddToolKind, setStemAddToolKind] = useState<'stem' | 'beam'>('stem');
+  const [stemInputPreset, setStemInputPreset] = useState<StemInputPreset>({
+    noteType: 'quarter',
+    voices: [1],
+    stemSide: 'auto',
+  });
+  const [beamInputPreset, setBeamInputPreset] = useState<{
+    beamLevel: 1 | 2;
+    stemSide: 'auto' | 'up' | 'down';
+  }>({ beamLevel: 1, stemSide: 'auto' });
+  const [pendingBeamStartNoteId, setPendingBeamStartNoteId] = useState<string | null>(null);
+  const [dotInputPreset, setDotInputPreset] = useState<0 | 1 | 2>(1);
+  const [restInputPreset, setRestInputPreset] = useState<RestInputPreset>({
+    restType: 'quarter',
+    dots: 0,
+    voices: [1],
+  });
+  const [controlAddKind, setControlAddKind] = useState<'note' | 'rest'>('note');
+  const [controlHeaderTab, setControlHeaderTab] = useState<'clef' | 'key' | 'time' | 'harmony'>('clef');
+  const [controlHeaderSystemId, setControlHeaderSystemId] = useState<'all' | string>('all');
+  const [selectedHarmonyId, setSelectedHarmonyId] = useState<string | null>(null);
+  const [editingHarmonyId, setEditingHarmonyId] = useState<string | null>(null);
+  const [harmonyDraftText, setHarmonyDraftText] = useState<string>('C');
+  const [harmonyEditText, setHarmonyEditText] = useState<string>('');
+  const [harmonyError, setHarmonyError] = useState<string | null>(null);
+  const [isHarmonyOcrLoading, setIsHarmonyOcrLoading] = useState(false);
+  const [harmonyStatusMessage, setHarmonyStatusMessage] = useState<string | null>(null);
+  const [showHarmonySearchBands, setShowHarmonySearchBands] = useState(true);
+  const [selectedLyricId, setSelectedLyricId] = useState<string | null>(null);
+  const [selectedLyricRowIds, setSelectedLyricRowIds] = useState<string[]>([]);
+  const [anchorLyricRowId, setAnchorLyricRowId] = useState<string | null>(null);
+  const [selectedLyricBandIds, setSelectedLyricBandIds] = useState<string[]>([]);
+  const [anchorLyricBandId, setAnchorLyricBandId] = useState<string | null>(null);
+  const [editingLyricCell, setEditingLyricCell] = useState<LyricCellTarget | null>(null);
+  const [lyricError, setLyricError] = useState<string | null>(null);
+  const [isLyricsOcrLoading, setIsLyricsOcrLoading] = useState(false);
+  const [lyricsStatusMessage, setLyricsStatusMessage] = useState<string | null>(null);
+  const [showLyricsSearchBands, setShowLyricsSearchBands] = useState(true);
+  const [activeVerseTab, setActiveVerseTab] = useState<number>(1);
+  const [verseTextDraft, setVerseTextDraft] = useState<string>('');
+  const [isVerseDraftDirty, setIsVerseDraftDirty] = useState<boolean>(false);
+  const prevEffectiveVerseRef = useRef<number>(1);
+  const prevActiveStepRef = useRef<WorkflowStepId>(activeStep);
+  const autoFetchingLyricBandsRef = useRef(false);
+  const [arcInputPreset, setArcInputPreset] = useState<{
+    kind: 'auto' | ArcKind;
+    placement: 'auto' | ArcPlacement;
+  }>({ kind: 'auto', placement: 'auto' });
+  const [pendingArcStartNoteId, setPendingArcStartNoteId] = useState<string | null>(null);
+  const [accidentalInputPreset, setAccidentalInputPreset] = useState<
+    'none' | 'sharp' | 'flat' | 'natural'
+  >('sharp');
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const editorFullscreenRef = useRef<HTMLDivElement>(null);
+  const breadcrumbNavRef = useRef<HTMLElement>(null);
+  const breadcrumbBtnRefs = useRef<Partial<Record<WorkflowStepId, HTMLButtonElement | null>>>({});
+  const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
+  const [isFullscreenPanelOpen, setIsFullscreenPanelOpen] = useState(true);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      if (!document.fullscreenElement) {
+        setIsCanvasFullscreen((prev) => (prev ? false : prev));
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isCanvasFullscreen) {
+        setIsCanvasFullscreen(false);
+        if (document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        }
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isCanvasFullscreen]);
+
+  const toggleCanvasFullscreen = () => {
+    if (isCanvasFullscreen) {
+      setIsCanvasFullscreen(false);
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
+    } else {
+      setIsCanvasFullscreen(true);
+      const el = editorFullscreenRef.current;
+      if (el && el.requestFullscreen) {
+        el.requestFullscreen().catch(() => {});
+      }
+    }
+  };
+
+  const currentSourceKey = sourceBase64
+    ? `${sourceFilename ?? ''}::${sourceBase64.length}::${sourceBase64.slice(0, 64)}`
+    : null;
+
+  const isHarmonyStep = activeStep === 12;
+  const isLyricsStep = activeStep === 14;
+
+  // Automatically scroll the breadcrumb tab bar horizontally until the active step tab is fully visible
+  useEffect(() => {
+    const navEl = breadcrumbNavRef.current;
+    const btnEl = breadcrumbBtnRefs.current[activeStep];
+    if (!navEl || !btnEl) return;
+    const pad = 12;
+    const navRect = navEl.getBoundingClientRect();
+    const btnRect = btnEl.getBoundingClientRect();
+    if (btnRect.left < navRect.left + pad) {
+      const delta = btnRect.left - (navRect.left + pad);
+      navEl.scrollTo({
+        left: Math.max(0, navEl.scrollLeft + delta),
+        behavior: 'smooth',
+      });
+    } else if (btnRect.right > navRect.right - pad) {
+      const delta = btnRect.right - (navRect.right - pad);
+      navEl.scrollTo({
+        left: navEl.scrollLeft + delta,
+        behavior: 'smooth',
+      });
+    }
+  }, [activeStep, isCanvasFullscreen]);
+
+  const verseEditorInfo = useMemo(() => {
+    if (!session) {
+      return {
+        verseNumbers: [1],
+        effectiveVerse: 1,
+        computedText: '',
+        rows: [] as Array<{ sys: GuidedStaffSystem; row: LyricRowBand; items: GuidedLyricItem[] }>,
+      };
+    }
+    const currentLyrics = session.lyrics ?? [];
+    const currentBands = session.lyricSearchBands ?? {};
+    const sortedSystems = [...session.systems].sort((a, b) => a.leftTopY - b.leftTopY);
+    const verseSet = new Set<number>();
+    const allEntries: Array<{ sys: GuidedStaffSystem; row: LyricRowBand; items: GuidedLyricItem[] }> = [];
+
+    for (const sys of sortedSystems) {
+      const avgGap = getSystemGeometryAtX(sys, (sys.leftX + sys.rightX) / 2).lineGap;
+      const explicit = [...(currentBands[sys.id]?.rows ?? [])];
+      const byId = new Map<string, LyricRowBand>(explicit.map((r) => [r.id, r]));
+      const sysLyrics = currentLyrics.filter((ly) => ly.systemId === sys.id);
+      for (const ly of sysLyrics) {
+        const matched =
+          (ly.rowId && byId.get(ly.rowId)) ??
+          Array.from(byId.values()).find((r) => r.verses.includes(ly.verse));
+        if (!matched) {
+          const synId = ly.rowId || `row-${sys.id}-v${ly.verse}`;
+          const yTop = Math.max(
+            Math.round(Math.max(sys.leftBottomY, sys.rightBottomY) + 2),
+            ly.y
+          );
+          byId.set(synId, {
+            id: synId,
+            systemId: sys.id,
+            yTop,
+            yBottom: yTop + Math.max(17, Math.round(avgGap * 1.48)),
+            verses: ly.verses && ly.verses.length > 0 ? ly.verses : [ly.verse],
+            repeats: ly.repeats,
+            label: ly.rowLabel,
+          });
+        }
+      }
+      const sysRows = Array.from(byId.values()).sort(
+        (a, b) => a.yTop - b.yTop || (a.verses[0] ?? 1) - (b.verses[0] ?? 1)
+      );
+      for (const row of sysRows) {
+        const vs = row.verses.length > 0 ? row.verses : [1];
+        for (const v of vs) verseSet.add(v);
+        const items = sysLyrics
+          .filter((ly) => ly.rowId === row.id || (!ly.rowId && vs.includes(ly.verse)))
+          .sort((a, b) => a.x - b.x);
+        allEntries.push({ sys, row, items });
+      }
+    }
+    for (const ly of currentLyrics) {
+      if (ly.verses && ly.verses.length > 0) {
+        for (const v of ly.verses) verseSet.add(v);
+      } else {
+        verseSet.add(ly.verse);
+      }
+    }
+
+    const verseNumbers =
+      verseSet.size > 0 ? Array.from(verseSet).sort((a, b) => a - b) : [1];
+    const effectiveVerse = verseNumbers.includes(activeVerseTab)
+      ? activeVerseTab
+      : verseNumbers[0];
+    const matchingRows = allEntries.filter((e) =>
+      (e.row.verses.length > 0 ? e.row.verses : [1]).includes(effectiveVerse)
+    );
+    const computedText = matchingRows
+      .map((e) => formatRowSyllablesToRunningText(e.items))
+      .join('\n');
+
+    return {
+      verseNumbers,
+      effectiveVerse,
+      computedText,
+      rows: matchingRows,
+    };
+  }, [session, activeVerseTab]);
+
+  useEffect(() => {
+    const verseChanged = prevEffectiveVerseRef.current !== verseEditorInfo.effectiveVerse;
+    prevEffectiveVerseRef.current = verseEditorInfo.effectiveVerse;
+    if (verseChanged || !isVerseDraftDirty) {
+      setVerseTextDraft(verseEditorInfo.computedText);
+      if (verseChanged && isVerseDraftDirty) {
+        setIsVerseDraftDirty(false);
+      }
+    }
+  }, [verseEditorInfo.computedText, verseEditorInfo.effectiveVerse, isLyricsStep, isVerseDraftDirty]);
+  const omrStep: GuidedStepId | null =
+    activeStep >= 2 && activeStep <= 8
+      ? ((activeStep - 1) as GuidedStepId)
+      : activeStep >= 9 && activeStep <= 11
+        ? (activeStep as GuidedStepId)
+        : activeStep === 12
+          ? (11 as GuidedStepId)
+          : activeStep === 13 || activeStep === 14
+            ? (12 as GuidedStepId)
+            : null;
+  useEffect(() => {
+    const prevStep = prevActiveStepRef.current;
+    prevActiveStepRef.current = activeStep;
+
+    if (!isHarmonyStep && !(activeStep === 13 && controlHeaderTab === 'harmony')) {
+      setEditingHarmonyId(null);
+    }
+    if (!isLyricsStep) {
+      setEditingLyricCell(null);
+    }
+
+    // Start Steps 12 (Akkorde) and 14 (Liedtext) with search-band editing ACTIVE by default
+    if (isHarmonyStep && prevStep !== 12) {
+      setShowHarmonySearchBands(true);
+      setEditingHarmonyId(null);
+      const cur = sessionRef.current;
+      if (cur && (!cur.harmonySearchBands || Object.keys(cur.harmonySearchBands).length === 0)) {
+        const defaults: Record<string, ChordSearchBand> = {};
+        for (const sys of cur.systems) {
+          const g = getSystemGeometryAtX(sys, (sys.leftX + sys.rightX) / 2);
+          const staffTop = Math.min(sys.leftTopY, sys.rightTopY);
+          const topY = Math.max(4, Math.round(staffTop - g.lineGap * 6.0));
+          const bottomY = Math.max(topY + 16, Math.round(staffTop - g.lineGap * 0.35));
+          defaults[sys.id] = { topY, bottomY };
+        }
+        setSession((prev) =>
+          prev && (!prev.harmonySearchBands || Object.keys(prev.harmonySearchBands).length === 0)
+            ? { ...prev, harmonySearchBands: defaults }
+            : prev
+        );
+      }
+    }
+
+    if (isLyricsStep && prevStep !== 14) {
+      setShowLyricsSearchBands(true);
+      setEditingLyricCell(null);
+      const cur = sessionRef.current;
+      if (cur && !autoFetchingLyricBandsRef.current) {
+        const existingBands = cur.lyricSearchBands ?? {};
+        const hasAllRows =
+          cur.systems.length > 0 &&
+          cur.systems.every((s) => existingBands[s.id]?.rows !== undefined);
+        if (!hasAllRows) {
+          autoFetchingLyricBandsRef.current = true;
+          setIsLyricsOcrLoading(true);
+          setLyricError(null);
+          fetch('/api/omr/guided/lyric-bands', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              sessionId: cur.sessionId,
+              fileBase64: sourceBase64 ?? undefined,
+              mimeType: sourceMimeType ?? undefined,
+              filename: cur.filename,
+              systems: cur.systems,
+              clefs: cur.clefs,
+              keyBoxes: cur.keyBoxes,
+              timeSignature: cur.timeSignature,
+              timeSignatures: cur.timeSignatures,
+              barlines: cur.barlines,
+              beams: cur.beams ?? [],
+              arcs: cur.arcs ?? [],
+              noteheads: cur.noteheads,
+              harmonies: cur.harmonies ?? [],
+              chordSearchBands: cur.harmonySearchBands,
+              searchBands: Object.keys(existingBands).length > 0 ? existingBands : undefined,
+            }),
+          })
+            .then(async (resp) => {
+              const data = (await resp.json()) as {
+                resolvedSearchBands?: Record<string, LyricSearchBand>;
+                error?: string;
+              };
+              if (!resp.ok) {
+                throw new Error(data.error || 'Suchbereich-Erkennung fehlgeschlagen.');
+              }
+              if (data.resolvedSearchBands) {
+                setSession((prev) =>
+                  prev ? { ...prev, lyricSearchBands: data.resolvedSearchBands } : prev
+                );
+              }
+            })
+            .catch((err) => {
+              setLyricError(
+                err instanceof Error ? err.message : 'Fehler bei der Suchbereich-Analyse.'
+              );
+            })
+            .finally(() => {
+              autoFetchingLyricBandsRef.current = false;
+              setIsLyricsOcrLoading(false);
+            });
+        }
+      }
+    }
+  }, [activeStep, isHarmonyStep, isLyricsStep, controlHeaderTab, sourceBase64, sourceMimeType]);
+  // Steps are never locked; all edits are saved directly while lockedSteps tracks completed steps
+  const isCurrentLocked = false;
+  const stepMeta = STEPS_META[activeStep - 1];
+  const currentHistory = omrStep ? (historyByStep[omrStep] ?? { past: [], future: [] }) : { past: [], future: [] };
+  const canUndo =
+    omrStep !== null && session !== null && !isCurrentLocked && !isStepLoading && currentHistory.past.length > 0;
+  const canRedo =
+    omrStep !== null && session !== null && !isCurrentLocked && !isStepLoading && currentHistory.future.length > 0;
+
+  const pushHistorySnapshot = (targetOmrStep: GuidedStepId, snapshot: GuidedEditableSnapshot) => {
+    setHistoryByStep((prev) => {
+      const entry = prev[targetOmrStep] ?? { past: [], future: [] };
+      return {
+        ...prev,
+        [targetOmrStep]: {
+          past: [...entry.past, snapshot].slice(-60),
+          future: [],
+        },
+      };
+    });
+  };
+
+  const commitDiscreteMutation = () => {
+    if (isCurrentLocked || !omrStep || !sessionRef.current) return;
+    pushHistorySnapshot(omrStep, takeSessionSnapshot(sessionRef.current));
+  };
+
+  const handleInteractionStart = () => {
+    if (isCurrentLocked || !omrStep || !sessionRef.current) return;
+    dragSnapshotRef.current = takeSessionSnapshot(sessionRef.current);
+  };
+
+  const handleInteractionEnd = () => {
+    const startSnap = dragSnapshotRef.current;
+    dragSnapshotRef.current = null;
+    if (!startSnap || isCurrentLocked || !omrStep || !sessionRef.current) return;
+    const endSnap = takeSessionSnapshot(sessionRef.current);
+    if (!snapshotsEqual(startSnap, endSnap)) {
+      pushHistorySnapshot(omrStep, startSnap);
+    }
+  };
+
+  const handleUndo = () => {
+    if (!canUndo || !omrStep || !sessionRef.current) return;
+    const entry = historyByStep[omrStep];
+    if (!entry || entry.past.length === 0) return;
+    const previous = entry.past[entry.past.length - 1];
+    const currentSnap = takeSessionSnapshot(sessionRef.current);
+    setHistoryByStep((prev) => {
+      const cur = prev[omrStep] ?? { past: [], future: [] };
+      return {
+        ...prev,
+        [omrStep]: {
+          past: cur.past.slice(0, -1),
+          future: [currentSnap, ...cur.future].slice(0, 60),
+        },
+      };
+    });
+    setSession((prev) => (prev ? { ...prev, ...previous } : prev));
+  };
+
+  const handleRedo = () => {
+    if (!canRedo || !omrStep || !sessionRef.current) return;
+    const entry = historyByStep[omrStep];
+    if (!entry || entry.future.length === 0) return;
+    const nextSnap = entry.future[0];
+    const currentSnap = takeSessionSnapshot(sessionRef.current);
+    setHistoryByStep((prev) => {
+      const cur = prev[omrStep] ?? { past: [], future: [] };
+      return {
+        ...prev,
+        [omrStep]: {
+          past: [...cur.past, currentSnap].slice(-60),
+          future: cur.future.slice(1),
+        },
+      };
+    });
+    setSession((prev) => (prev ? { ...prev, ...nextSnap } : prev));
+  };
+
+  const handleSelectAll = () => {
+    if (!session || !omrStep || isHarmonyStep) return;
+    if (isLyricsStep) {
+      if (showLyricsSearchBands) {
+        const ids = session.systems.map((s) => s.id);
+        setSelectedLyricBandIds(ids);
+        setAnchorLyricBandId(ids[0] ?? null);
+      } else {
+        setSelectedLyricRowIds(orderedLyricRowIds);
+        setAnchorLyricRowId(orderedLyricRowIds[0] ?? null);
+      }
+      return;
+    }
+    if (omrStep === 1) {
+      const ids = session.systems.map((s) => s.id);
+      setSelectedSystemIds(ids);
+      setAnchorSystemId(ids[0] ?? null);
+    } else if (omrStep === 2) {
+      const ids = session.barlines.map((b) => b.id);
+      setSelectedBarlineIds(ids);
+      setAnchorBarlineId(ids[0] ?? null);
+    } else if (omrStep === 3) {
+      const ids = session.systems.map((s) => s.id);
+      setSelectedClefSystemIds(ids);
+      setAnchorClefSystemId(ids[0] ?? null);
+    } else if (omrStep === 4) {
+      const ids = session.systems.map((s) => s.id);
+      setSelectedKeyBoxSystemIds(ids);
+      setAnchorKeyBoxSystemId(ids[0] ?? null);
+    } else if (omrStep === 5) {
+      const ids = session.systems.map((s) => s.id);
+      setSelectedTimeSignatureSystemIds(ids);
+      setAnchorTimeSignatureSystemId(ids[0] ?? null);
+    } else if (omrStep === 6 || omrStep === 7 || omrStep === 8 || omrStep === 11) {
+      const ids = session.noteheads.map((n) => n.id);
+      setSelectedNoteheadIds(ids);
+      setAnchorNoteheadId(ids[0] ?? null);
+      if (omrStep === 7) {
+        setSelectedBeamIds([]);
+        setAnchorBeamId(null);
+      }
+    } else if (omrStep === 9) {
+      const ids = (session.rests ?? []).map((r) => r.id);
+      setSelectedRestIds(ids);
+      setAnchorRestId(ids[0] ?? null);
+    } else if (omrStep === 10) {
+      const ids = (session.arcs ?? []).map((a) => a.id);
+      setSelectedArcIds(ids);
+      setAnchorArcId(ids[0] ?? null);
+    } else if (omrStep === 12) {
+      const restrictVoice = voiceDisplayMode === 'filter' && voiceFilter !== 'all';
+      const nhIds = session.noteheads
+        .filter((n) => !restrictVoice || getNoteheadVoices(n).includes(voiceFilter))
+        .map((n) => n.id);
+      const rIds = (session.rests ?? [])
+        .filter((r) => !restrictVoice || getRestVoices(r).includes(voiceFilter))
+        .map((r) => r.id);
+      setSelectedNoteheadIds(nhIds);
+      setAnchorNoteheadId(nhIds[0] ?? null);
+      setSelectedRestIds(rIds);
+      setAnchorRestId(rIds[0] ?? null);
+    }
+  };
+
+  const undoRef = useRef(handleUndo);
+  const redoRef = useRef(handleRedo);
+  const selectAllRef = useRef(handleSelectAll);
+  undoRef.current = handleUndo;
+  redoRef.current = handleRedo;
+  selectAllRef.current = handleSelectAll;
+
+  useEffect(() => {
+    if (omrStep !== 7 || toolMode !== 'add' || stemAddToolKind !== 'beam' || isCurrentLocked) {
+      setPendingBeamStartNoteId(null);
+    }
+    if (omrStep !== 10 || toolMode !== 'add' || isCurrentLocked) {
+      setPendingArcStartNoteId(null);
+    }
+  }, [omrStep, toolMode, stemAddToolKind, isCurrentLocked]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        setSelectedSystemIds([]);
+        setAnchorSystemId(null);
+        setSelectedBarlineIds([]);
+        setAnchorBarlineId(null);
+        setSelectedNoteheadIds([]);
+        setAnchorNoteheadId(null);
+        setSelectedBeamIds([]);
+        setAnchorBeamId(null);
+        setSelectedRestIds([]);
+        setAnchorRestId(null);
+        setSelectedArcIds([]);
+        setAnchorArcId(null);
+        setSelectedClefSystemIds([]);
+        setAnchorClefSystemId(null);
+        setSelectedKeyBoxSystemIds([]);
+        setAnchorKeyBoxSystemId(null);
+        setSelectedTimeSignatureSystemIds([]);
+        setAnchorTimeSignatureSystemId(null);
+        setSelectedHarmonyId(null);
+        setEditingHarmonyId(null);
+        setSelectedLyricId(null);
+        setSelectedLyricRowIds([]);
+        setAnchorLyricRowId(null);
+        setSelectedLyricBandIds([]);
+        setAnchorLyricBandId(null);
+        setEditingLyricCell(null);
+        setPendingArcStartNoteId(null);
+        return;
+      }
+
+      if (!e.ctrlKey && !e.metaKey) return;
+      const key = e.key.toLowerCase();
+      if (key === 'a') {
+        e.preventDefault();
+        selectAllRef.current();
+      } else if (key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        undoRef.current();
+      } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
+        e.preventDefault();
+        redoRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const orderedSystemIds = useMemo(() => {
+    if (!session) return [];
+    return [...session.systems].sort((a, b) => a.leftTopY - b.leftTopY).map((s) => s.id);
+  }, [session]);
+
+  const systemRankMap = useMemo(() => {
+    const rank: Record<string, number> = {};
+    orderedSystemIds.forEach((id, idx) => {
+      rank[id] = idx;
+    });
+    return rank;
+  }, [orderedSystemIds]);
+
+  const orderedBarlineIds = useMemo(() => {
+    if (!session) return [];
+    return [...session.barlines]
+      .sort((a, b) => {
+        const ra = systemRankMap[a.systemId] ?? 999;
+        const rb = systemRankMap[b.systemId] ?? 999;
+        return ra !== rb ? ra - rb : a.x - b.x;
+      })
+      .map((b) => b.id);
+  }, [session, systemRankMap]);
+
+  const orderedNoteheadIds = useMemo(() => {
+    if (!session) return [];
+    return [...session.noteheads]
+      .sort((a, b) => {
+        const ra = systemRankMap[a.systemId] ?? 999;
+        const rb = systemRankMap[b.systemId] ?? 999;
+        if (ra !== rb) return ra - rb;
+        if (a.x !== b.x) return a.x - b.x;
+        return a.staffPos - b.staffPos;
+      })
+      .map((n) => n.id);
+  }, [session, systemRankMap]);
+
+  const orderedRestIds = useMemo(() => {
+    if (!session) return [];
+    return [...(session.rests ?? [])]
+      .sort((a, b) => {
+        const ra = systemRankMap[a.systemId] ?? 999;
+        const rb = systemRankMap[b.systemId] ?? 999;
+        return ra !== rb ? ra - rb : a.x - b.x;
+      })
+      .map((r) => r.id);
+  }, [session, systemRankMap]);
+
+  const orderedBeamIds = useMemo(() => {
+    if (!session) return [];
+    return [...(session.beams ?? [])]
+      .sort((a, b) => {
+        const ra = systemRankMap[a.systemId] ?? 999;
+        const rb = systemRankMap[b.systemId] ?? 999;
+        return ra !== rb ? ra - rb : a.startX - b.startX;
+      })
+      .map((bm) => bm.id);
+  }, [session, systemRankMap]);
+
+  const orderedArcIds = useMemo(() => {
+    if (!session) return [];
+    const byId = new Map(session.noteheads.map((n) => [n.id, n]));
+    return [...(session.arcs ?? [])]
+      .sort((a, b) => {
+        const ra = systemRankMap[a.systemId] ?? 999;
+        const rb = systemRankMap[b.systemId] ?? 999;
+        if (ra !== rb) return ra - rb;
+        const ax = byId.get(a.startNoteId)?.x ?? 0;
+        const bx = byId.get(b.startNoteId)?.x ?? 0;
+        return ax - bx;
+      })
+      .map((arc) => arc.id);
+  }, [session, systemRankMap]);
+
+  const orderedLyricRowIds = useMemo(() => {
+    if (!session) return [];
+    const sortedSys = [...session.systems].sort((a, b) => a.leftTopY - b.leftTopY);
+    const currentBands = session.lyricSearchBands ?? {};
+    const currentLyrics = session.lyrics ?? [];
+    const ids: string[] = [];
+    for (const sys of sortedSys) {
+      const explicit = [...(currentBands[sys.id]?.rows ?? [])];
+      const byId = new Map(explicit.map((r) => [r.id, r]));
+      const sysLyrics = currentLyrics.filter((ly) => ly.systemId === sys.id);
+      const avgGap = getSystemGeometryAtX(sys, (sys.leftX + sys.rightX) / 2).lineGap;
+      for (const ly of sysLyrics) {
+        const matched =
+          (ly.rowId && byId.get(ly.rowId)) ??
+          Array.from(byId.values()).find((r) => r.verses.includes(ly.verse));
+        if (!matched) {
+          const synId = ly.rowId || `row-${sys.id}-v${ly.verse}`;
+          const yTop = Math.max(
+            Math.round(Math.max(sys.leftBottomY, sys.rightBottomY) + 2),
+            ly.y
+          );
+          byId.set(synId, {
+            id: synId,
+            systemId: sys.id,
+            yTop,
+            yBottom: yTop + Math.max(17, Math.round(avgGap * 1.48)),
+            verses: ly.verses && ly.verses.length > 0 ? ly.verses : [ly.verse],
+            repeats: ly.repeats,
+            label: ly.rowLabel,
+          });
+        }
+      }
+      const rows = Array.from(byId.values()).sort(
+        (a, b) => a.yTop - b.yTop || (a.verses[0] ?? 1) - (b.verses[0] ?? 1)
+      );
+      for (const r of rows) ids.push(r.id);
+    }
+    return ids;
+  }, [session]);
+
+  const handleSelectLyricRow = (rowId: string | null, opts?: SelectionModifierOpts) => {
+    const res = computeMultiSelection(
+      orderedLyricRowIds,
+      selectedLyricRowIds,
+      anchorLyricRowId,
+      rowId,
+      opts
+    );
+    setSelectedLyricRowIds(res.ids);
+    setAnchorLyricRowId(res.anchor);
+  };
+
+  const handleSelectSystem = (id: string | null, opts?: SelectionModifierOpts) => {
+    const res = computeMultiSelection(orderedSystemIds, selectedSystemIds, anchorSystemId, id, opts);
+    setSelectedSystemIds(res.ids);
+    setAnchorSystemId(res.anchor);
+  };
+
+  const handleSelectBarline = (id: string | null, opts?: SelectionModifierOpts) => {
+    const res = computeMultiSelection(orderedBarlineIds, selectedBarlineIds, anchorBarlineId, id, opts);
+    setSelectedBarlineIds(res.ids);
+    setAnchorBarlineId(res.anchor);
+  };
+
+  const clearOtherControlSelections = (
+    keep: 'notehead' | 'beam' | 'rest' | 'clef' | 'keybox' | 'timesig' | 'harmony'
+  ) => {
+    if (keep !== 'notehead' && keep !== 'rest') {
+      setSelectedNoteheadIds([]);
+      setAnchorNoteheadId(null);
+      setSelectedBeamIds([]);
+      setAnchorBeamId(null);
+      setSelectedRestIds([]);
+      setAnchorRestId(null);
+    } else if (keep === 'notehead') {
+      setSelectedBeamIds([]);
+      setAnchorBeamId(null);
+      setSelectedRestIds([]);
+      setAnchorRestId(null);
+    } else if (keep === 'rest') {
+      setSelectedNoteheadIds([]);
+      setAnchorNoteheadId(null);
+      setSelectedBeamIds([]);
+      setAnchorBeamId(null);
+    }
+    if (keep !== 'clef') {
+      setSelectedClefSystemIds([]);
+      setAnchorClefSystemId(null);
+    }
+    if (keep !== 'keybox') {
+      setSelectedKeyBoxSystemIds([]);
+      setAnchorKeyBoxSystemId(null);
+    }
+    if (keep !== 'timesig') {
+      setSelectedTimeSignatureSystemIds([]);
+      setAnchorTimeSignatureSystemId(null);
+    }
+    if (keep !== 'harmony') {
+      setSelectedHarmonyId(null);
+      setEditingHarmonyId(null);
+    }
+  };
+
+  const handleSelectNotehead = (id: string | null, opts?: SelectionModifierOpts) => {
+    const res = computeMultiSelection(orderedNoteheadIds, selectedNoteheadIds, anchorNoteheadId, id, opts);
+    setSelectedNoteheadIds(res.ids);
+    setAnchorNoteheadId(res.anchor);
+    if (id !== null) {
+      setSelectedBeamIds([]);
+      setAnchorBeamId(null);
+      if (!opts?.shiftKey && !opts?.ctrlKey) {
+        clearOtherControlSelections('notehead');
+      }
+    }
+  };
+
+  const handleSelectBeam = (id: string | null, opts?: SelectionModifierOpts) => {
+    const res = computeMultiSelection(orderedBeamIds, selectedBeamIds, anchorBeamId, id, opts);
+    setSelectedBeamIds(res.ids);
+    setAnchorBeamId(res.anchor);
+    if (id !== null) {
+      setSelectedNoteheadIds([]);
+      setAnchorNoteheadId(null);
+    }
+  };
+
+  const handleSelectRest = (id: string | null, opts?: SelectionModifierOpts) => {
+    const res = computeMultiSelection(orderedRestIds, selectedRestIds, anchorRestId, id, opts);
+    setSelectedRestIds(res.ids);
+    setAnchorRestId(res.anchor);
+    if (id !== null && !opts?.shiftKey && !opts?.ctrlKey) {
+      clearOtherControlSelections('rest');
+    }
+  };
+
+  const handleSelectArc = (id: string | null, opts?: SelectionModifierOpts) => {
+    const res = computeMultiSelection(orderedArcIds, selectedArcIds, anchorArcId, id, opts);
+    setSelectedArcIds(res.ids);
+    setAnchorArcId(res.anchor);
+  };
+
+  const handleSelectClef = (systemId: string | null, opts?: SelectionModifierOpts) => {
+    const res = computeMultiSelection(
+      orderedSystemIds,
+      selectedClefSystemIds,
+      anchorClefSystemId,
+      systemId,
+      opts
+    );
+    setSelectedClefSystemIds(res.ids);
+    setAnchorClefSystemId(res.anchor);
+    if (systemId !== null && !opts?.shiftKey && !opts?.ctrlKey) {
+      clearOtherControlSelections('clef');
+    }
+  };
+
+  const handleSelectKeyBox = (systemId: string | null, opts?: SelectionModifierOpts) => {
+    const res = computeMultiSelection(
+      orderedSystemIds,
+      selectedKeyBoxSystemIds,
+      anchorKeyBoxSystemId,
+      systemId,
+      opts
+    );
+    setSelectedKeyBoxSystemIds(res.ids);
+    setAnchorKeyBoxSystemId(res.anchor);
+    if (systemId !== null && !opts?.shiftKey && !opts?.ctrlKey) {
+      clearOtherControlSelections('keybox');
+    }
+  };
+
+  const handleSelectTimeSignature = (systemId: string | null, opts?: SelectionModifierOpts) => {
+    const res = computeMultiSelection(
+      orderedSystemIds,
+      selectedTimeSignatureSystemIds,
+      anchorTimeSignatureSystemId,
+      systemId,
+      opts
+    );
+    setSelectedTimeSignatureSystemIds(res.ids);
+    setAnchorTimeSignatureSystemId(res.anchor);
+    if (systemId !== null && !opts?.shiftKey && !opts?.ctrlKey) {
+      clearOtherControlSelections('timesig');
+    }
+  };
+
+  const handleSelectHarmony = (id: string | null) => {
+    if (id !== null) {
+      clearOtherControlSelections('harmony');
+    }
+    setSelectedHarmonyId(id);
+    if (id) {
+      const found = (session?.harmonies ?? []).find((h) => h.id === id);
+      if (found) setHarmonyEditText(found.rawText);
+    } else {
+      setHarmonyEditText('');
+    }
+  };
+
+  const handleSelectMarquee = (
+    selection: {
+      systems?: string[];
+      barlines?: string[];
+      noteheads?: string[];
+      beams?: string[];
+      rests?: string[];
+      arcs?: string[];
+      clefs?: string[];
+      keyBoxes?: string[];
+      timeSignatures?: string[];
+      lyricBands?: string[];
+    },
+    opts: { additive: boolean }
+  ) => {
+    const mergeIds = (prev: string[], incoming: string[]) =>
+      opts.additive ? Array.from(new Set([...prev, ...incoming])) : incoming;
+
+    if (selection.systems !== undefined) {
+      const next = mergeIds(selectedSystemIds, selection.systems);
+      setSelectedSystemIds(next);
+      setAnchorSystemId(next[next.length - 1] ?? null);
+    }
+    if (selection.barlines !== undefined) {
+      const next = mergeIds(selectedBarlineIds, selection.barlines);
+      setSelectedBarlineIds(next);
+      setAnchorBarlineId(next[next.length - 1] ?? null);
+    }
+    if (selection.noteheads !== undefined) {
+      const next = mergeIds(selectedNoteheadIds, selection.noteheads);
+      setSelectedNoteheadIds(next);
+      setAnchorNoteheadId(next[next.length - 1] ?? null);
+    }
+    if (selection.beams !== undefined) {
+      const next = mergeIds(selectedBeamIds, selection.beams);
+      setSelectedBeamIds(next);
+      setAnchorBeamId(next[next.length - 1] ?? null);
+      if (next.length > 0 && !opts.additive) {
+        setSelectedNoteheadIds([]);
+        setAnchorNoteheadId(null);
+      }
+    }
+    if (selection.rests !== undefined) {
+      const next = mergeIds(selectedRestIds, selection.rests);
+      setSelectedRestIds(next);
+      setAnchorRestId(next[next.length - 1] ?? null);
+    }
+    if (selection.arcs !== undefined) {
+      const next = mergeIds(selectedArcIds, selection.arcs);
+      setSelectedArcIds(next);
+      setAnchorArcId(next[next.length - 1] ?? null);
+    }
+    if (selection.clefs !== undefined) {
+      const next = mergeIds(selectedClefSystemIds, selection.clefs);
+      setSelectedClefSystemIds(next);
+      setAnchorClefSystemId(next[next.length - 1] ?? null);
+    }
+    if (selection.keyBoxes !== undefined) {
+      const next = mergeIds(selectedKeyBoxSystemIds, selection.keyBoxes);
+      setSelectedKeyBoxSystemIds(next);
+      setAnchorKeyBoxSystemId(next[next.length - 1] ?? null);
+    }
+    if (selection.timeSignatures !== undefined) {
+      const next = mergeIds(selectedTimeSignatureSystemIds, selection.timeSignatures);
+      setSelectedTimeSignatureSystemIds(next);
+      setAnchorTimeSignatureSystemId(next[next.length - 1] ?? null);
+    }
+    if (selection.lyricBands !== undefined) {
+      const next = mergeIds(selectedLyricBandIds, selection.lyricBands);
+      setSelectedLyricBandIds(next);
+      setAnchorLyricBandId(next[next.length - 1] ?? null);
+    }
+  };
+
+  const selectedSystems = useMemo(
+    () => session?.systems.filter((s) => selectedSystemIds.includes(s.id)) ?? [],
+    [session, selectedSystemIds]
+  );
+  const selectedBarlines = useMemo(
+    () => session?.barlines.filter((b) => selectedBarlineIds.includes(b.id)) ?? [],
+    [session, selectedBarlineIds]
+  );
+  const selectedNoteheads = useMemo(
+    () => session?.noteheads.filter((n) => selectedNoteheadIds.includes(n.id)) ?? [],
+    [session, selectedNoteheadIds]
+  );
+  const selectedBeams = useMemo(
+    () => (session?.beams ?? []).filter((bm) => selectedBeamIds.includes(bm.id)),
+    [session, selectedBeamIds]
+  );
+  const selectedRests = useMemo(
+    () => (session?.rests ?? []).filter((r) => selectedRestIds.includes(r.id)),
+    [session, selectedRestIds]
+  );
+  const selectedArcs = useMemo(
+    () => (session?.arcs ?? []).filter((a) => selectedArcIds.includes(a.id)),
+    [session, selectedArcIds]
+  );
+  const selectedSystem = selectedSystems.length === 1 ? selectedSystems[0] : null;
+  const selectedBarline = selectedBarlines.length === 1 ? selectedBarlines[0] : null;
+  const selectedNotehead = selectedNoteheads.length === 1 ? selectedNoteheads[0] : null;
+  const selectedBeam = selectedBeams.length === 1 ? selectedBeams[0] : null;
+  const selectedRest = selectedRests.length === 1 ? selectedRests[0] : null;
+  const selectedArc = selectedArcs.length === 1 ? selectedArcs[0] : null;
+
+  const selectedNoteBeams = useMemo(() => {
+    if (!session || selectedNoteheadIds.length === 0) return [];
+    const sel = new Set(selectedNoteheadIds);
+    return (session.beams ?? []).filter((bm) => bm.noteIds.some((id) => sel.has(id)));
+  }, [session, selectedNoteheadIds]);
+
+  const beamedUpNoteSet = useMemo(() => {
+    const s = new Set<string>();
+    for (const bm of session?.beams ?? []) {
+      if (bm.stemSide === 'up') bm.noteIds.forEach((id) => s.add(id));
+    }
+    return s;
+  }, [session]);
+
+  const beamedDownNoteSet = useMemo(() => {
+    const s = new Set<string>();
+    for (const bm of session?.beams ?? []) {
+      if (bm.stemSide === 'down') bm.noteIds.forEach((id) => s.add(id));
+    }
+    return s;
+  }, [session]);
+
+  const selectedAllBeamedUp =
+    selectedNoteheads.length > 0 && selectedNoteheads.every((n) => beamedUpNoteSet.has(n.id));
+  const selectedAllBeamedDown =
+    selectedNoteheads.length > 0 && selectedNoteheads.every((n) => beamedDownNoteSet.has(n.id));
+  const selectedAllBeamedPrimary =
+    selectedNoteheads.length > 0 &&
+    selectedNoteheads.every((n) =>
+      n.stemDirection === 'both'
+        ? beamedUpNoteSet.has(n.id)
+        : beamedUpNoteSet.has(n.id) || beamedDownNoteSet.has(n.id)
+    );
+
+  const syncSavedSessionAfterUpstreamEdit = (
+    cur: GuidedOmrSessionState
+  ): GuidedOmrSessionState => {
+    const sysIds = new Set(cur.systems.map((s) => s.id));
+    const validBarlines = cur.barlines.filter((b) => sysIds.has(b.systemId));
+    const validRawNoteheads = cur.noteheads.filter((n) => sysIds.has(n.systemId));
+    const validRests = (cur.rests ?? []).filter((r) => sysIds.has(r.systemId));
+    const existingClefsBySys = new Map(cur.clefs.map((c) => [c.systemId, c]));
+    const nextClefs =
+      cur.clefs.length > 0
+        ? cur.systems.map((s) => {
+            const existing = existingClefsBySys.get(s.id);
+            if (existing) return existing;
+            return {
+              systemId: s.id,
+              clef: cur.clefs[0]?.clef ?? ('treble' as ClefType),
+              x: Math.round(s.leftX + 18),
+              yTop: s.leftTopY,
+              yBottom: s.leftBottomY,
+            };
+          })
+        : cur.clefs;
+    const nextNoteheads = recomputeGuidedNoteheads(
+      validRawNoteheads,
+      cur.systems,
+      nextClefs,
+      cur.keyFifths,
+      cur.keyBoxes
+    );
+    const noteIdSet = new Set(nextNoteheads.map((n) => n.id));
+    const nextBeams = (cur.beams ?? [])
+      .filter((bm) => sysIds.has(bm.systemId))
+      .map((bm) => ({ ...bm, noteIds: bm.noteIds.filter((id) => noteIdSet.has(id)) }))
+      .filter((bm) => bm.noteIds.length >= 2);
+    const nextArcs = (cur.arcs ?? []).filter(
+      (arc) =>
+        sysIds.has(arc.systemId) &&
+        noteIdSet.has(arc.startNoteId) &&
+        noteIdSet.has(arc.endNoteId)
+    );
+    const nextTimeSignatures = cur.timeSignatures
+      ? cur.timeSignatures.filter((ts) => !ts.systemId || sysIds.has(ts.systemId))
+      : undefined;
+    return {
+      ...cur,
+      barlines: validBarlines,
+      rests: validRests,
+      beams: nextBeams,
+      arcs: nextArcs,
+      clefs: nextClefs,
+      noteheads: nextNoteheads,
+      timeSignatures: nextTimeSignatures,
+    };
+  };
+
+  const runServerStepDetection = async (
+    targetOmrStep: GuidedStepId,
+    overrideSession?: GuidedOmrSessionState
+  ): Promise<GuidedOmrSessionState | null> => {
+    const baseSession = overrideSession ?? session;
+    if (!baseSession) return null;
+    setIsStepLoading(true);
+    setStepError(null);
+    try {
+      const res = await fetch('/api/omr/guided/step', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: baseSession.sessionId,
+          fileBase64: sourceBase64,
+          mimeType: sourceMimeType,
+          filename: baseSession.filename,
+          targetStep: targetOmrStep,
+          systems: baseSession.systems,
+          barlines: baseSession.barlines,
+          noteheads: baseSession.noteheads,
+          beams: baseSession.beams ?? [],
+          rests: baseSession.rests ?? [],
+          arcs: baseSession.arcs ?? [],
+          clefs: baseSession.clefs,
+          keyFifths: baseSession.keyFifths,
+          keyBoxes: baseSession.keyBoxes,
+          timeSignature: baseSession.timeSignature,
+          timeSignatures: baseSession.timeSignatures,
+        }),
+      });
+      const patch = await res.json();
+      if (!res.ok) {
+        throw new Error(patch?.error || `HTTP ${res.status}`);
+      }
+
+      const mergedSession: GuidedOmrSessionState = {
+        ...baseSession,
+        sessionId: patch.sessionId ?? baseSession.sessionId,
+        barlines: patch.barlines ?? baseSession.barlines,
+        noteheads: patch.noteheads ?? baseSession.noteheads,
+        beams: patch.beams ?? baseSession.beams ?? [],
+        rests: patch.rests ?? baseSession.rests ?? [],
+        arcs: patch.arcs ?? baseSession.arcs ?? [],
+        clefs: patch.clefs ?? baseSession.clefs,
+        keyFifths: patch.keyFifths ?? baseSession.keyFifths,
+        keyBoxes: patch.keyBoxes ?? baseSession.keyBoxes,
+        timeSignature: patch.timeSignature ?? baseSession.timeSignature,
+        timeSignatures: patch.timeSignatures ?? baseSession.timeSignatures,
+      };
+
+      setSession(mergedSession);
+
+      if (targetOmrStep === 2 && patch.barlines?.length) {
+        setSelectedBarlineIds([patch.barlines[0].id]);
+        setAnchorBarlineId(patch.barlines[0].id);
+      }
+      if (
+        (targetOmrStep === 6 || targetOmrStep === 7 || targetOmrStep === 8 || targetOmrStep === 11) &&
+        (patch.noteheads?.length || baseSession.noteheads.length)
+      ) {
+        const list = patch.noteheads ?? baseSession.noteheads;
+        if (list.length > 0 && !selectedNoteheadIds.some((id) => list.some((n: GuidedNotehead) => n.id === id))) {
+          setSelectedNoteheadIds([list[0].id]);
+          setAnchorNoteheadId(list[0].id);
+        }
+      }
+      if (targetOmrStep === 9 && patch.rests?.length) {
+        setSelectedRestIds([patch.rests[0].id]);
+        setAnchorRestId(patch.rests[0].id);
+      }
+      if (targetOmrStep === 10 && patch.arcs?.length) {
+        setSelectedArcIds([patch.arcs[0].id]);
+        setAnchorArcId(patch.arcs[0].id);
+      }
+      return mergedSession;
+    } finally {
+      setIsStepLoading(false);
+    }
+  };
+
+  const buildCurrentPageRecord = (overrides?: Partial<PdfPageRecord>): PdfPageRecord => {
+    const existing = pageRecordsRef.current[activePdfPageKey];
+    return {
+      pdfPageNumber: activePdfPageKey,
+      session: sessionRef.current,
+      sourceBase64,
+      sourceMimeType,
+      sourceFilename,
+      initializedSourceKey,
+      activeStep,
+      maxReachedStep,
+      lockedSteps: Array.from(lockedSteps),
+      savedWorkflowSteps: Array.from(savedWorkflowSteps),
+      historyByStep,
+      pageScore: existing?.pageScore ?? null,
+      ...overrides,
+    };
+  };
+
+  const computeAndCommitCombinedScore = (records: Record<number, PdfPageRecord>) => {
+    const scoreEntries = Object.keys(records)
+      .map(Number)
+      .sort((a, b) => a - b)
+      .map((pageNum) => ({
+        pdfPage: pageNum,
+        score: records[pageNum]?.pageScore,
+      }))
+      .filter((entry): entry is { pdfPage: number; score: OmrScoreResult } => Boolean(entry.score));
+
+    if (scoreEntries.length === 0) return null;
+    const merged = mergeOmrScores(scoreEntries, pdfFile?.name);
+    setCombinedScore(merged);
+    onScoreConfirmed(merged);
+    return merged;
+  };
+
+  const handleScoreEditedInStep13 = (nextScore: OmrScoreResult) => {
+    setCombinedScore(nextScore);
+    onScoreConfirmed(nextScore);
+    // Keep single-page record in sync if only one completed page exists
+    if (completedPdfPages.length <= 1 && isMultiPagePdf) {
+      setPageRecords((prev) => {
+        const key = completedPdfPages[0] ?? activePdfPageKey;
+        const existing = prev[key];
+        if (!existing) return prev;
+        const next = { ...prev, [key]: { ...existing, pageScore: nextScore } };
+        pageRecordsRef.current = next;
+        return next;
+      });
+    }
+  };
+
+  const clearSelectionStates = () => {
+    setSelectedSystemIds([]);
+    setAnchorSystemId(null);
+    setSelectedBarlineIds([]);
+    setAnchorBarlineId(null);
+    setSelectedNoteheadIds([]);
+    setAnchorNoteheadId(null);
+    setSelectedBeamIds([]);
+    setAnchorBeamId(null);
+    setSelectedRestIds([]);
+    setAnchorRestId(null);
+    setSelectedArcIds([]);
+    setAnchorArcId(null);
+    setSelectedClefSystemIds([]);
+    setAnchorClefSystemId(null);
+    setSelectedKeyBoxSystemIds([]);
+    setAnchorKeyBoxSystemId(null);
+    setSelectedTimeSignatureSystemIds([]);
+    setAnchorTimeSignatureSystemId(null);
+    setSelectedHarmonyId(null);
+    setEditingHarmonyId(null);
+    setSelectedLyricId(null);
+    setSelectedLyricRowIds([]);
+    setAnchorLyricRowId(null);
+    setSelectedLyricBandIds([]);
+    setAnchorLyricBandId(null);
+    setEditingLyricCell(null);
+    setPendingBeamStartNoteId(null);
+    setPendingArcStartNoteId(null);
+    setVoiceFilter('all');
+    setFocusTarget(null);
+  };
+
+  const switchToSavedPdfPage = (targetPdfPageNum: number) => {
+    const currentSnapshot = buildCurrentPageRecord();
+    const nextRecords: Record<number, PdfPageRecord> = {
+      ...pageRecordsRef.current,
+      [activePdfPageKey]: currentSnapshot,
+    };
+    const target = nextRecords[targetPdfPageNum];
+    if (!target) return;
+
+    setPageRecords(nextRecords);
+    pageRecordsRef.current = nextRecords;
+    setActivePdfPageKey(targetPdfPageNum);
+    setSession(target.session);
+    setInitializedSourceKey(target.initializedSourceKey);
+    setLockedSteps(new Set(target.lockedSteps));
+    setSavedWorkflowSteps(new Set(target.savedWorkflowSteps));
+    setMaxReachedStep(target.maxReachedStep);
+    setHistoryByStep(target.historyByStep);
+    setStepError(null);
+    setNextPageError(null);
+    setToolMode('select');
+    clearSelectionStates();
+    if (target.session?.systems?.[0]?.id) {
+      const firstSys = target.session.systems[0].id;
+      setSelectedSystemIds([firstSys]);
+      setAnchorSystemId(firstSys);
+    }
+
+    onSyncActivePageSource?.({
+      pdfPage: targetPdfPageNum,
+      sourceBase64: target.sourceBase64,
+      sourceMimeType: target.sourceMimeType,
+      sourceFilename: target.sourceFilename,
+    });
+
+    const targetStep =
+      target.activeStep === 15 && !combinedScore ? (14 as WorkflowStepId) : target.activeStep;
+    setActiveStep(targetStep);
+  };
+
+  const commitPageJumpInput = () => {
+    if (processedPageNumbers.length === 0) return;
+    const parsed = parseInt(pageJumpInput, 10);
+    if (Number.isNaN(parsed)) {
+      setPageJumpInput(String(Math.max(1, currentProcessPageIndex + 1)));
+      return;
+    }
+    const clampedIdx = Math.max(1, Math.min(processedPageNumbers.length, parsed));
+    setPageJumpInput(String(clampedIdx));
+    const targetPdfPage = processedPageNumbers[clampedIdx - 1];
+    if (targetPdfPage !== undefined && targetPdfPage !== activePdfPageKey) {
+      switchToSavedPdfPage(targetPdfPage);
+    }
+  };
+
+  const handleConfirmNextPdfPage = async (targetPdfPageNum: number) => {
+    if (!isMultiPagePdf || isNextPageLoading) return;
+    setNextPageError(null);
+
+    // Existing processed page: save outgoing page and switch to it
+    if (pageRecordsRef.current[targetPdfPageNum]?.session) {
+      switchToSavedPdfPage(targetPdfPageNum);
+      return;
+    }
+
+    if (!onRasterizePdfPage) {
+      setNextPageError('PDF-Seitenrasterung ist nicht verfügbar.');
+      return;
+    }
+
+    setIsNextPageLoading(true);
+    try {
+      const outgoingSnapshot = buildCurrentPageRecord();
+      const raster = await onRasterizePdfPage(targetPdfPageNum);
+      const nextSession = await onInitializeSession({
+        fileBase64: raster.dataUrl,
+        mimeType: 'image/png',
+        filename: raster.filename,
+      });
+      const normalizedSession: GuidedOmrSessionState = {
+        ...nextSession,
+        beams: nextSession.beams ?? [],
+        rests: nextSession.rests ?? [],
+        arcs: nextSession.arcs ?? [],
+      };
+      const nextSourceKey = `${raster.filename}::${raster.dataUrl.length}::${raster.dataUrl.slice(0, 64)}`;
+      const newPageRecord: PdfPageRecord = {
+        pdfPageNumber: targetPdfPageNum,
+        session: normalizedSession,
+        sourceBase64: raster.dataUrl,
+        sourceMimeType: 'image/png',
+        sourceFilename: raster.filename,
+        initializedSourceKey: nextSourceKey,
+        activeStep: 2,
+        maxReachedStep: 2,
+        lockedSteps: [1],
+        savedWorkflowSteps: [1, 2],
+        historyByStep: {},
+        pageScore: null,
+      };
+
+      const nextRecords: Record<number, PdfPageRecord> = {
+        ...pageRecordsRef.current,
+        [activePdfPageKey]: outgoingSnapshot,
+        [targetPdfPageNum]: newPageRecord,
+      };
+      setPageRecords(nextRecords);
+      pageRecordsRef.current = nextRecords;
+
+      setActivePdfPageKey(targetPdfPageNum);
+      setSession(normalizedSession);
+      setInitializedSourceKey(nextSourceKey);
+      clearSelectionStates();
+      const firstSys = normalizedSession.systems[0]?.id ?? null;
+      if (firstSys) {
+        setSelectedSystemIds([firstSys]);
+        setAnchorSystemId(firstSys);
+      }
+      setHistoryByStep({});
+      setToolMode('select');
+      setStepError(null);
+      setLockedSteps(new Set([1]));
+      setSavedWorkflowSteps(new Set([1, 2]));
+      setMaxReachedStep(2);
+      setActiveStep(2);
+    } catch (err) {
+      setNextPageError(
+        err instanceof Error
+          ? err.message
+          : `Fehler beim Starten von PDF-Seite ${targetPdfPageNum}.`
+      );
+    } finally {
+      setIsNextPageLoading(false);
+    }
+  };
+
+  const handleGoToPreviousStep = () => {
+    if (activeStep <= 1 || isStepLoading) return;
+    const prevStep = (activeStep - 1) as WorkflowStepId;
+    if (prevStep === 1 && isCanvasFullscreen) {
+      setIsCanvasFullscreen(false);
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+    setToolMode((prev) => (prev === 'pan' ? 'pan' : 'select'));
+    setStepError(null);
+    setActiveStep(prevStep);
+  };
+
+  const handleConfirmAndAdvance = async () => {
+    if (activeStep === 1) {
+      if (!sourceBase64 || isSourceLoading) return;
+
+      // Preserve saved session & all later steps if the user re-confirms the exact same source file
+      const isSameSource =
+        session !== null &&
+        initializedSourceKey !== null &&
+        initializedSourceKey === currentSourceKey &&
+        savedWorkflowSteps.has(2);
+
+      if (isSameSource) {
+        setStepError(null);
+        setToolMode('select');
+        setLockedSteps((prev) => {
+          const next = new Set(prev);
+          next.add(1);
+          return next;
+        });
+        setActiveStep(2);
+        return;
+      }
+
+      setIsStepLoading(true);
+      setStepError(null);
+      setToolMode('select');
+      onClearScore();
+
+      try {
+        const nextSession = await onInitializeSession();
+        const normalizedSession: GuidedOmrSessionState = {
+          ...nextSession,
+          beams: nextSession.beams ?? [],
+          rests: nextSession.rests ?? [],
+          arcs: nextSession.arcs ?? [],
+        };
+        setSession(normalizedSession);
+        setInitializedSourceKey(currentSourceKey);
+        const firstSys = nextSession.systems[0]?.id ?? null;
+        clearSelectionStates();
+        setSelectedSystemIds(firstSys ? [firstSys] : []);
+        setAnchorSystemId(firstSys);
+        setHistoryByStep({});
+
+        setLockedSteps(new Set([1]));
+        setSavedWorkflowSteps(new Set([1, 2]));
+        setMaxReachedStep(2);
+        setActiveStep(2);
+
+        if (isMultiPagePdf) {
+          const initialRecord: PdfPageRecord = {
+            pdfPageNumber: pdfPage,
+            session: normalizedSession,
+            sourceBase64,
+            sourceMimeType,
+            sourceFilename,
+            initializedSourceKey: currentSourceKey,
+            activeStep: 2,
+            maxReachedStep: 2,
+            lockedSteps: [1],
+            savedWorkflowSteps: [1, 2],
+            historyByStep: {},
+            pageScore: null,
+          };
+          const nextRecords = {
+            ...pageRecordsRef.current,
+            [pdfPage]: initialRecord,
+          };
+          setPageRecords(nextRecords);
+          pageRecordsRef.current = nextRecords;
+          setActivePdfPageKey(pdfPage);
+        }
+      } catch (err) {
+        setStepError(err instanceof Error ? err.message : 'Fehler bei der lokalen Vorverarbeitung.');
+      } finally {
+        setIsStepLoading(false);
+      }
+      return;
+    }
+
+    if (!session || !omrStep) return;
+
+    if (activeStep === 14) {
+      const nextLocked = new Set(lockedSteps);
+      nextLocked.add(14);
+      const nextSaved = new Set(savedWorkflowSteps);
+      nextSaved.add(14);
+      nextSaved.add(15);
+
+      const pageScore = buildFinalScoreFromGuided({
+        filename: session.filename,
+        systems: session.systems,
+        barlines: session.barlines,
+        noteheads: recomputeGuidedNoteheads(
+          session.noteheads,
+          session.systems,
+          session.clefs,
+          session.keyFifths,
+          session.keyBoxes
+        ),
+        rests: session.rests ?? [],
+        arcs: session.arcs ?? [],
+        clefs: session.clefs,
+        keyFifths: session.keyFifths,
+        keyBoxes: session.keyBoxes,
+        timeSignature: session.timeSignature,
+        timeSignatures: session.timeSignatures,
+        harmonies: session.harmonies ?? [],
+        chordNotationMode: session.chordNotationMode ?? 'auto',
+        lyrics: session.lyrics ?? [],
+      });
+
+      if (isMultiPagePdf) {
+        const updatedRecord = buildCurrentPageRecord({
+          activeStep: 15,
+          maxReachedStep: 15,
+          lockedSteps: Array.from(nextLocked),
+          savedWorkflowSteps: Array.from(nextSaved),
+          pageScore,
+        });
+        const nextRecords: Record<number, PdfPageRecord> = {
+          ...pageRecordsRef.current,
+          [activePdfPageKey]: updatedRecord,
+        };
+        setPageRecords(nextRecords);
+        pageRecordsRef.current = nextRecords;
+        computeAndCommitCombinedScore(nextRecords);
+      } else {
+        setCombinedScore(pageScore);
+        onScoreConfirmed(pageScore);
+      }
+
+      setLockedSteps(nextLocked);
+      setSavedWorkflowSteps(nextSaved);
+      setMaxReachedStep(15);
+      setActiveStep(15);
+      return;
+    }
+
+    if (activeStep === 11 || activeStep === 12 || activeStep === 13) {
+      const nextStep = (activeStep + 1) as WorkflowStepId;
+      setStepError(null);
+      setToolMode('select');
+      setSession((prev) => (prev ? syncSavedSessionAfterUpstreamEdit(prev) : prev));
+      setLockedSteps((prev) => {
+        const next = new Set(prev);
+        next.add(activeStep);
+        return next;
+      });
+      setSavedWorkflowSteps((prev) => {
+        const next = new Set(prev);
+        next.add(activeStep);
+        next.add(nextStep);
+        return next;
+      });
+      setMaxReachedStep((prevMax) => (nextStep > prevMax ? nextStep : prevMax));
+      setActiveStep(nextStep);
+      return;
+    }
+
+    const nextWorkflowStep = (activeStep + 1) as WorkflowStepId;
+    const nextOmrStep = (activeStep === 8 ? 9 : omrStep + 1) as GuidedStepId;
+    setStepError(null);
+    setToolMode('select');
+
+    // If nextWorkflowStep was already saved/computed, preserve all saved inputs & results!
+    if (savedWorkflowSteps.has(nextWorkflowStep)) {
+      setSession((prev) => (prev ? syncSavedSessionAfterUpstreamEdit(prev) : prev));
+      setLockedSteps((prev) => {
+        const next = new Set(prev);
+        next.add(activeStep);
+        return next;
+      });
+      setMaxReachedStep((prevMax) => (nextWorkflowStep > prevMax ? nextWorkflowStep : prevMax));
+      setActiveStep(nextWorkflowStep);
+      return;
+    }
+
+    try {
+      const patched = await runServerStepDetection(nextOmrStep);
+      // Merged Step 8 ("Notenwert & Punktierungen"): immediately chain dot detection (internal omrStep 8)
+      if (nextOmrStep === 7 && patched) {
+        await runServerStepDetection(8, patched);
+      }
+      setLockedSteps((prev) => {
+        const next = new Set(prev);
+        next.add(activeStep);
+        return next;
+      });
+      setSavedWorkflowSteps((prev) => {
+        const next = new Set(prev);
+        next.add(activeStep);
+        next.add(nextWorkflowStep);
+        return next;
+      });
+      setMaxReachedStep((prevMax) => (nextWorkflowStep > prevMax ? nextWorkflowStep : prevMax));
+      setActiveStep(nextWorkflowStep);
+    } catch (err) {
+      setStepError(err instanceof Error ? err.message : 'Fehler beim Ausführen des nächsten Schritts.');
+    }
+  };
+
+  const handleRedetectCurrentStep = async () => {
+    if (!omrStep || omrStep < 2 || isCurrentLocked || isStepLoading) return;
+    commitDiscreteMutation();
+    try {
+      const patched = await runServerStepDetection(omrStep);
+      if (omrStep === 7 && patched) {
+        await runServerStepDetection(8, patched);
+      }
+    } catch (err) {
+      setStepError(err instanceof Error ? err.message : 'Fehler bei der erneuten lokalen Erkennung.');
+    }
+  };
+
+  const canClearCurrentStep = useMemo(() => {
+    if (isCurrentLocked || isStepLoading) return false;
+    if (activeStep === 1) return Boolean(sourceBase64 || session);
+    if (!session || !omrStep) return false;
+    if (isHarmonyStep) {
+      return (session.harmonies ?? []).length > 0;
+    }
+    if (isLyricsStep) {
+      return (session.lyrics ?? []).length > 0;
+    }
+    switch (omrStep) {
+      case 1:
+        return session.systems.length > 0;
+      case 2:
+        return session.barlines.length > 0;
+      case 3:
+        return session.clefs.length > 0;
+      case 4:
+        return session.keyFifths !== 0 || session.keyBoxes.length > 0;
+      case 5:
+        return (
+          !session.timeSignature.cleared ||
+          (session.timeSignatures ?? []).some((ts) => !ts.cleared)
+        );
+      case 6:
+        return session.noteheads.length > 0;
+      case 7:
+        return (
+          (session.beams ?? []).length > 0 ||
+          session.noteheads.some(
+            (n) =>
+              n.stemDirection !== 'none' ||
+              n.beamLevel > 0 ||
+              (n.downBeamLevel ?? 0) > 0 ||
+              n.dots > 0
+          )
+        );
+      case 8:
+        return session.noteheads.some((n) => n.dots > 0);
+      case 9:
+        return (session.rests ?? []).length > 0;
+      case 10:
+        return (session.arcs ?? []).length > 0;
+      case 11:
+        return session.noteheads.some((n) => n.localAccidental !== 'none');
+      case 12:
+        return (
+          session.noteheads.some((n) => getNoteheadVoice(n) !== 1 || n.stemDirection === 'both') ||
+          (session.rests ?? []).some((r) => getRestVoice(r) !== 1)
+        );
+    }
+  }, [activeStep, isCurrentLocked, isHarmonyStep, isLyricsStep, isStepLoading, omrStep, session, sourceBase64]);
+
+  const handleClearCurrentStep = () => {
+    if (isCurrentLocked || isStepLoading) return;
+    if (activeStep === 1) {
+      setSession(null);
+      setInitializedSourceKey(null);
+      setLockedSteps(new Set());
+      setSavedWorkflowSteps(new Set());
+      setMaxReachedStep(1);
+      setHistoryByStep({});
+      setSelectedSystemIds([]);
+      setAnchorSystemId(null);
+      setSelectedBarlineIds([]);
+      setAnchorBarlineId(null);
+      setSelectedNoteheadIds([]);
+      setAnchorNoteheadId(null);
+      setSelectedBeamIds([]);
+      setAnchorBeamId(null);
+      setSelectedRestIds([]);
+      setAnchorRestId(null);
+      setSelectedArcIds([]);
+      setAnchorArcId(null);
+      setSelectedClefSystemIds([]);
+      setAnchorClefSystemId(null);
+      setSelectedKeyBoxSystemIds([]);
+      setAnchorKeyBoxSystemId(null);
+      setSelectedTimeSignatureSystemIds([]);
+      setAnchorTimeSignatureSystemId(null);
+      setSelectedHarmonyId(null);
+      setEditingHarmonyId(null);
+      setSelectedLyricId(null);
+      setSelectedLyricRowIds([]);
+      setAnchorLyricRowId(null);
+      setSelectedLyricBandIds([]);
+      setAnchorLyricBandId(null);
+      setEditingLyricCell(null);
+      setPendingArcStartNoteId(null);
+      setVoiceFilter('all');
+      setFocusTarget(null);
+      setStepError(null);
+      setPageRecords({});
+      pageRecordsRef.current = {};
+      setCombinedScore(null);
+      setPageJumpInput('1');
+      setNextPageError(null);
+      onClearSource?.();
+      return;
+    }
+    if (!session || !omrStep) return;
+    commitDiscreteMutation();
+
+    if (isHarmonyStep) {
+      setSession((prev) => (prev ? { ...prev, harmonies: [] } : prev));
+      setSelectedHarmonyId(null);
+      setEditingHarmonyId(null);
+      setHarmonyEditText('');
+      setHarmonyStatusMessage(null);
+      return;
+    }
+    if (isLyricsStep) {
+      setSession((prev) => (prev ? { ...prev, lyrics: [] } : prev));
+      setSelectedLyricId(null);
+      setEditingLyricCell(null);
+      setLyricsStatusMessage(null);
+      return;
+    }
+
+    switch (omrStep) {
+      case 1:
+        setSession((prev) => (prev ? { ...prev, systems: [] } : prev));
+        setSelectedSystemIds([]);
+        setAnchorSystemId(null);
+        break;
+      case 2:
+        setSession((prev) => (prev ? { ...prev, barlines: [] } : prev));
+        setSelectedBarlineIds([]);
+        setAnchorBarlineId(null);
+        break;
+      case 3:
+        setSession((prev) =>
+          prev
+            ? {
+                ...prev,
+                clefs: [],
+                noteheads: recomputeGuidedNoteheads(
+                  prev.noteheads,
+                  prev.systems,
+                  [],
+                  prev.keyFifths,
+                  prev.keyBoxes
+                ),
+              }
+            : prev
+        );
+        setSelectedClefSystemIds([]);
+        setAnchorClefSystemId(null);
+        break;
+      case 4:
+        setSession((prev) =>
+          prev
+            ? {
+                ...prev,
+                keyFifths: 0,
+                keyBoxes: [],
+                noteheads: recomputeGuidedNoteheads(
+                  prev.noteheads,
+                  prev.systems,
+                  prev.clefs,
+                  0,
+                  []
+                ),
+              }
+            : prev
+        );
+        setSelectedKeyBoxSystemIds([]);
+        setAnchorKeyBoxSystemId(null);
+        break;
+      case 5:
+        setSession((prev) =>
+          prev
+            ? {
+                ...prev,
+                timeSignature: {
+                  ...prev.timeSignature,
+                  cleared: true,
+                },
+                timeSignatures: prev.timeSignatures?.map((ts) => ({
+                  ...ts,
+                  cleared: true,
+                })),
+              }
+            : prev
+        );
+        setSelectedTimeSignatureSystemIds([]);
+        setAnchorTimeSignatureSystemId(null);
+        break;
+      case 6:
+        setSession((prev) => (prev ? { ...prev, noteheads: [], beams: [], arcs: [] } : prev));
+        setSelectedNoteheadIds([]);
+        setAnchorNoteheadId(null);
+        setSelectedBeamIds([]);
+        setSelectedArcIds([]);
+        break;
+      case 7:
+        setSession((prev) =>
+          prev
+            ? {
+                ...prev,
+                beams: [],
+                noteheads: recomputeGuidedNoteheads(
+                  prev.noteheads.map((nh) => ({
+                    ...nh,
+                    stemDirection: 'none',
+                    stemLength: 0,
+                    beamLevel: 0,
+                    dots: 0,
+                    downStemLength: undefined,
+                    downBeamLevel: undefined,
+                  })),
+                  prev.systems,
+                  prev.clefs,
+                  prev.keyFifths,
+                  prev.keyBoxes
+                ),
+              }
+            : prev
+        );
+        setSelectedBeamIds([]);
+        setAnchorBeamId(null);
+        setPendingBeamStartNoteId(null);
+        break;
+      case 8:
+        setSession((prev) =>
+          prev
+            ? {
+                ...prev,
+                noteheads: recomputeGuidedNoteheads(
+                  prev.noteheads.map((nh) => ({ ...nh, dots: 0 })),
+                  prev.systems,
+                  prev.clefs,
+                  prev.keyFifths,
+                  prev.keyBoxes
+                ),
+              }
+            : prev
+        );
+        break;
+      case 9:
+        setSession((prev) => (prev ? { ...prev, rests: [] } : prev));
+        setSelectedRestIds([]);
+        setAnchorRestId(null);
+        break;
+      case 10:
+        setSession((prev) => (prev ? { ...prev, arcs: [] } : prev));
+        setSelectedArcIds([]);
+        setAnchorArcId(null);
+        setPendingArcStartNoteId(null);
+        break;
+      case 11:
+        setSession((prev) =>
+          prev
+            ? {
+                ...prev,
+                noteheads: recomputeGuidedNoteheads(
+                  prev.noteheads.map((nh) => ({ ...nh, localAccidental: 'none' })),
+                  prev.systems,
+                  prev.clefs,
+                  prev.keyFifths,
+                  prev.keyBoxes
+                ),
+              }
+            : prev
+        );
+        break;
+      case 12:
+        setVoiceFilter('all');
+        setSession((prev) =>
+          prev
+            ? {
+                ...prev,
+                noteheads: recomputeGuidedNoteheads(
+                  prev.noteheads.map((nh) => ({
+                    ...nh,
+                    voice: 1,
+                    stemDirection: nh.stemDirection === 'both' ? 'up' : nh.stemDirection,
+                    downStemLength: undefined,
+                    downBeamLevel: undefined,
+                  })),
+                  prev.systems,
+                  prev.clefs,
+                  prev.keyFifths,
+                  prev.keyBoxes
+                ),
+                rests: (prev.rests ?? []).map((r) => ({ ...r, voice: 1 })),
+              }
+            : prev
+        );
+        break;
+    }
+  };
+
+  const savedOmrSteps = useMemo<GuidedStepId[]>(() => {
+    const out = new Set<GuidedStepId>();
+    for (const ws of savedWorkflowSteps) {
+      if (ws >= 2 && ws <= 8) {
+        out.add((ws - 1) as GuidedStepId);
+        if (ws === 8) out.add(8);
+      } else if (ws >= 9 && ws <= 11) {
+        out.add(ws as GuidedStepId);
+      } else if (ws === 13) {
+        out.add(12);
+      }
+    }
+    return Array.from(out);
+  }, [savedWorkflowSteps]);
+
+  const handleBreadcrumbJump = (stepId: WorkflowStepId) => {
+    if (stepId > maxReachedStep) return;
+    if (stepId >= 2 && !session) return;
+    if (stepId === 15 && !combinedScore) return;
+    if (stepId === 1 && isCanvasFullscreen) {
+      setIsCanvasFullscreen(false);
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+    setToolMode((prev) => (prev === 'pan' ? 'pan' : 'select'));
+    setStepError(null);
+    setActiveStep(stepId);
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    if (isCurrentLocked || isSourceLoading || isStepLoading) return;
+    const file = e.dataTransfer.files?.[0];
+    if (file) onSelectFile(file);
+  };
+
+  // Editing Helpers (Steps 2..9 / OMR 1..8)
+  const addNewSystemBelow = () => {
+    if (!session || isCurrentLocked) return;
+    commitDiscreteMutation();
+    const last = session.systems[session.systems.length - 1];
+    const leftX = last ? last.leftX : Math.round(session.imageWidth * 0.06);
+    const rightX = last ? last.rightX : Math.round(session.imageWidth * 0.94);
+    const height = last ? Math.max(28, last.leftBottomY - last.leftTopY) : 48;
+    const topY = last
+      ? Math.min(session.imageHeight - height - 10, last.leftBottomY + Math.round(height * 1.4))
+      : Math.round(session.imageHeight * 0.25);
+
+    const nextAcc =
+      session.systems.reduce((max, s, idx) => Math.max(max, s.accoladeIndex ?? idx + 1), 0) + 1;
+    const nextSys: GuidedStaffSystem = {
+      id: `sys-${Date.now()}`,
+      leftX,
+      rightX,
+      leftTopY: topY,
+      leftBottomY: topY + height,
+      rightTopY: topY,
+      rightBottomY: topY + height,
+      lineThickness: 2,
+      accoladeIndex: nextAcc,
+      trackIndex: 1,
+      staffGroupType: 'single',
+    };
+    setSession((prev) => (prev ? { ...prev, systems: [...prev.systems, nextSys] } : prev));
+    setSelectedSystemIds([nextSys.id]);
+    setAnchorSystemId(nextSys.id);
+  };
+
+  const getNextAccoladeIndex = (list: GuidedStaffSystem[]): number =>
+    list.reduce((max, s, idx) => Math.max(max, s.accoladeIndex ?? idx + 1), 0) + 1;
+
+  const updateSelectedSystemsGrouping = (patch: {
+    accoladeIndex?: number;
+    trackIndex?: number;
+    partName?: string;
+    partAbbreviation?: string;
+    transpose?: GuidedStaffSystem['transpose'] | null;
+    midiProgram?: number | null;
+    staffGroupType?: StaffGroupType;
+  }) => {
+    if (!session || selectedSystemIds.length === 0 || isCurrentLocked) return;
+    commitDiscreteMutation();
+    const sel = new Set(selectedSystemIds);
+    const shouldNormalize =
+      patch.accoladeIndex !== undefined || patch.staffGroupType !== undefined;
+    setSession((prev) => {
+      if (!prev) return prev;
+      const mapped = prev.systems.map((s) => {
+        if (!sel.has(s.id)) return s;
+        const nextGroupType = patch.staffGroupType ?? s.staffGroupType ?? 'single';
+        return {
+          ...s,
+          accoladeIndex: patch.accoladeIndex ?? s.accoladeIndex,
+          trackIndex: patch.trackIndex ?? s.trackIndex,
+          partName: patch.partName !== undefined ? patch.partName : s.partName,
+          partAbbreviation:
+            patch.partAbbreviation !== undefined ? patch.partAbbreviation : s.partAbbreviation,
+          transpose:
+            patch.transpose === null
+              ? undefined
+              : patch.transpose !== undefined
+                ? patch.transpose
+                : s.transpose,
+          midiProgram:
+            patch.midiProgram === null
+              ? undefined
+              : patch.midiProgram !== undefined
+                ? patch.midiProgram
+                : s.midiProgram,
+          staffGroupType: nextGroupType,
+          grandStaffGroupId:
+            nextGroupType === 'single' || nextGroupType === 'bracket'
+              ? undefined
+              : s.grandStaffGroupId,
+        };
+      });
+      return {
+        ...prev,
+        systems: shouldNormalize ? normalizeAccoladeSystems(mapped) : mapped,
+      };
+    });
+  };
+
+  const updateSelectedSystemsInstrumentName = (nextName: string) => {
+    if (!session || selectedSystemIds.length === 0 || isCurrentLocked) return;
+    commitDiscreteMutation();
+    const sel = new Set(selectedSystemIds);
+    const nextOpt = findInstrumentOption(nextName);
+    setSession((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        systems: prev.systems.map((s) => {
+          if (!sel.has(s.id)) return s;
+          if (!nextOpt) {
+            return { ...s, partName: nextName };
+          }
+          const prevAbbr = s.partAbbreviation?.trim() ?? '';
+          const prevCatalogAbbr = findInstrumentOption(s.partName)?.abbreviation ?? '';
+          const shouldSyncAbbr =
+            Boolean(nextOpt.abbreviation) && (!prevAbbr || prevAbbr === prevCatalogAbbr);
+          return {
+            ...s,
+            partName: nextName,
+            partAbbreviation: shouldSyncAbbr ? nextOpt.abbreviation : s.partAbbreviation,
+            transpose: nextOpt.transpose ? { ...nextOpt.transpose } : undefined,
+            midiProgram: nextOpt.midiProgram,
+          };
+        }),
+      };
+    });
+  };
+
+  const detectInstrumentsFromScore = async () => {
+    if (!session || session.systems.length === 0 || isCurrentLocked || isDetectingInstruments) {
+      return;
+    }
+    setIsDetectingInstruments(true);
+    setInstrumentOcrHint(null);
+    setStepError(null);
+    try {
+      const res = await fetch('/api/omr/guided/detect-instruments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: session.sessionId,
+          fileBase64: sourceBase64,
+          mimeType: sourceMimeType,
+          filename: session.filename,
+          systems: session.systems,
+          overwriteExisting: true,
+        }),
+      });
+      const data = (await res.json()) as {
+        systems?: GuidedStaffSystem[];
+        detectedCount?: number;
+        error?: string;
+      };
+      if (!res.ok || !Array.isArray(data.systems)) {
+        throw new Error(data?.error || `HTTP ${res.status}`);
+      }
+      commitDiscreteMutation();
+      setSession((prev) => (prev ? { ...prev, systems: data.systems! } : prev));
+      const count = data.detectedCount ?? 0;
+      setInstrumentOcrHint(
+        count === 0
+          ? 'Keine neuen Instrumentennamen links neben den Zeilen gefunden.'
+          : count === 1
+            ? '1 Instrumentenname erkannt.'
+            : `${count} Instrumentennamen erkannt.`
+      );
+    } catch (err) {
+      setStepError(
+        err instanceof Error ? err.message : 'Instrumentennamen konnten nicht erkannt werden.'
+      );
+    } finally {
+      setIsDetectingInstruments(false);
+    }
+  };
+
+  const groupSelectedSystemsAsAccolade = (asGrandStaff = false) => {
+    if (!session || selectedSystemIds.length < 2 || isCurrentLocked) return;
+    commitDiscreteMutation();
+    const sel = new Set(selectedSystemIds);
+    setSession((prev) => {
+      if (!prev) return prev;
+      const selectedSorted = prev.systems
+        .filter((s) => sel.has(s.id))
+        .sort((a, b) => a.leftTopY - b.leftTopY);
+      const existingAccs = selectedSorted
+        .map((s) => s.accoladeIndex)
+        .filter((a): a is number => typeof a === 'number');
+      const targetAcc =
+        existingAccs.length > 0 ? Math.min(...existingAccs) : getNextAccoladeIndex(prev.systems);
+      const gsId = asGrandStaff ? `gs-${targetAcc}-${Date.now()}` : undefined;
+
+      // Preserve existing valid grand-staff pairs inside a broader bracket accolade merge
+      const selectedGsCounts = new Map<string, number>();
+      if (!asGrandStaff) {
+        selectedSorted.forEach((s) => {
+          if (s.staffGroupType === 'grand-staff' && s.grandStaffGroupId) {
+            selectedGsCounts.set(
+              s.grandStaffGroupId,
+              (selectedGsCounts.get(s.grandStaffGroupId) ?? 0) + 1
+            );
+          }
+        });
+      }
+
+      const mapped = prev.systems.map((s) => {
+        if (!sel.has(s.id)) return s;
+        if (asGrandStaff) {
+          return {
+            ...s,
+            accoladeIndex: targetAcc,
+            staffGroupType: 'grand-staff' as const,
+            grandStaffGroupId: gsId,
+          };
+        }
+        const keepExistingGrand =
+          s.staffGroupType === 'grand-staff' &&
+          s.grandStaffGroupId &&
+          (selectedGsCounts.get(s.grandStaffGroupId) ?? 0) >= 2;
+        return {
+          ...s,
+          accoladeIndex: targetAcc,
+          staffGroupType: keepExistingGrand ? ('grand-staff' as const) : ('bracket' as const),
+          grandStaffGroupId: keepExistingGrand ? s.grandStaffGroupId : undefined,
+        };
+      });
+
+      return {
+        ...prev,
+        systems: normalizeAccoladeSystems(mapped),
+      };
+    });
+  };
+
+  const resetAllSystemGrouping = () => {
+    if (!session || isCurrentLocked) return;
+    commitDiscreteMutation();
+    setSession((prev) => {
+      if (!prev) return prev;
+      const sorted = [...prev.systems].sort((a, b) => a.leftTopY - b.leftTopY);
+      const accById = new Map<string, number>();
+      sorted.forEach((s, idx) => accById.set(s.id, idx + 1));
+      return {
+        ...prev,
+        systems: prev.systems.map((s) => ({
+          ...s,
+          accoladeIndex: accById.get(s.id) ?? 1,
+          trackIndex: 1,
+          staffGroupType: 'single',
+          grandStaffGroupId: undefined,
+        })),
+      };
+    });
+  };
+
+  const selectAccoladeSystems = (accIdx: number) => {
+    if (!session) return;
+    const ids = session.systems
+      .filter((s, idx) => (s.accoladeIndex ?? idx + 1) === accIdx)
+      .map((s) => s.id);
+    if (ids.length === 0) return;
+    setSelectedSystemIds(ids);
+    setAnchorSystemId(ids[0]);
+    const first = session.systems.find((s) => s.id === ids[0]);
+    if (first) focusPoint(first.leftX + 80, (first.leftTopY + first.leftBottomY) / 2);
+  };
+
+  const nudgeSelectedSystemsHeight = (deltaPx: number) => {
+    if (!session || selectedSystemIds.length === 0 || isCurrentLocked) return;
+    commitDiscreteMutation();
+    const sel = new Set(selectedSystemIds);
+    setSession((prev) =>
+      prev
+        ? {
+            ...prev,
+            systems: prev.systems.map((s) =>
+              sel.has(s.id)
+                ? {
+                    ...s,
+                    leftBottomY: Math.max(s.leftTopY + 18, s.leftBottomY + deltaPx),
+                    rightBottomY: Math.max(s.rightTopY + 18, s.rightBottomY + deltaPx),
+                  }
+                : s
+            ),
+          }
+        : prev
+    );
+  };
+
+  const removeSelectedSystems = () => {
+    if (!session || selectedSystemIds.length === 0 || isCurrentLocked) return;
+    commitDiscreteMutation();
+    const sel = new Set(selectedSystemIds);
+    const remaining = normalizeAccoladeSystems(session.systems.filter((s) => !sel.has(s.id)));
+    setSession((prev) =>
+      prev
+        ? {
+            ...prev,
+            systems: remaining,
+            barlines: prev.barlines.filter((b) => !sel.has(b.systemId)),
+            noteheads: prev.noteheads.filter((n) => !sel.has(n.systemId)),
+            beams: (prev.beams ?? []).filter((bm) => !sel.has(bm.systemId)),
+            rests: (prev.rests ?? []).filter((r) => !sel.has(r.systemId)),
+            arcs: (prev.arcs ?? []).filter((a) => !sel.has(a.systemId)),
+            clefs: prev.clefs.filter((c) => !sel.has(c.systemId)),
+            timeSignatures: prev.timeSignatures?.filter(
+              (ts) => !ts.systemId || !sel.has(ts.systemId)
+            ),
+          }
+        : prev
+    );
+    const nextId = pickNextIdAfterRemoval(
+      orderedSystemIds,
+      sel,
+      selectedSystemIds[selectedSystemIds.length - 1] ?? anchorSystemId
+    );
+    setSelectedSystemIds(nextId ? [nextId] : []);
+    setAnchorSystemId(nextId);
+    const nextSys = nextId ? remaining.find((s) => s.id === nextId) : null;
+    if (nextSys) {
+      focusPoint(
+        (nextSys.leftX + nextSys.rightX) / 2,
+        (nextSys.leftTopY + nextSys.leftBottomY) / 2
+      );
+    }
+  };
+
+  const updateSelectedBarlinesKind = (kind: BarlineKind) => {
+    if (!session || selectedBarlineIds.length === 0 || isCurrentLocked) return;
+    commitDiscreteMutation();
+    const sel = new Set(selectedBarlineIds);
+    setSession((prev) =>
+      prev
+        ? {
+            ...prev,
+            barlines: prev.barlines.map((b) => (sel.has(b.id) ? { ...b, kind } : b)),
+          }
+        : prev
+    );
+  };
+
+  const removeSelectedBarlines = () => {
+    if (!session || selectedBarlineIds.length === 0 || isCurrentLocked) return;
+    commitDiscreteMutation();
+    const sel = new Set(selectedBarlineIds);
+    const remaining = session.barlines.filter((b) => !sel.has(b.id));
+    setSession((prev) => (prev ? { ...prev, barlines: remaining } : prev));
+    const nextId = pickNextIdAfterRemoval(
+      orderedBarlineIds,
+      sel,
+      selectedBarlineIds[selectedBarlineIds.length - 1] ?? anchorBarlineId
+    );
+    setSelectedBarlineIds(nextId ? [nextId] : []);
+    setAnchorBarlineId(nextId);
+    const nextBar = nextId ? remaining.find((b) => b.id === nextId) : null;
+    const sys = nextBar ? session.systems.find((s) => s.id === nextBar.systemId) : null;
+    if (nextBar && sys) {
+      const g = getSystemGeometryAtX(sys, nextBar.x);
+      focusPoint(nextBar.x, (g.topY + g.bottomY) / 2);
+    }
+  };
+
+  const selectNeighborSystem = (dir: -1 | 1) => {
+    if (!session || orderedSystemIds.length === 0) return;
+    const refId = selectedSystemIds[selectedSystemIds.length - 1] ?? anchorSystemId;
+    const idx = refId ? orderedSystemIds.indexOf(refId) : -1;
+    const nextIdx =
+      idx < 0
+        ? dir > 0
+          ? 0
+          : orderedSystemIds.length - 1
+        : (idx + dir + orderedSystemIds.length) % orderedSystemIds.length;
+    const nextId = orderedSystemIds[nextIdx];
+    setSelectedSystemIds([nextId]);
+    setAnchorSystemId(nextId);
+    const sys = session.systems.find((s) => s.id === nextId);
+    if (sys) {
+      const midX = (sys.leftX + sys.rightX) / 2;
+      const midY = (sys.leftTopY + sys.leftBottomY + sys.rightTopY + sys.rightBottomY) / 4;
+      focusPoint(midX, midY);
+    }
+  };
+
+  const selectNeighborBarline = (dir: -1 | 1) => {
+    if (!session || orderedBarlineIds.length === 0) return;
+    const refId = selectedBarlineIds[selectedBarlineIds.length - 1] ?? anchorBarlineId;
+    const idx = refId ? orderedBarlineIds.indexOf(refId) : -1;
+    const nextIdx =
+      idx < 0
+        ? dir > 0
+          ? 0
+          : orderedBarlineIds.length - 1
+        : (idx + dir + orderedBarlineIds.length) % orderedBarlineIds.length;
+    const nextId = orderedBarlineIds[nextIdx];
+    setSelectedBarlineIds([nextId]);
+    setAnchorBarlineId(nextId);
+    const bar = session.barlines.find((b) => b.id === nextId);
+    const sys = bar ? session.systems.find((s) => s.id === bar.systemId) : null;
+    if (bar && sys) {
+      const g = getSystemGeometryAtX(sys, bar.x);
+      focusPoint(bar.x, (g.topY + g.bottomY) / 2);
+    }
+  };
+
+  const selectNeighborClef = (dir: -1 | 1) => {
+    if (!session || orderedSystemIds.length === 0) return;
+    const refId = selectedClefSystemIds[selectedClefSystemIds.length - 1] ?? anchorClefSystemId;
+    const idx = refId ? orderedSystemIds.indexOf(refId) : -1;
+    const nextIdx =
+      idx < 0
+        ? dir > 0
+          ? 0
+          : orderedSystemIds.length - 1
+        : (idx + dir + orderedSystemIds.length) % orderedSystemIds.length;
+    const nextId = orderedSystemIds[nextIdx];
+    setSelectedClefSystemIds([nextId]);
+    setAnchorClefSystemId(nextId);
+    const clef = session.clefs.find((c) => c.systemId === nextId);
+    const sys = session.systems.find((s) => s.id === nextId);
+    if (clef) {
+      focusPoint(clef.x, (clef.yTop + clef.yBottom) / 2);
+    } else if (sys) {
+      const g = getSystemGeometryAtX(sys, sys.leftX);
+      focusPoint(sys.leftX + g.lineGap * 1.5, (g.topY + g.bottomY) / 2);
+    }
+  };
+
+  const selectNeighborKeyBox = (dir: -1 | 1) => {
+    if (!session || orderedSystemIds.length === 0) return;
+    const refId = selectedKeyBoxSystemIds[selectedKeyBoxSystemIds.length - 1] ?? anchorKeyBoxSystemId;
+    const idx = refId ? orderedSystemIds.indexOf(refId) : -1;
+    const nextIdx =
+      idx < 0
+        ? dir > 0
+          ? 0
+          : orderedSystemIds.length - 1
+        : (idx + dir + orderedSystemIds.length) % orderedSystemIds.length;
+    const nextId = orderedSystemIds[nextIdx];
+    setSelectedKeyBoxSystemIds([nextId]);
+    setAnchorKeyBoxSystemId(nextId);
+    const kb = session.keyBoxes.find((k) => k.systemId === nextId);
+    const sys = session.systems.find((s) => s.id === nextId);
+    if (kb) {
+      focusPoint((kb.x + kb.endX) / 2, (kb.yTop + kb.yBottom) / 2);
+    } else if (sys) {
+      const g = getSystemGeometryAtX(sys, sys.leftX);
+      focusPoint(sys.leftX + g.lineGap * 3.0, (g.topY + g.bottomY) / 2);
+    }
+  };
+
+  const selectNeighborTimeSignature = (dir: -1 | 1) => {
+    if (!session || orderedSystemIds.length === 0) return;
+    const refId =
+      selectedTimeSignatureSystemIds[selectedTimeSignatureSystemIds.length - 1] ??
+      anchorTimeSignatureSystemId;
+    const idx = refId ? orderedSystemIds.indexOf(refId) : -1;
+    const nextIdx =
+      idx < 0
+        ? dir > 0
+          ? 0
+          : orderedSystemIds.length - 1
+        : (idx + dir + orderedSystemIds.length) % orderedSystemIds.length;
+    const nextId = orderedSystemIds[nextIdx];
+    setSelectedTimeSignatureSystemIds([nextId]);
+    setAnchorTimeSignatureSystemId(nextId);
+    const effMap = resolveEffectiveTimeSignaturesBySystem(
+      session.systems,
+      session.timeSignature,
+      session.timeSignatures
+    );
+    const ts =
+      session.timeSignatures?.find((t) => t.systemId === nextId) ?? effMap.get(nextId)?.source;
+    const sys = session.systems.find((s) => s.id === nextId);
+    if (ts && !ts.cleared) {
+      focusPoint(ts.x, (ts.yTop + ts.yBottom) / 2);
+    } else if (sys) {
+      const g = getSystemGeometryAtX(sys, sys.leftX);
+      focusPoint(sys.leftX + g.lineGap * 4.5, (g.topY + g.bottomY) / 2);
+    }
+  };
+
+  const updateSelectedNoteheads = (
+    patchOrFn: Partial<GuidedNotehead> | ((nh: GuidedNotehead) => Partial<GuidedNotehead>)
+  ) => {
+    if (!session || selectedNoteheadIds.length === 0 || isCurrentLocked) return;
+    commitDiscreteMutation();
+    const sel = new Set(selectedNoteheadIds);
+    setSession((prev) => {
+      if (!prev) return prev;
+      let nextBeams = [...(prev.beams ?? [])];
+      let shouldAutoBeam = false;
+      const rawUpdated = prev.noteheads.map((nh) => {
+        if (!sel.has(nh.id)) return nh;
+        const patch = typeof patchOrFn === 'function' ? patchOrFn(nh) : patchOrFn;
+        const idSet = new Set([nh.id]);
+        if (patch.fill === 'hollow' || patch.stemDirection === 'none') {
+          nextBeams = detachNoteheadsFromBeams(nextBeams, idSet, prev.systems, prev.noteheads, [
+            'up',
+            'down',
+          ]);
+        } else if (patch.stemDirection === 'up') {
+          nextBeams = detachNoteheadsFromBeams(nextBeams, idSet, prev.systems, prev.noteheads, [
+            'down',
+          ]);
+        } else if (patch.stemDirection === 'down') {
+          nextBeams = detachNoteheadsFromBeams(nextBeams, idSet, prev.systems, prev.noteheads, [
+            'up',
+          ]);
+        }
+        if (patch.beamLevel === 0) {
+          const sides: ('up' | 'down')[] =
+            nh.stemDirection === 'both' ? ['up'] : ['up', 'down'];
+          nextBeams = detachNoteheadsFromBeams(
+            nextBeams,
+            idSet,
+            prev.systems,
+            prev.noteheads,
+            sides
+          );
+        }
+        if (patch.downBeamLevel === 0) {
+          nextBeams = detachNoteheadsFromBeams(nextBeams, idSet, prev.systems, prev.noteheads, [
+            'down',
+          ]);
+        }
+        if (
+          (patch.beamLevel !== undefined && patch.beamLevel >= 1) ||
+          (patch.downBeamLevel !== undefined && patch.downBeamLevel >= 1)
+        ) {
+          shouldAutoBeam = true;
+        }
+
+        const merged = { ...nh, ...patch };
+        const noteType = deriveNoteType(merged.fill, merged.stemDirection, merged.beamLevel);
+        return {
+          ...merged,
+          noteType,
+          durationBeats: noteTypeToBeats(noteType, merged.dots),
+        };
+      });
+      const reconciled = reconcileBeamsAndNoteheads(
+        rawUpdated,
+        nextBeams,
+        prev.systems,
+        prev.clefs,
+        prev.keyFifths,
+        prev.keyBoxes
+      );
+      const finalRhythm =
+        omrStep === 7 && shouldAutoBeam
+          ? autoBeamFlaggedNotesByRules({
+              systems: prev.systems,
+              barlines: prev.barlines,
+              noteheads: reconciled.noteheads,
+              beams: reconciled.beams,
+              rests: prev.rests ?? [],
+              timeSignature: prev.timeSignature,
+              clefs: prev.clefs,
+              keyFifths: prev.keyFifths,
+              keyBoxes: prev.keyBoxes,
+              onlyForNoteIds: sel,
+            })
+          : reconciled;
+      return {
+        ...prev,
+        ...finalRhythm,
+      };
+    });
+  };
+
+  const toggleSelectedNoteheadVoice = (v: VoiceNumber) => {
+    if (!session || selectedNoteheadIds.length === 0 || isCurrentLocked) return;
+    commitDiscreteMutation();
+    const sel = new Set(selectedNoteheadIds);
+    const shouldAdd = !selectedNoteheads.every((n) => getNoteheadVoices(n).includes(v));
+
+    setSession((prev) => {
+      if (!prev) return prev;
+      let nextBeams = [...(prev.beams ?? [])];
+      const rawUpdated = prev.noteheads.map((nh) => {
+        if (!sel.has(nh.id)) return nh;
+        const curVoices = getNoteheadVoices(nh);
+        let nextVoices: VoiceNumber[];
+        if (shouldAdd) {
+          nextVoices = Array.from(new Set([...curVoices, v])).sort((a, b) => a - b) as VoiceNumber[];
+        } else {
+          const filtered = curVoices.filter((cv) => cv !== v);
+          nextVoices = filtered.length > 0 ? filtered : curVoices;
+        }
+        const nextLegacyVoice = voicesToLegacyVoice(nextVoices);
+        const nextDir = deriveStemDirectionFromVoices(nextVoices, nh.noteType);
+        const sys = prev.systems.find((s) => s.id === nh.systemId);
+        const g = sys ? getSystemGeometryAtX(sys, nh.x).lineGap : 12;
+        const stdLen = nh.stemLength > 0 ? nh.stemLength : Math.round(g * 3);
+        const idSet = new Set([nh.id]);
+
+        if (nextDir === 'up') {
+          nextBeams = detachNoteheadsFromBeams(nextBeams, idSet, prev.systems, prev.noteheads, [
+            'down',
+          ]);
+        } else if (nextDir === 'down') {
+          nextBeams = detachNoteheadsFromBeams(nextBeams, idSet, prev.systems, prev.noteheads, [
+            'up',
+          ]);
+        } else if (nextDir === 'none') {
+          nextBeams = detachNoteheadsFromBeams(nextBeams, idSet, prev.systems, prev.noteheads, [
+            'up',
+            'down',
+          ]);
+        }
+
+        const updated: GuidedNotehead = {
+          ...nh,
+          voices: nextVoices,
+          voice: nextLegacyVoice,
+          stemDirection: nextDir,
+          stemLength: nextDir === 'none' ? 0 : stdLen,
+          downStemLength:
+            nextDir === 'both'
+              ? nh.downStemLength && nh.downStemLength > 0
+                ? nh.downStemLength
+                : stdLen
+              : undefined,
+          downBeamLevel: nextDir === 'both' ? (nh.downBeamLevel ?? nh.beamLevel) : undefined,
+        };
+        const noteType = deriveNoteType(updated.fill, updated.stemDirection, updated.beamLevel);
+        return {
+          ...updated,
+          noteType,
+          durationBeats: noteTypeToBeats(noteType, updated.dots),
+        };
+      });
+
+      const reconciled = reconcileBeamsAndNoteheads(
+        rawUpdated,
+        nextBeams,
+        prev.systems,
+        prev.clefs,
+        prev.keyFifths,
+        prev.keyBoxes
+      );
+      return {
+        ...prev,
+        ...reconciled,
+      };
+    });
+  };
+
+  const applySelectedNoteStemSide = (side: 'auto' | 'left' | 'right') => {
+    if (!session || selectedNoteheadIds.length === 0 || isCurrentLocked) return;
+    commitDiscreteMutation();
+    const sel = new Set(selectedNoteheadIds);
+    setSession((prev) => {
+      if (!prev) return prev;
+      const rawUpdated = prev.noteheads.map((nh) => {
+        if (!sel.has(nh.id)) return nh;
+        if (side === 'auto') {
+          return {
+            ...nh,
+            upStemSide: undefined,
+            downStemSide: undefined,
+          };
+        }
+        return {
+          ...nh,
+          upStemSide:
+            nh.stemDirection === 'up' || nh.stemDirection === 'both' ? side : nh.upStemSide,
+          downStemSide:
+            nh.stemDirection === 'down' || nh.stemDirection === 'both' ? side : nh.downStemSide,
+        };
+      });
+      const reconciled = reconcileBeamsAndNoteheads(
+        rawUpdated,
+        prev.beams ?? [],
+        prev.systems,
+        prev.clefs,
+        prev.keyFifths,
+        prev.keyBoxes
+      );
+      return {
+        ...prev,
+        ...reconciled,
+      };
+    });
+  };
+
+  const applySelectedNoteDuration = (targetType: NoteType, shouldAutoBeam = false) => {
+    if (!session || selectedNoteheadIds.length === 0 || isCurrentLocked) return;
+    commitDiscreteMutation();
+    const sel = new Set(selectedNoteheadIds);
+    const beamLevelByType: Record<NoteType, 0 | 1 | 2 | 3 | 4> = {
+      whole: 0,
+      half: 0,
+      quarter: 0,
+      eighth: 1,
+      '16th': 2,
+      '32nd': 3,
+      '64th': 4,
+    };
+    const targetBeamLevel = beamLevelByType[targetType];
+
+    setSession((prev) => {
+      if (!prev) return prev;
+      let nextBeams = [...(prev.beams ?? [])];
+
+      if (targetType === 'whole' || targetType === 'half' || targetType === 'quarter') {
+        nextBeams = detachNoteheadsFromBeams(nextBeams, sel, prev.systems, prev.noteheads, [
+          'up',
+          'down',
+        ]);
+      } else {
+        const updatedBeams: GuidedBeam[] = [];
+        for (const bm of nextBeams) {
+          const hasAnySel = bm.noteIds.some((id) => sel.has(id));
+          if (!hasAnySel) {
+            updatedBeams.push(bm);
+            continue;
+          }
+          const allSel = bm.noteIds.every((id) => sel.has(id));
+          if (allSel) {
+            updatedBeams.push({
+              ...bm,
+              beamLevel: targetBeamLevel as 1 | 2 | 3 | 4,
+            });
+          } else {
+            // Subset selected: detach selected notes so they can freely take the chosen duration
+            const detached = detachNoteheadsFromBeams([bm], sel, prev.systems, prev.noteheads, [
+              bm.stemSide,
+            ]);
+            updatedBeams.push(...detached);
+          }
+        }
+        nextBeams = updatedBeams;
+      }
+
+      const rawUpdated = prev.noteheads.map((nh) => {
+        if (!sel.has(nh.id)) return nh;
+        const sys = prev.systems.find((s) => s.id === nh.systemId);
+        const g = sys ? getSystemGeometryAtX(sys, nh.x).lineGap : 12;
+        const stdLen = nh.stemLength > 0 ? nh.stemLength : Math.round(g * 3);
+        const nhVoices = getNoteheadVoices(nh);
+        const ensuredDir: StemDirection = deriveStemDirectionFromVoices(
+          nhVoices,
+          targetType === 'whole' ? 'quarter' : targetType
+        );
+
+        let merged: GuidedNotehead;
+        if (targetType === 'whole') {
+          merged = {
+            ...nh,
+            fill: 'hollow',
+            stemDirection: 'none',
+            stemLength: 0,
+            beamLevel: 0,
+            downStemLength: undefined,
+            downBeamLevel: undefined,
+          };
+        } else if (targetType === 'half') {
+          merged = {
+            ...nh,
+            fill: 'hollow',
+            stemDirection: ensuredDir,
+            stemLength: stdLen,
+            beamLevel: 0,
+            downStemLength: ensuredDir === 'both' ? (nh.downStemLength && nh.downStemLength > 0 ? nh.downStemLength : stdLen) : undefined,
+            downBeamLevel: ensuredDir === 'both' ? 0 : undefined,
+          };
+        } else if (targetType === 'quarter') {
+          merged = {
+            ...nh,
+            fill: 'filled',
+            stemDirection: ensuredDir,
+            stemLength: stdLen,
+            beamLevel: 0,
+            downStemLength: ensuredDir === 'both' ? (nh.downStemLength && nh.downStemLength > 0 ? nh.downStemLength : stdLen) : undefined,
+            downBeamLevel: ensuredDir === 'both' ? 0 : undefined,
+          };
+        } else {
+          merged = {
+            ...nh,
+            fill: 'filled',
+            stemDirection: ensuredDir,
+            stemLength: stdLen,
+            beamLevel: targetBeamLevel,
+            downStemLength: ensuredDir === 'both' ? (nh.downStemLength && nh.downStemLength > 0 ? nh.downStemLength : stdLen) : undefined,
+            downBeamLevel: ensuredDir === 'both' ? targetBeamLevel : undefined,
+          };
+        }
+
+        const noteType = deriveNoteType(merged.fill, merged.stemDirection, merged.beamLevel);
+        return {
+          ...merged,
+          noteType,
+          durationBeats: noteTypeToBeats(noteType, merged.dots),
+        };
+      });
+
+      const reconciled = reconcileBeamsAndNoteheads(
+        rawUpdated,
+        nextBeams,
+        prev.systems,
+        prev.clefs,
+        prev.keyFifths,
+        prev.keyBoxes
+      );
+      const finalRhythm =
+        shouldAutoBeam && targetBeamLevel >= 1
+          ? autoBeamFlaggedNotesByRules({
+              systems: prev.systems,
+              barlines: prev.barlines,
+              noteheads: reconciled.noteheads,
+              beams: reconciled.beams,
+              rests: prev.rests ?? [],
+              timeSignature: prev.timeSignature,
+              clefs: prev.clefs,
+              keyFifths: prev.keyFifths,
+              keyBoxes: prev.keyBoxes,
+              onlyForNoteIds: sel,
+            })
+          : reconciled;
+      return {
+        ...prev,
+        ...finalRhythm,
+      };
+    });
+  };
+
+  const removeSelectedNoteheads = () => {
+    if (!session || selectedNoteheadIds.length === 0 || isCurrentLocked) return;
+    commitDiscreteMutation();
+    const sel = new Set(selectedNoteheadIds);
+    const remaining = session.noteheads.filter((n) => !sel.has(n.id));
+    setSession((prev) => (prev ? { ...prev, noteheads: remaining } : prev));
+    const nextId = pickNextIdAfterRemoval(
+      orderedNoteheadIds,
+      sel,
+      selectedNoteheadIds[selectedNoteheadIds.length - 1] ?? anchorNoteheadId
+    );
+    setSelectedNoteheadIds(nextId ? [nextId] : []);
+    setAnchorNoteheadId(nextId);
+    const nextNh = nextId ? remaining.find((n) => n.id === nextId) : null;
+    if (nextNh) {
+      focusPoint(nextNh.x, nextNh.y);
+    }
+  };
+
+  const selectNeighborNotehead = (dir: -1 | 1) => {
+    if (!session || orderedNoteheadIds.length === 0) return;
+    const refId = selectedNoteheadIds[selectedNoteheadIds.length - 1] ?? anchorNoteheadId;
+    const idx = refId ? orderedNoteheadIds.indexOf(refId) : -1;
+    const nextIdx =
+      idx < 0
+        ? dir > 0
+          ? 0
+          : orderedNoteheadIds.length - 1
+        : (idx + dir + orderedNoteheadIds.length) % orderedNoteheadIds.length;
+    const nextId = orderedNoteheadIds[nextIdx];
+    setSelectedNoteheadIds([nextId]);
+    setAnchorNoteheadId(nextId);
+    const nh = session.noteheads.find((n) => n.id === nextId);
+    if (nh) focusPoint(nh.x, nh.y);
+  };
+
+  const handleApplyNoteheadInput = (noteheadId: string) => {
+    if (!session || isCurrentLocked || !omrStep) return;
+    const target = session.noteheads.find((n) => n.id === noteheadId);
+    if (!target) return;
+    commitDiscreteMutation();
+
+    setSession((prev) => {
+      if (!prev) return prev;
+      let nextBeams = [...(prev.beams ?? [])];
+      const idSet = new Set([noteheadId]);
+
+      const pType = stemInputPreset.noteType;
+      const pVoices =
+        stemInputPreset.voices.length > 0 ? stemInputPreset.voices : ([1] as VoiceNumber[]);
+      const pDir = deriveStemDirectionFromVoices(pVoices, pType);
+      const pBeamLevel: 0 | 1 | 2 | 3 | 4 =
+        pType === '64th'
+          ? 4
+          : pType === '32nd'
+            ? 3
+            : pType === '16th'
+              ? 2
+              : pType === 'eighth'
+                ? 1
+                : 0;
+      const pFill: 'filled' | 'hollow' = pType === 'whole' || pType === 'half' ? 'hollow' : 'filled';
+
+      if (omrStep === 7) {
+        if (pType === 'whole' || pType === 'half' || pType === 'quarter') {
+          nextBeams = detachNoteheadsFromBeams(nextBeams, idSet, prev.systems, prev.noteheads, [
+            'up',
+            'down',
+          ]);
+        } else {
+          if (pDir === 'up') {
+            nextBeams = detachNoteheadsFromBeams(nextBeams, idSet, prev.systems, prev.noteheads, [
+              'down',
+            ]);
+          } else if (pDir === 'down') {
+            nextBeams = detachNoteheadsFromBeams(nextBeams, idSet, prev.systems, prev.noteheads, [
+              'up',
+            ]);
+          }
+          nextBeams = nextBeams.flatMap((bm) => {
+            if (!bm.noteIds.includes(noteheadId)) return [bm];
+            if (bm.noteIds.length <= 2 || bm.noteIds.every((id) => idSet.has(id))) {
+              return [{ ...bm, beamLevel: pBeamLevel as 1 | 2 | 3 | 4 }];
+            }
+            return detachNoteheadsFromBeams([bm], idSet, prev.systems, prev.noteheads, [
+              bm.stemSide,
+            ]);
+          });
+        }
+      }
+
+      const rawUpdated = prev.noteheads.map((nh) => {
+        if (nh.id !== noteheadId) return nh;
+        let merged: GuidedNotehead = { ...nh };
+
+        if (omrStep === 7) {
+          const sys = prev.systems.find((s) => s.id === nh.systemId);
+          const g = sys ? getSystemGeometryAtX(sys, nh.x).lineGap : 12;
+          const stdLen = Math.round(g * 3);
+          const pLegacyVoice = voicesToLegacyVoice(pVoices);
+          const pStemSide = stemInputPreset.stemSide ?? 'auto';
+          merged = {
+            ...merged,
+            fill: pFill,
+            voices: pVoices,
+            voice: pLegacyVoice,
+            stemDirection: pDir,
+            stemLength: pDir === 'none' ? 0 : merged.stemLength > 0 ? merged.stemLength : stdLen,
+            beamLevel: pType === 'whole' ? 0 : pBeamLevel,
+            dots: stemInputPreset.dots !== undefined ? stemInputPreset.dots : merged.dots,
+            upStemSide:
+              pStemSide === 'auto'
+                ? undefined
+                : pDir === 'up' || pDir === 'both'
+                  ? pStemSide
+                  : merged.upStemSide,
+            downStemSide:
+              pStemSide === 'auto'
+                ? undefined
+                : pDir === 'down' || pDir === 'both'
+                  ? pStemSide
+                  : merged.downStemSide,
+            downStemLength:
+              pDir === 'both'
+                ? merged.downStemLength && merged.downStemLength > 0
+                  ? merged.downStemLength
+                  : stdLen
+                : undefined,
+            downBeamLevel: pDir === 'both' ? pBeamLevel : undefined,
+          };
+        } else if (omrStep === 8) {
+          merged = { ...merged, dots: dotInputPreset };
+        } else if (omrStep === 11) {
+          merged = { ...merged, localAccidental: accidentalInputPreset };
+        }
+
+        const noteType = deriveNoteType(merged.fill, merged.stemDirection, merged.beamLevel);
+        return {
+          ...merged,
+          noteType,
+          durationBeats: noteTypeToBeats(noteType, merged.dots),
+        };
+      });
+
+      const reconciled = reconcileBeamsAndNoteheads(
+        rawUpdated,
+        nextBeams,
+        prev.systems,
+        prev.clefs,
+        prev.keyFifths,
+        prev.keyBoxes
+      );
+      const shouldAutoBeam = omrStep === 7 && pBeamLevel >= 1;
+      const finalRhythm = shouldAutoBeam
+        ? autoBeamFlaggedNotesByRules({
+            systems: prev.systems,
+            barlines: prev.barlines,
+            noteheads: reconciled.noteheads,
+            beams: reconciled.beams,
+            rests: prev.rests ?? [],
+            timeSignature: prev.timeSignature,
+            clefs: prev.clefs,
+            keyFifths: prev.keyFifths,
+            keyBoxes: prev.keyBoxes,
+            onlyForNoteIds: idSet,
+          })
+        : reconciled;
+      return {
+        ...prev,
+        ...finalRhythm,
+      };
+    });
+
+    setSelectedNoteheadIds([noteheadId]);
+    setAnchorNoteheadId(noteheadId);
+  };
+
+  const beamSelectedNoteheads = (beamLevel: 1 | 2) => {
+    if (!session || selectedNoteheads.length < 2 || isCurrentLocked) return;
+    const targetSysId = selectedNoteheads[0].systemId;
+    const group = selectedNoteheads
+      .filter((n) => n.systemId === targetSysId)
+      .sort((a, b) => a.x - b.x);
+    if (group.length < 2) return;
+
+    const sys = session.systems.find((s) => s.id === targetSysId);
+    if (!sys) return;
+
+    commitDiscreteMutation();
+    const g = getSystemGeometryAtX(sys, group[0].x).lineGap;
+    const rx = Math.max(4.5, g * 0.54);
+    const avgStaffPos = group.reduce((s, n) => s + n.staffPos, 0) / group.length;
+    const downVotes = group.filter((n) => n.stemDirection === 'down').length;
+    const upVotes = group.filter((n) => n.stemDirection === 'up').length;
+    const stemSide: 'up' | 'down' =
+      downVotes > upVotes ? 'down' : upVotes > downVotes ? 'up' : avgStaffPos >= 4 ? 'down' : 'up';
+
+    const first = group[0];
+    const last = group[group.length - 1];
+    const startX = Math.round(stemSide === 'up' ? first.x + rx * 0.9 : first.x - rx * 0.9);
+    const endX = Math.round(stemSide === 'up' ? last.x + rx * 0.9 : last.x - rx * 0.9);
+    const baseOffset = Math.round(g * (beamLevel === 2 ? 3.2 : 3.0));
+
+    let startY = stemSide === 'up' ? Math.round(first.y - baseOffset) : Math.round(first.y + baseOffset);
+    let endY = stemSide === 'up' ? Math.round(last.y - baseOffset) : Math.round(last.y + baseOffset);
+    const maxSlope = Math.round(g * 1.4);
+    if (endY - startY > maxSlope) endY = startY + maxSlope;
+    if (startY - endY > maxSlope) endY = startY - maxSlope;
+
+    const spanX = Math.max(1, endX - startX);
+    for (const nh of group) {
+      const sx = stemSide === 'up' ? nh.x + rx * 0.9 : nh.x - rx * 0.9;
+      const t = (sx - startX) / spanX;
+      const lineY = startY + (endY - startY) * t;
+      if (stemSide === 'up') {
+        const minTip = nh.y - g * 1.9;
+        if (lineY > minTip) {
+          const shift = Math.ceil(lineY - minTip);
+          startY -= shift;
+          endY -= shift;
+        }
+      } else {
+        const minTip = nh.y + g * 1.9;
+        if (lineY < minTip) {
+          const shift = Math.ceil(minTip - lineY);
+          startY += shift;
+          endY += shift;
+        }
+      }
+    }
+
+    const groupIdSet = new Set(group.map((n) => n.id));
+    const newBeam: GuidedBeam = {
+      id: `beam-${Date.now()}`,
+      systemId: targetSysId,
+      noteIds: group.map((n) => n.id),
+      stemSide,
+      beamLevel,
+      startX,
+      startY,
+      endX,
+      endY,
+    };
+
+    setSession((prev) => {
+      if (!prev) return prev;
+      const filteredBeams = detachNoteheadsFromBeams(
+        prev.beams ?? [],
+        groupIdSet,
+        prev.systems,
+        prev.noteheads,
+        [stemSide]
+      );
+      const rawUpdated = prev.noteheads.map((nh) => {
+        if (!groupIdSet.has(nh.id)) return nh;
+        const sx = stemSide === 'up' ? nh.x + rx * 0.9 : nh.x - rx * 0.9;
+        const t = (sx - startX) / spanX;
+        const lineY = startY + (endY - startY) * t;
+        const len = Math.max(Math.round(g * 1.5), Math.round(Math.abs(lineY - nh.y)));
+        const isBoth = nh.stemDirection === 'both';
+        const merged: GuidedNotehead =
+          stemSide === 'up'
+            ? {
+                ...nh,
+                fill: 'filled',
+                stemDirection: isBoth ? 'both' : 'up',
+                stemLength: len,
+                beamLevel,
+              }
+            : isBoth
+              ? {
+                  ...nh,
+                  fill: 'filled',
+                  downStemLength: len,
+                  downBeamLevel: beamLevel,
+                }
+              : {
+                  ...nh,
+                  fill: 'filled',
+                  stemDirection: 'down',
+                  stemLength: len,
+                  beamLevel,
+                };
+        const nt = deriveNoteType(merged.fill, merged.stemDirection, merged.beamLevel);
+        return {
+          ...merged,
+          noteType: nt,
+          durationBeats: noteTypeToBeats(nt, merged.dots),
+        };
+      });
+      const reconciled = reconcileBeamsAndNoteheads(
+        rawUpdated,
+        [...filteredBeams, newBeam],
+        prev.systems,
+        prev.clefs,
+        prev.keyFifths,
+        prev.keyBoxes
+      );
+      return {
+        ...prev,
+        ...reconciled,
+      };
+    });
+
+    setSelectedNoteheadIds([]);
+    setAnchorNoteheadId(null);
+    setSelectedBeamIds([newBeam.id]);
+    setAnchorBeamId(newBeam.id);
+  };
+
+  const handlePickBeamNote = (noteheadId: string) => {
+    if (!session || isCurrentLocked) return;
+    const picked = session.noteheads.find((n) => n.id === noteheadId);
+    if (!picked || picked.fill !== 'filled') return;
+
+    if (!pendingBeamStartNoteId) {
+      setPendingBeamStartNoteId(noteheadId);
+      return;
+    }
+    if (pendingBeamStartNoteId === noteheadId) {
+      setPendingBeamStartNoteId(null);
+      return;
+    }
+
+    const startNh = session.noteheads.find((n) => n.id === pendingBeamStartNoteId);
+    if (!startNh || startNh.systemId !== picked.systemId || startNh.fill !== 'filled') {
+      setPendingBeamStartNoteId(noteheadId);
+      return;
+    }
+
+    const sys = session.systems.find((s) => s.id === startNh.systemId);
+    if (!sys) {
+      setPendingBeamStartNoteId(null);
+      return;
+    }
+
+    const g = getSystemGeometryAtX(sys, startNh.x).lineGap;
+    const sysNotes = session.noteheads.filter((n) => n.systemId === sys.id);
+    const isPolySys = isSystemPolyphonicNotes(sys, sysNotes);
+    const startV = getNoteheadVoice(startNh);
+    const minX = Math.min(startNh.x, picked.x) - g * 0.3;
+    const maxX = Math.max(startNh.x, picked.x) + g * 0.3;
+
+    const group = sysNotes
+      .filter((n) => {
+        if (n.fill !== 'filled' || n.x < minX || n.x > maxX) return false;
+        if (n.id === startNh.id || n.id === picked.id) return true;
+        if (!isPolySys) return true;
+        const nv = getNoteheadVoice(n);
+        return startV === 'both' || nv === 'both' || nv === startV;
+      })
+      .sort((a, b) => a.x - b.x);
+
+    if (group.length < 2) {
+      setPendingBeamStartNoteId(null);
+      return;
+    }
+
+    const stemSide: 'up' | 'down' =
+      beamInputPreset.stemSide !== 'auto'
+        ? beamInputPreset.stemSide
+        : isPolySys
+          ? startV === 2
+            ? 'down'
+            : 'up'
+          : group.filter((n) => n.stemDirection === 'down').length >
+              group.filter((n) => n.stemDirection === 'up').length
+            ? 'down'
+            : group.reduce((s, n) => s + n.staffPos, 0) / group.length >= 4
+              ? 'down'
+              : 'up';
+
+    const newBeam = buildBeamForNoteGroup(
+      sys,
+      group,
+      stemSide,
+      beamInputPreset.beamLevel,
+      `beam-${Date.now()}`
+    );
+    if (!newBeam) {
+      setPendingBeamStartNoteId(null);
+      return;
+    }
+
+    commitDiscreteMutation();
+    const groupIdSet = new Set(group.map((n) => n.id));
+    const spanX = Math.max(1, newBeam.endX - newBeam.startX);
+
+    setSession((prev) => {
+      if (!prev) return prev;
+      const filteredBeams = detachNoteheadsFromBeams(
+        prev.beams ?? [],
+        groupIdSet,
+        prev.systems,
+        prev.noteheads,
+        [stemSide]
+      );
+      const rawUpdated = prev.noteheads.map((nh) => {
+        if (!groupIdSet.has(nh.id)) return nh;
+        const nhG = getSystemGeometryAtX(sys, nh.x).lineGap;
+        const sx = getNoteheadStemX(nh, stemSide, nhG);
+        const t = (sx - newBeam.startX) / spanX;
+        const lineY = newBeam.startY + (newBeam.endY - newBeam.startY) * t;
+        const len = Math.max(Math.round(nhG * 1.5), Math.round(Math.abs(lineY - nh.y)));
+        const isBoth = nh.stemDirection === 'both';
+        const merged: GuidedNotehead =
+          stemSide === 'up'
+            ? {
+                ...nh,
+                fill: 'filled',
+                stemDirection: isBoth ? 'both' : 'up',
+                stemLength: len,
+                beamLevel: beamInputPreset.beamLevel,
+              }
+            : isBoth
+              ? {
+                  ...nh,
+                  fill: 'filled',
+                  downStemLength: len,
+                  downBeamLevel: beamInputPreset.beamLevel,
+                }
+              : {
+                  ...nh,
+                  fill: 'filled',
+                  stemDirection: 'down',
+                  stemLength: len,
+                  beamLevel: beamInputPreset.beamLevel,
+                };
+        const nt = deriveNoteType(merged.fill, merged.stemDirection, merged.beamLevel);
+        return {
+          ...merged,
+          noteType: nt,
+          durationBeats: noteTypeToBeats(nt, merged.dots),
+        };
+      });
+      const reconciled = reconcileBeamsAndNoteheads(
+        rawUpdated,
+        [...filteredBeams, newBeam],
+        prev.systems,
+        prev.clefs,
+        prev.keyFifths,
+        prev.keyBoxes
+      );
+      return {
+        ...prev,
+        ...reconciled,
+      };
+    });
+
+    setPendingBeamStartNoteId(null);
+    setSelectedNoteheadIds([]);
+    setAnchorNoteheadId(null);
+    setSelectedBeamIds([newBeam.id]);
+    setAnchorBeamId(newBeam.id);
+  };
+
+  const applyNotationRuleBeaming = () => {
+    if (!session || isCurrentLocked) return;
+    commitDiscreteMutation();
+    setSession((prev) => {
+      if (!prev) return prev;
+      const res = autoBeamFlaggedNotesByRules({
+        systems: prev.systems,
+        barlines: prev.barlines,
+        noteheads: prev.noteheads,
+        beams: prev.beams ?? [],
+        rests: prev.rests ?? [],
+        timeSignature: prev.timeSignature,
+        timeSignatures: prev.timeSignatures,
+        clefs: prev.clefs,
+        keyFifths: prev.keyFifths,
+        keyBoxes: prev.keyBoxes,
+      });
+      return {
+        ...prev,
+        ...res,
+      };
+    });
+  };
+
+  const updateSelectedBeamsLevel = (beamLevel: 1 | 2) => {
+    if (!session || selectedBeamIds.length === 0 || isCurrentLocked) return;
+    commitDiscreteMutation();
+    const sel = new Set(selectedBeamIds);
+    setSession((prev) => {
+      if (!prev) return prev;
+      const upIds = new Set<string>();
+      const downIds = new Set<string>();
+      const nextBeams = (prev.beams ?? []).map((bm) => {
+        if (!sel.has(bm.id)) return bm;
+        bm.noteIds.forEach((id) => (bm.stemSide === 'up' ? upIds.add(id) : downIds.add(id)));
+        return { ...bm, beamLevel };
+      });
+      const rawUpdated = prev.noteheads.map((nh) => {
+        if (!upIds.has(nh.id) && !downIds.has(nh.id)) return nh;
+        let merged = { ...nh };
+        if (upIds.has(nh.id)) merged.beamLevel = beamLevel;
+        if (downIds.has(nh.id)) {
+          if (merged.stemDirection === 'both') merged.downBeamLevel = beamLevel;
+          else merged.beamLevel = beamLevel;
+        }
+        const nt = deriveNoteType(merged.fill, merged.stemDirection, merged.beamLevel);
+        return { ...merged, noteType: nt, durationBeats: noteTypeToBeats(nt, merged.dots) };
+      });
+      return {
+        ...prev,
+        beams: nextBeams,
+        noteheads: recomputeGuidedNoteheads(
+          rawUpdated,
+          prev.systems,
+          prev.clefs,
+          prev.keyFifths,
+          prev.keyBoxes
+        ),
+      };
+    });
+  };
+
+  const flipSelectedBeamsSide = (stemSide: 'up' | 'down') => {
+    if (!session || selectedBeamIds.length === 0 || isCurrentLocked) return;
+    commitDiscreteMutation();
+    const sel = new Set(selectedBeamIds);
+    setSession((prev) => {
+      if (!prev) return prev;
+      const noteMap = new Map(prev.noteheads.map((n) => [n.id, n]));
+      const noteUpdates = new Map<string, Partial<GuidedNotehead>>();
+
+      const nextBeams = (prev.beams ?? []).map((bm) => {
+        if (!sel.has(bm.id) || bm.stemSide === stemSide) return bm;
+        const sys = prev.systems.find((s) => s.id === bm.systemId);
+        const group = bm.noteIds
+          .map((id) => noteMap.get(id))
+          .filter((n): n is GuidedNotehead => Boolean(n))
+          .sort((a, b) => a.x - b.x);
+        if (!sys || group.length < 2) return { ...bm, stemSide };
+        const g = getSystemGeometryAtX(sys, group[0].x).lineGap;
+        const lastG = getSystemGeometryAtX(sys, group[group.length - 1].x).lineGap;
+        const startX = Math.round(getNoteheadStemX(group[0], stemSide, g));
+        const endX = Math.round(getNoteheadStemX(group[group.length - 1], stemSide, lastG));
+        const offset = Math.round(g * (bm.beamLevel === 2 ? 3.2 : 3.0));
+        let startY =
+          stemSide === 'up'
+            ? Math.round(group[0].y - offset)
+            : Math.round(group[0].y + offset);
+        let endY =
+          stemSide === 'up'
+            ? Math.round(group[group.length - 1].y - offset)
+            : Math.round(group[group.length - 1].y + offset);
+        const spanX = Math.max(1, endX - startX);
+        for (const nh of group) {
+          const sx = getNoteheadStemX(nh, stemSide, getSystemGeometryAtX(sys, nh.x).lineGap);
+          const lineY = startY + ((endY - startY) * (sx - startX)) / spanX;
+          if (stemSide === 'up' && lineY > nh.y - g * 1.9) {
+            const shift = Math.ceil(lineY - (nh.y - g * 1.9));
+            startY -= shift;
+            endY -= shift;
+          } else if (stemSide === 'down' && lineY < nh.y + g * 1.9) {
+            const shift = Math.ceil(nh.y + g * 1.9 - lineY);
+            startY += shift;
+            endY += shift;
+          }
+        }
+        for (const nh of group) {
+          const sx = getNoteheadStemX(nh, stemSide, getSystemGeometryAtX(sys, nh.x).lineGap);
+          const lineY = startY + ((endY - startY) * (sx - startX)) / spanX;
+          const len = Math.max(Math.round(g * 1.5), Math.round(Math.abs(lineY - nh.y)));
+          noteUpdates.set(nh.id, {
+            stemDirection: nh.stemDirection === 'both' ? 'both' : stemSide,
+            ...(stemSide === 'up'
+              ? { stemLength: len, beamLevel: bm.beamLevel }
+              : nh.stemDirection === 'both'
+                ? { downStemLength: len, downBeamLevel: bm.beamLevel }
+                : { stemLength: len, beamLevel: bm.beamLevel }),
+          });
+        }
+        return { ...bm, stemSide, startX, startY, endX, endY };
+      });
+
+      const rawUpdated = prev.noteheads.map((nh) => {
+        const upd = noteUpdates.get(nh.id);
+        if (!upd) return nh;
+        const merged = { ...nh, ...upd };
+        const nt = deriveNoteType(merged.fill, merged.stemDirection, merged.beamLevel);
+        return { ...merged, noteType: nt, durationBeats: noteTypeToBeats(nt, merged.dots) };
+      });
+      return {
+        ...prev,
+        beams: nextBeams,
+        noteheads: recomputeGuidedNoteheads(
+          rawUpdated,
+          prev.systems,
+          prev.clefs,
+          prev.keyFifths,
+          prev.keyBoxes
+        ),
+      };
+    });
+  };
+
+  const detachSelectedNoteheadsFromBeams = () => {
+    if (!session || selectedNoteheadIds.length === 0 || isCurrentLocked) return;
+    commitDiscreteMutation();
+    const sel = new Set(selectedNoteheadIds);
+    setSession((prev) => {
+      if (!prev) return prev;
+      const nextBeams = detachNoteheadsFromBeams(
+        prev.beams ?? [],
+        sel,
+        prev.systems,
+        prev.noteheads
+      );
+      return {
+        ...prev,
+        beams: nextBeams,
+        noteheads: recomputeGuidedNoteheads(
+          prev.noteheads,
+          prev.systems,
+          prev.clefs,
+          prev.keyFifths,
+          prev.keyBoxes
+        ),
+      };
+    });
+  };
+
+  const removeSelectedBeams = () => {
+    if (!session || selectedBeamIds.length === 0 || isCurrentLocked) return;
+    commitDiscreteMutation();
+    const sel = new Set(selectedBeamIds);
+    const remaining = (session.beams ?? []).filter((bm) => !sel.has(bm.id));
+    setSession((prev) => (prev ? { ...prev, beams: remaining } : prev));
+    const nextId = pickNextIdAfterRemoval(
+      orderedBeamIds,
+      sel,
+      selectedBeamIds[selectedBeamIds.length - 1] ?? anchorBeamId
+    );
+    setSelectedBeamIds(nextId ? [nextId] : []);
+    setAnchorBeamId(nextId);
+    const nextBeam = nextId ? remaining.find((bm) => bm.id === nextId) : null;
+    if (nextBeam) {
+      focusPoint((nextBeam.startX + nextBeam.endX) / 2, (nextBeam.startY + nextBeam.endY) / 2);
+    }
+  };
+
+  const handleAddArcBetween = (startNoteId: string, endNoteId?: string | null) => {
+    if (!session || isCurrentLocked) return;
+    const nhA = session.noteheads.find((n) => n.id === startNoteId);
+    if (!nhA) return;
+    const nhB = endNoteId
+      ? session.noteheads.find((n) => n.id === endNoteId && n.systemId === nhA.systemId) ?? null
+      : findNextArcTargetNote(nhA, session.systems, session.noteheads);
+    if (!nhB || nhB.id === nhA.id) return;
+
+    const [startNh, endNh] = nhA.x <= nhB.x ? [nhA, nhB] : [nhB, nhA];
+    const sys = session.systems.find((s) => s.id === startNh.systemId);
+    const sysNotes = sys ? session.noteheads.filter((n) => n.systemId === sys.id) : [];
+    const isPolySys = sys ? isSystemPolyphonicNotes(sys, sysNotes) : false;
+    const vStart = getNoteheadVoice(startNh);
+    const vEnd = getNoteheadVoice(endNh);
+    const resolvedVoice: VoiceAssignment =
+      vStart === 2 && vEnd === 2
+        ? 2
+        : vStart === 1 && vEnd === 1
+          ? 1
+          : isPolySys && (vStart === 2 || vEnd === 2)
+            ? 2
+            : vStart;
+
+    const kind: ArcKind =
+      arcInputPreset.kind !== 'auto'
+        ? arcInputPreset.kind
+        : startNh.staffPos === endNh.staffPos &&
+            (startNh.finalPitch?.alter ?? 0) === (endNh.finalPitch?.alter ?? 0)
+          ? 'tie'
+          : 'slur';
+    const placement: ArcPlacement =
+      arcInputPreset.placement !== 'auto'
+        ? arcInputPreset.placement
+        : isPolySys
+          ? resolvedVoice === 2 ||
+            (resolvedVoice === 1 &&
+              startNh.stemDirection === 'down' &&
+              endNh.stemDirection === 'down')
+            ? 'below'
+            : 'above'
+          : startNh.stemDirection === 'down' && endNh.stemDirection === 'down'
+            ? 'above'
+            : startNh.stemDirection === 'up' && endNh.stemDirection === 'up'
+              ? 'below'
+              : startNh.staffPos >= 4 || endNh.staffPos >= 4
+                ? 'above'
+                : 'below';
+
+    const existing = (session.arcs ?? []).find(
+      (a) =>
+        a.systemId === startNh.systemId &&
+        a.startNoteId === startNh.id &&
+        a.endNoteId === endNh.id &&
+        a.placement === placement
+    );
+    if (existing) {
+      setSelectedArcIds([existing.id]);
+      setAnchorArcId(existing.id);
+      return;
+    }
+
+    const startVoices = getNoteheadVoices(startNh);
+    const endVoices = getNoteheadVoices(endNh);
+    const sharedVoices = startVoices.filter((v) => endVoices.includes(v));
+    const resolvedVoices: VoiceNumber[] =
+      sharedVoices.length > 0
+        ? sharedVoices
+        : isPolySys && (vStart === 2 || vEnd === 2)
+          ? ([2] as VoiceNumber[])
+          : startVoices;
+    const newArc: GuidedArc = {
+      id: `arc-${Date.now()}`,
+      systemId: startNh.systemId,
+      kind,
+      startNoteId: startNh.id,
+      endNoteId: endNh.id,
+      placement,
+      archHeight: Math.min(28, Math.max(12, Math.round(Math.abs(endNh.x - startNh.x) * 0.16))),
+      voice: voicesToLegacyVoice(resolvedVoices),
+      voices: resolvedVoices,
+    };
+    commitDiscreteMutation();
+    setSession((prev) =>
+      prev ? { ...prev, arcs: [...(prev.arcs ?? []), newArc] } : prev
+    );
+    setPendingArcStartNoteId(null);
+    setSelectedArcIds([newArc.id]);
+    setAnchorArcId(newArc.id);
+  };
+
+  const toggleSelectedArcVoice = (v: VoiceNumber) => {
+    if (!session || selectedArcIds.length === 0 || isCurrentLocked) return;
+    commitDiscreteMutation();
+    const sel = new Set(selectedArcIds);
+    const shouldAdd = !selectedArcs.every((a) => getArcVoices(a).includes(v));
+    setSession((prev) =>
+      prev
+        ? {
+            ...prev,
+            arcs: (prev.arcs ?? []).map((arc) => {
+              if (!sel.has(arc.id)) return arc;
+              const cur = getArcVoices(arc);
+              const nextVoices: VoiceNumber[] = shouldAdd
+                ? (Array.from(new Set([...cur, v])).sort((a, b) => a - b) as VoiceNumber[])
+                : cur.filter((cv) => cv !== v).length > 0
+                  ? (cur.filter((cv) => cv !== v) as VoiceNumber[])
+                  : cur;
+              return { ...arc, voices: nextVoices, voice: voicesToLegacyVoice(nextVoices) };
+            }),
+          }
+        : prev
+    );
+  };
+
+  const toggleSelectedRestVoice = (v: VoiceNumber) => {
+    if (!session || selectedRestIds.length === 0 || isCurrentLocked) return;
+    commitDiscreteMutation();
+    const sel = new Set(selectedRestIds);
+    const shouldAdd = !selectedRests.every((r) => getRestVoices(r).includes(v));
+    setSession((prev) =>
+      prev
+        ? {
+            ...prev,
+            rests: (prev.rests ?? []).map((r) => {
+              if (!sel.has(r.id)) return r;
+              const cur = getRestVoices(r);
+              const nextVoices: VoiceNumber[] = shouldAdd
+                ? (Array.from(new Set([...cur, v])).sort((a, b) => a - b) as VoiceNumber[])
+                : cur.filter((cv) => cv !== v).length > 0
+                  ? (cur.filter((cv) => cv !== v) as VoiceNumber[])
+                  : cur;
+              return { ...r, voices: nextVoices, voice: voicesToLegacyVoice(nextVoices) };
+            }),
+          }
+        : prev
+    );
+  };
+
+  const updateSelectedArcs = (
+    patchOrFn: Partial<GuidedArc> | ((arc: GuidedArc) => Partial<GuidedArc>)
+  ) => {
+    if (!session || selectedArcIds.length === 0 || isCurrentLocked) return;
+    commitDiscreteMutation();
+    const sel = new Set(selectedArcIds);
+    setSession((prev) =>
+      prev
+        ? {
+            ...prev,
+            arcs: (prev.arcs ?? []).map((arc) => {
+              if (!sel.has(arc.id)) return arc;
+              const patch = typeof patchOrFn === 'function' ? patchOrFn(arc) : patchOrFn;
+              return { ...arc, ...patch };
+            }),
+          }
+        : prev
+    );
+  };
+
+  const removeSelectedArcs = () => {
+    if (!session || selectedArcIds.length === 0 || isCurrentLocked) return;
+    commitDiscreteMutation();
+    const sel = new Set(selectedArcIds);
+    const remaining = (session.arcs ?? []).filter((a) => !sel.has(a.id));
+    setSession((prev) => (prev ? { ...prev, arcs: remaining } : prev));
+    const nextId = pickNextIdAfterRemoval(
+      orderedArcIds,
+      sel,
+      selectedArcIds[selectedArcIds.length - 1] ?? anchorArcId
+    );
+    setSelectedArcIds(nextId ? [nextId] : []);
+    setAnchorArcId(nextId);
+    const nextArc = nextId ? remaining.find((a) => a.id === nextId) : null;
+    if (nextArc) {
+      const s = session.noteheads.find((n) => n.id === nextArc.startNoteId);
+      const e = session.noteheads.find((n) => n.id === nextArc.endNoteId);
+      if (s && e) focusPoint((s.x + e.x) / 2, (s.y + e.y) / 2);
+      else if (s) focusPoint(s.x, s.y);
+    }
+  };
+
+  const selectNeighborArc = (dir: -1 | 1) => {
+    if (!session || orderedArcIds.length === 0) return;
+    const list = session.arcs ?? [];
+    const refId = selectedArcIds[selectedArcIds.length - 1] ?? anchorArcId;
+    const idx = refId ? orderedArcIds.indexOf(refId) : -1;
+    const nextIdx =
+      idx < 0
+        ? dir > 0
+          ? 0
+          : orderedArcIds.length - 1
+        : (idx + dir + orderedArcIds.length) % orderedArcIds.length;
+    const nextId = orderedArcIds[nextIdx];
+    setSelectedArcIds([nextId]);
+    setAnchorArcId(nextId);
+    const arc = list.find((a) => a.id === nextId);
+    if (arc) {
+      const s = session.noteheads.find((n) => n.id === arc.startNoteId);
+      const e = session.noteheads.find((n) => n.id === arc.endNoteId);
+      if (s && e) focusPoint((s.x + e.x) / 2, (s.y + e.y) / 2);
+      else if (s) focusPoint(s.x, s.y);
+    }
+  };
+
+  const updateSelectedRests = (
+    patchOrFn: Partial<GuidedRest> | ((r: GuidedRest) => Partial<GuidedRest>)
+  ) => {
+    if (!session || selectedRestIds.length === 0 || isCurrentLocked) return;
+    commitDiscreteMutation();
+    const sel = new Set(selectedRestIds);
+    setSession((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        rests: (prev.rests ?? []).map((r) => {
+          if (!sel.has(r.id)) return r;
+          const patch = typeof patchOrFn === 'function' ? patchOrFn(r) : patchOrFn;
+          const merged = { ...r, ...patch };
+          const sys = prev.systems.find((s) => s.id === merged.systemId);
+          const g = sys ? getSystemGeometryAtX(sys, merged.x) : null;
+          const nextY = g
+            ? merged.restType === 'whole'
+              ? Math.round(g.lines[1] + g.lineGap * 0.25)
+              : merged.restType === 'half'
+                ? Math.round(g.lines[2] - g.lineGap * 0.25)
+                : Math.round(g.lines[2])
+            : merged.y;
+          return {
+            ...merged,
+            y: nextY,
+            durationBeats: noteTypeToBeats(merged.restType, merged.dots),
+          };
+        }),
+      };
+    });
+  };
+
+  const removeSelectedRests = () => {
+    if (!session || selectedRestIds.length === 0 || isCurrentLocked) return;
+    commitDiscreteMutation();
+    const sel = new Set(selectedRestIds);
+    const remaining = (session.rests ?? []).filter((r) => !sel.has(r.id));
+    setSession((prev) => (prev ? { ...prev, rests: remaining } : prev));
+    const nextId = pickNextIdAfterRemoval(
+      orderedRestIds,
+      sel,
+      selectedRestIds[selectedRestIds.length - 1] ?? anchorRestId
+    );
+    setSelectedRestIds(nextId ? [nextId] : []);
+    setAnchorRestId(nextId);
+    const nextRest = nextId ? remaining.find((r) => r.id === nextId) : null;
+    if (nextRest) {
+      focusPoint(nextRest.x, nextRest.y);
+    }
+  };
+
+  const clearNoteheadsStems = (ids: Set<string>) => {
+    if (!session || ids.size === 0 || isCurrentLocked) return;
+    commitDiscreteMutation();
+    setSession((prev) => {
+      if (!prev) return prev;
+      const cleared = prev.noteheads.map((nh) =>
+        ids.has(nh.id)
+          ? {
+              ...nh,
+              stemDirection: 'none' as StemDirection,
+              stemLength: 0,
+              beamLevel: 0 as const,
+              downStemLength: undefined,
+              downBeamLevel: undefined,
+            }
+          : nh
+      );
+      const nextBeams = detachNoteheadsFromBeams(
+        prev.beams ?? [],
+        ids,
+        prev.systems,
+        cleared
+      );
+      return {
+        ...prev,
+        beams: nextBeams,
+        noteheads: recomputeGuidedNoteheads(
+          cleared,
+          prev.systems,
+          prev.clefs,
+          prev.keyFifths,
+          prev.keyBoxes
+        ),
+      };
+    });
+  };
+
+  const clearNoteheadsDots = (ids: Set<string>) => {
+    if (!session || ids.size === 0 || isCurrentLocked) return;
+    commitDiscreteMutation();
+    setSession((prev) =>
+      prev
+        ? {
+            ...prev,
+            noteheads: recomputeGuidedNoteheads(
+              prev.noteheads.map((nh) => (ids.has(nh.id) ? { ...nh, dots: 0 as const } : nh)),
+              prev.systems,
+              prev.clefs,
+              prev.keyFifths,
+              prev.keyBoxes
+            ),
+          }
+        : prev
+    );
+  };
+
+  const clearNoteheadsAccidentals = (ids: Set<string>) => {
+    if (!session || ids.size === 0 || isCurrentLocked) return;
+    commitDiscreteMutation();
+    setSession((prev) =>
+      prev
+        ? {
+            ...prev,
+            noteheads: recomputeGuidedNoteheads(
+              prev.noteheads.map((nh) =>
+                ids.has(nh.id) ? { ...nh, localAccidental: 'none' as const } : nh
+              ),
+              prev.systems,
+              prev.clefs,
+              prev.keyFifths,
+              prev.keyBoxes
+            ),
+          }
+        : prev
+    );
+  };
+
+  const selectedDeleteCount = useMemo(() => {
+    if (!session || !omrStep) return 0;
+    if (isHarmonyStep) return selectedHarmonyId ? 1 : 0;
+    if (isLyricsStep) return selectedLyricId ? 1 : 0;
+    switch (omrStep) {
+      case 1:
+        return selectedSystemIds.length;
+      case 2:
+        return selectedBarlineIds.length;
+      case 5: {
+        const effMap = resolveEffectiveTimeSignaturesBySystem(
+          session.systems,
+          session.timeSignature,
+          session.timeSignatures
+        );
+        return selectedTimeSignatureSystemIds.filter((sysId) => {
+          const ts = effMap.get(sysId)?.source;
+          return ts && !ts.cleared && ts.detectedBy !== 'inherited';
+        }).length;
+      }
+      case 6:
+        return selectedNoteheadIds.length;
+      case 7:
+        return selectedBeamIds.length > 0
+          ? selectedBeamIds.length
+          : selectedNoteheads.filter(
+              (n) => n.stemDirection !== 'none' || n.beamLevel > 0 || (n.downBeamLevel ?? 0) > 0
+            ).length;
+      case 8:
+        return selectedNoteheads.filter((n) => n.dots > 0).length;
+      case 9:
+        return selectedRestIds.length;
+      case 10:
+        return selectedArcIds.length;
+      case 11:
+        return selectedNoteheads.filter((n) => n.localAccidental !== 'none').length;
+      case 12:
+        return selectedNoteheadIds.length + selectedRestIds.length;
+      default:
+        return 0;
+    }
+  }, [
+    isHarmonyStep,
+    isLyricsStep,
+    omrStep,
+    selectedArcIds.length,
+    selectedBarlineIds.length,
+    selectedBeamIds.length,
+    selectedHarmonyId,
+    selectedLyricId,
+    selectedNoteheadIds.length,
+    selectedNoteheads,
+    selectedRestIds.length,
+    selectedSystemIds.length,
+    selectedTimeSignatureSystemIds,
+    session,
+  ]);
+
+  const deleteSelectedLabel = useMemo(() => {
+    if (isHarmonyStep) return 'Ausgewähltes Akkordsymbol entfernen';
+    if (isLyricsStep) return 'Ausgewählte Silbe entfernen';
+    switch (omrStep) {
+      case 1:
+        return 'Ausgewählte Notenzeile(n) entfernen';
+      case 2:
+        return 'Ausgewählte Taktstrich(e) entfernen';
+      case 5:
+        return 'Ausgewählte Taktangabe(n) entfernen';
+      case 6:
+        return 'Ausgewählte Note(n) entfernen';
+      case 7:
+        return selectedBeamIds.length > 0
+          ? 'Ausgewählte(n) Balken lösen'
+          : 'Notenhälse der ausgewählten Noten entfernen';
+      case 8:
+        return 'Punktierung der ausgewählten Noten entfernen';
+      case 9:
+        return 'Ausgewählte Pause(n) entfernen';
+      case 10:
+        return 'Ausgewählte(n) Bögen entfernen';
+      case 11:
+        return 'Lokales Vorzeichen der ausgewählten Noten entfernen';
+      case 12:
+        return 'Ausgewählte Noten/Pausen entfernen';
+      default:
+        return 'Ausgewählte Elemente entfernen';
+    }
+  }, [isHarmonyStep, isLyricsStep, omrStep, selectedBeamIds.length]);
+
+  const clearTimeSignaturesForSystems = (sysIds: Set<string>) => {
+    if (!session || sysIds.size === 0 || isCurrentLocked) return;
+    commitDiscreteMutation();
+    setSession((prev) => {
+      if (!prev) return prev;
+      const effMap = resolveEffectiveTimeSignaturesBySystem(
+        prev.systems,
+        prev.timeSignature,
+        prev.timeSignatures
+      );
+      const rawBySys = new Map<string, GuidedTimeSignature>();
+      for (const item of prev.timeSignatures ?? []) {
+        if (item.systemId) rawBySys.set(item.systemId, item);
+      }
+      const nextList: GuidedTimeSignature[] = prev.systems.map((sys) => {
+        const eff = effMap.get(sys.id);
+        const cur: GuidedTimeSignature =
+          rawBySys.get(sys.id) ??
+          (eff ? { ...eff.source, beats: eff.beats, beatType: eff.beatType } : prev.timeSignature);
+        return sysIds.has(sys.id)
+          ? { ...cur, systemId: sys.id, cleared: true }
+          : { ...cur, systemId: sys.id };
+      });
+      const firstActive =
+        nextList.find((item) => !item.cleared && item.detectedBy !== 'inherited') ??
+        nextList[0] ?? { ...prev.timeSignature, cleared: true };
+      return {
+        ...prev,
+        timeSignatures: nextList,
+        timeSignature: firstActive,
+      };
+    });
+    setSelectedTimeSignatureSystemIds((prev) => prev.filter((id) => !sysIds.has(id)));
+    if (anchorTimeSignatureSystemId && sysIds.has(anchorTimeSignatureSystemId)) {
+      setAnchorTimeSignatureSystemId(null);
+    }
+  };
+
+  const handleDeleteSelected = () => {
+    if (!session || isCurrentLocked || !omrStep) return;
+    if (isHarmonyStep) {
+      if (!selectedHarmonyId) return;
+      commitDiscreteMutation();
+      setSession((prev) =>
+        prev
+          ? {
+              ...prev,
+              harmonies: (prev.harmonies ?? []).filter((h) => h.id !== selectedHarmonyId),
+            }
+          : prev
+      );
+      setSelectedHarmonyId(null);
+      setEditingHarmonyId(null);
+      setHarmonyEditText('');
+      return;
+    }
+    if (isLyricsStep) {
+      if (!selectedLyricId) return;
+      commitDiscreteMutation();
+      setSession((prev) =>
+        prev
+          ? {
+              ...prev,
+              lyrics: (prev.lyrics ?? []).filter((ly) => ly.id !== selectedLyricId),
+            }
+          : prev
+      );
+      setSelectedLyricId(null);
+      setEditingLyricCell(null);
+      return;
+    }
+    switch (omrStep) {
+      case 1:
+        removeSelectedSystems();
+        break;
+      case 2:
+        removeSelectedBarlines();
+        break;
+      case 5:
+        clearTimeSignaturesForSystems(new Set(selectedTimeSignatureSystemIds));
+        break;
+      case 6:
+        removeSelectedNoteheads();
+        break;
+      case 7:
+        if (selectedBeamIds.length > 0) {
+          removeSelectedBeams();
+        } else {
+          const ids = new Set(
+            selectedNoteheads
+              .filter(
+                (n) => n.stemDirection !== 'none' || n.beamLevel > 0 || (n.downBeamLevel ?? 0) > 0
+              )
+              .map((n) => n.id)
+          );
+          clearNoteheadsStems(ids);
+        }
+        break;
+      case 8: {
+        const ids = new Set(selectedNoteheads.filter((n) => n.dots > 0).map((n) => n.id));
+        clearNoteheadsDots(ids);
+        break;
+      }
+      case 9:
+        removeSelectedRests();
+        break;
+      case 10:
+        removeSelectedArcs();
+        break;
+      case 11: {
+        const ids = new Set(
+          selectedNoteheads.filter((n) => n.localAccidental !== 'none').map((n) => n.id)
+        );
+        clearNoteheadsAccidentals(ids);
+        break;
+      }
+      case 12: {
+        if (selectedNoteheadIds.length === 0 && selectedRestIds.length === 0) return;
+        commitDiscreteMutation();
+        const nhSel = new Set(selectedNoteheadIds);
+        const rSel = new Set(selectedRestIds);
+        setSession((prev) =>
+          prev
+            ? {
+                ...prev,
+                noteheads: prev.noteheads.filter((n) => !nhSel.has(n.id)),
+                beams: (prev.beams ?? [])
+                  .map((bm) => ({ ...bm, noteIds: bm.noteIds.filter((id) => !nhSel.has(id)) }))
+                  .filter((bm) => bm.noteIds.length >= 2),
+                arcs: (prev.arcs ?? []).filter(
+                  (a) => !nhSel.has(a.startNoteId) && !nhSel.has(a.endNoteId)
+                ),
+                rests: (prev.rests ?? []).filter((r) => !rSel.has(r.id)),
+              }
+            : prev
+        );
+        setSelectedNoteheadIds([]);
+        setAnchorNoteheadId(null);
+        setSelectedRestIds([]);
+        setAnchorRestId(null);
+        break;
+      }
+    }
+  };
+
+  const handleEraseElement = (target: EraseTarget) => {
+    if (!session || isCurrentLocked) return;
+    if (target.kind === 'system') {
+      commitDiscreteMutation();
+      const remaining = normalizeAccoladeSystems(
+        session.systems.filter((s) => s.id !== target.id)
+      );
+      setSession((prev) =>
+        prev
+          ? {
+              ...prev,
+              systems: remaining,
+              barlines: prev.barlines.filter((b) => b.systemId !== target.id),
+              noteheads: prev.noteheads.filter((n) => n.systemId !== target.id),
+              beams: (prev.beams ?? []).filter((bm) => bm.systemId !== target.id),
+              rests: (prev.rests ?? []).filter((r) => r.systemId !== target.id),
+              arcs: (prev.arcs ?? []).filter((a) => a.systemId !== target.id),
+              clefs: prev.clefs.filter((c) => c.systemId !== target.id),
+              timeSignatures: prev.timeSignatures?.filter(
+                (ts) => !ts.systemId || ts.systemId !== target.id
+              ),
+              harmonies: (prev.harmonies ?? []).filter((h) => h.systemId !== target.id),
+              lyrics: (prev.lyrics ?? []).filter((ly) => ly.systemId !== target.id),
+            }
+          : prev
+      );
+      setSelectedSystemIds((prev) => prev.filter((id) => id !== target.id));
+      if (anchorSystemId === target.id) setAnchorSystemId(null);
+      return;
+    }
+    if (target.kind === 'lyric') {
+      commitDiscreteMutation();
+      setSession((prev) =>
+        prev
+          ? { ...prev, lyrics: (prev.lyrics ?? []).filter((ly) => ly.id !== target.id) }
+          : prev
+      );
+      if (selectedLyricId === target.id) setSelectedLyricId(null);
+      return;
+    }
+    if (target.kind === 'timesig') {
+      clearTimeSignaturesForSystems(new Set([target.id]));
+      return;
+    }
+    if (target.kind === 'barline') {
+      commitDiscreteMutation();
+      setSession((prev) =>
+        prev ? { ...prev, barlines: prev.barlines.filter((b) => b.id !== target.id) } : prev
+      );
+      setSelectedBarlineIds((prev) => prev.filter((id) => id !== target.id));
+      if (anchorBarlineId === target.id) setAnchorBarlineId(null);
+      return;
+    }
+    if (target.kind === 'beam') {
+      commitDiscreteMutation();
+      setSession((prev) =>
+        prev ? { ...prev, beams: (prev.beams ?? []).filter((bm) => bm.id !== target.id) } : prev
+      );
+      setSelectedBeamIds((prev) => prev.filter((id) => id !== target.id));
+      if (anchorBeamId === target.id) setAnchorBeamId(null);
+      return;
+    }
+    if (target.kind === 'arc') {
+      commitDiscreteMutation();
+      setSession((prev) =>
+        prev ? { ...prev, arcs: (prev.arcs ?? []).filter((a) => a.id !== target.id) } : prev
+      );
+      setSelectedArcIds((prev) => prev.filter((id) => id !== target.id));
+      if (anchorArcId === target.id) setAnchorArcId(null);
+      return;
+    }
+    if (target.kind === 'rest') {
+      commitDiscreteMutation();
+      setSession((prev) =>
+        prev ? { ...prev, rests: (prev.rests ?? []).filter((r) => r.id !== target.id) } : prev
+      );
+      setSelectedRestIds((prev) => prev.filter((id) => id !== target.id));
+      if (anchorRestId === target.id) setAnchorRestId(null);
+      return;
+    }
+    if (target.kind === 'notehead') {
+      if (omrStep === 11) {
+        clearNoteheadsAccidentals(new Set([target.id]));
+        return;
+      }
+      if (omrStep === 8) {
+        clearNoteheadsDots(new Set([target.id]));
+        return;
+      }
+      if (omrStep === 7) {
+        clearNoteheadsStems(new Set([target.id]));
+        return;
+      }
+      commitDiscreteMutation();
+      setSession((prev) =>
+        prev
+          ? {
+              ...prev,
+              noteheads: prev.noteheads.filter((n) => n.id !== target.id),
+              beams: (prev.beams ?? [])
+                .map((bm) => ({ ...bm, noteIds: bm.noteIds.filter((id) => id !== target.id) }))
+                .filter((bm) => bm.noteIds.length >= 2),
+              arcs: (prev.arcs ?? []).filter(
+                (a) => a.startNoteId !== target.id && a.endNoteId !== target.id
+              ),
+            }
+          : prev
+      );
+      setSelectedNoteheadIds((prev) => prev.filter((id) => id !== target.id));
+      if (anchorNoteheadId === target.id) setAnchorNoteheadId(null);
+    }
+  };
+
+  const selectNeighborRest = (dir: -1 | 1) => {
+    if (!session || orderedRestIds.length === 0) return;
+    const list = session.rests ?? [];
+    const refId = selectedRestIds[selectedRestIds.length - 1] ?? anchorRestId;
+    const idx = refId ? orderedRestIds.indexOf(refId) : -1;
+    const nextIdx =
+      idx < 0
+        ? dir > 0
+          ? 0
+          : orderedRestIds.length - 1
+        : (idx + dir + orderedRestIds.length) % orderedRestIds.length;
+    const nextId = orderedRestIds[nextIdx];
+    setSelectedRestIds([nextId]);
+    setAnchorRestId(nextId);
+    const r = list.find((item) => item.id === nextId);
+    if (r) focusPoint(r.x, r.y);
+  };
+
+  const updateClefs = (clef: ClefType, targetSystemIds?: string[]) => {
+    if (!session || isCurrentLocked) return;
+    commitDiscreteMutation();
+    const targetSet =
+      targetSystemIds && targetSystemIds.length > 0 ? new Set(targetSystemIds) : null;
+    setSession((prev) => {
+      if (!prev) return prev;
+      const existingBySys = new Map(prev.clefs.map((c) => [c.systemId, c]));
+      const nextClefs: GuidedClefItem[] = [];
+      for (const sys of prev.systems) {
+        const existing = existingBySys.get(sys.id);
+        const shouldUpdate = !targetSet || targetSet.has(sys.id);
+        if (shouldUpdate) {
+          if (existing) {
+            nextClefs.push({ ...existing, clef });
+          } else {
+            const g = getSystemGeometryAtX(sys, sys.leftX);
+            nextClefs.push({
+              systemId: sys.id,
+              clef,
+              x: Math.round(sys.leftX + Math.max(12, g.lineGap * 0.8)),
+              yTop: Math.round(g.topY - g.lineGap * 0.8),
+              yBottom: Math.round(g.bottomY + g.lineGap * 0.8),
+            });
+          }
+        } else if (existing) {
+          nextClefs.push(existing);
+        }
+      }
+      for (const existing of prev.clefs) {
+        if (!prev.systems.some((sys) => sys.id === existing.systemId)) {
+          nextClefs.push(existing);
+        }
+      }
+      return {
+        ...prev,
+        clefs: nextClefs,
+        noteheads: recomputeGuidedNoteheads(
+          prev.noteheads,
+          prev.systems,
+          nextClefs,
+          prev.keyFifths,
+          prev.keyBoxes
+        ),
+      };
+    });
+  };
+
+  const updateClefForSystem = (systemId: string, clef: ClefType) => {
+    updateClefs(clef, [systemId]);
+  };
+
+  const updateKeyFifths = (keyFifths: number, targetSystemIds?: string[]) => {
+    if (!session || isCurrentLocked) return;
+    commitDiscreteMutation();
+    const clamped = Math.max(-7, Math.min(7, keyFifths));
+    const targetSet =
+      targetSystemIds && targetSystemIds.length > 0 ? new Set(targetSystemIds) : null;
+    setSession((prev) => {
+      if (!prev) return prev;
+      const existingBySys = new Map(prev.keyBoxes.map((kb) => [kb.systemId, kb]));
+      const nextKeyBoxes = prev.systems.map((sys) => {
+        const existing = existingBySys.get(sys.id);
+        const shouldUpdate = !targetSet || targetSet.has(sys.id);
+        const nextFifths = shouldUpdate
+          ? clamped
+          : existing && typeof existing.fifths === 'number'
+            ? existing.fifths
+            : prev.keyFifths;
+        const g = getSystemGeometryAtX(sys, sys.leftX);
+        const firstBarX =
+          prev.barlines
+            .filter((b) => b.systemId === sys.id && b.x > sys.leftX + g.lineGap * 3)
+            .sort((a, b) => a.x - b.x)[0]?.x ?? sys.rightX;
+        const absNew = Math.abs(nextFifths);
+        const minSpanForNew =
+          absNew === 0
+            ? Math.round(g.lineGap * 1.2)
+            : Math.round(Math.max(g.lineGap * 1.3, absNew * g.lineGap * 0.85 + g.lineGap * 0.35));
+
+        if (existing) {
+          if (!shouldUpdate) {
+            return { ...existing, fifths: nextFifths };
+          }
+          const prevAbs = Math.abs(existing.fifths ?? prev.keyFifths);
+          let nextEndX = existing.endX;
+          if (absNew > prevAbs) {
+            nextEndX = Math.min(firstBarX - 2, Math.max(existing.endX, existing.x + minSpanForNew));
+          } else if (absNew < prevAbs) {
+            nextEndX = Math.min(firstBarX - 2, existing.x + minSpanForNew);
+          }
+          return {
+            ...existing,
+            fifths: nextFifths,
+            endX: Math.max(existing.x + Math.round(g.lineGap * 1.1), nextEndX),
+          };
+        }
+        const startX = Math.round(sys.leftX + g.lineGap * 2.8);
+        return {
+          systemId: sys.id,
+          fifths: nextFifths,
+          x: startX,
+          endX: Math.min(firstBarX - 2, startX + minSpanForNew),
+          yTop: Math.round(g.topY - g.lineGap * 0.5),
+          yBottom: Math.round(g.bottomY + g.lineGap * 0.5),
+        };
+      });
+      const firstSysId = prev.systems[0]?.id;
+      const nextGlobalFifths = targetSet
+        ? firstSysId
+          ? getSystemKeyFifths(firstSysId, nextKeyBoxes, prev.keyFifths)
+          : clamped
+        : clamped;
+      return {
+        ...prev,
+        keyFifths: nextGlobalFifths,
+        keyBoxes: nextKeyBoxes,
+        noteheads: recomputeGuidedNoteheads(
+          prev.noteheads,
+          prev.systems,
+          prev.clefs,
+          nextGlobalFifths,
+          nextKeyBoxes
+        ),
+      };
+    });
+  };
+
+  const updateKeyFifthsForSystem = (systemId: string, keyFifths: number) => {
+    updateKeyFifths(keyFifths, [systemId]);
+  };
+
+  const updateTimeSignatures = (
+    patch: { beats?: number; beatType?: number },
+    targetSystemIds?: string[]
+  ) => {
+    if (!session || isCurrentLocked) return;
+    commitDiscreteMutation();
+    const targetSet =
+      targetSystemIds && targetSystemIds.length > 0 ? new Set(targetSystemIds) : null;
+    setSession((prev) => {
+      if (!prev) return prev;
+      const effMap = resolveEffectiveTimeSignaturesBySystem(
+        prev.systems,
+        prev.timeSignature,
+        prev.timeSignatures
+      );
+      const existingBySys = new Map<string, GuidedTimeSignature>();
+      if (prev.timeSignatures && prev.timeSignatures.length > 0) {
+        prev.timeSignatures.forEach((ts, idx) => {
+          const sId = ts.systemId ?? prev.systems[idx]?.id ?? prev.systems[0]?.id;
+          if (sId) existingBySys.set(sId, ts);
+        });
+      } else if (prev.systems[0]) {
+        existingBySys.set(prev.systems[0].id, {
+          ...prev.timeSignature,
+          systemId: prev.systems[0].id,
+        });
+      }
+
+      const nextList: GuidedTimeSignature[] = prev.systems.map((sys, idx) => {
+        const effEntry = effMap.get(sys.id);
+        const eff: GuidedTimeSignature = effEntry
+          ? {
+              ...effEntry.source,
+              beats: effEntry.beats,
+              beatType: effEntry.beatType,
+              systemId: sys.id,
+            }
+          : { ...prev.timeSignature, systemId: sys.id };
+        const raw = existingBySys.get(sys.id);
+        const g = getSystemGeometryAtX(sys, sys.leftX);
+        const kb = prev.keyBoxes.find((k) => k.systemId === sys.id);
+        const clef = prev.clefs.find((c) => c.systemId === sys.id);
+        const fallbackX = Math.round(
+          kb
+            ? kb.endX + g.lineGap * 1.4
+            : clef
+              ? clef.x + g.lineGap * 2.6
+              : sys.leftX + g.lineGap * 3.4
+        );
+        const baseX = raw?.x ?? eff.x ?? fallbackX;
+        const xg = getSystemGeometryAtX(sys, baseX);
+        const baseTop = raw?.yTop ?? Math.round(xg.topY - xg.lineGap * 0.35);
+        const baseBot = raw?.yBottom ?? Math.round(xg.bottomY + xg.lineGap * 0.35);
+
+        if (!targetSet) {
+          const wasInherited = (raw?.detectedBy ?? eff.detectedBy) === 'inherited' && idx > 0;
+          return {
+            systemId: sys.id,
+            beats: patch.beats ?? eff.beats,
+            beatType: patch.beatType ?? eff.beatType,
+            x: baseX,
+            yTop: baseTop,
+            yBottom: baseBot,
+            detectedBy: wasInherited ? 'inherited' : 'manual',
+            cleared: wasInherited ? Boolean(raw?.cleared) : false,
+          };
+        }
+        if (targetSet.has(sys.id)) {
+          return {
+            systemId: sys.id,
+            beats: patch.beats ?? eff.beats,
+            beatType: patch.beatType ?? eff.beatType,
+            x: baseX,
+            yTop: baseTop,
+            yBottom: baseBot,
+            detectedBy: 'manual',
+            cleared: false,
+          };
+        }
+        return raw ? { ...raw, systemId: sys.id } : { ...eff, systemId: sys.id };
+      });
+
+      const resolvedMap = resolveEffectiveTimeSignaturesBySystem(
+        prev.systems,
+        prev.timeSignature,
+        nextList
+      );
+      const syncedList = nextList.map((item) => {
+        if (item.detectedBy === 'inherited' && item.systemId) {
+          const r = resolvedMap.get(item.systemId);
+          return r ? { ...item, beats: r.beats, beatType: r.beatType } : item;
+        }
+        return item;
+      });
+      const firstActive =
+        syncedList.find((item) => !item.cleared && item.detectedBy !== 'inherited') ??
+        syncedList[0] ??
+        prev.timeSignature;
+      return {
+        ...prev,
+        timeSignature: firstActive,
+        timeSignatures: syncedList,
+      };
+    });
+  };
+
+  const measureAnalysis = useMemo(() => {
+    if (!session) {
+      return {
+        expectedBeats: 4,
+        hasAnyVoice2: false,
+        hasMultiTrack: false,
+        measureCount: 0,
+        okMeasureCount: 0,
+        measures: [],
+      };
+    }
+    return analyzeGuidedMeasures({
+      systems: session.systems,
+      barlines: session.barlines,
+      noteheads: session.noteheads,
+      rests: session.rests ?? [],
+      clefs: session.clefs,
+      keyFifths: session.keyFifths,
+      keyBoxes: session.keyBoxes,
+      timeSignature: session.timeSignature,
+      timeSignatures: session.timeSignatures,
+    });
+  }, [session]);
+
+  const showPageJumpControl = isMultiPagePdf && processedPageNumbers.length > 0;
+
+  const renderBreadcrumbBar = (inFullscreen: boolean) => (
+    <nav
+      ref={breadcrumbNavRef}
+      aria-label="Geführter Erkennungs-Workflow"
+      className={
+        inFullscreen
+          ? 'w-full shrink-0 bg-white border-b border-slate-200 px-3 py-2 overflow-x-auto'
+          : 'bg-white border border-slate-200 rounded-xl p-3 overflow-x-auto'
+      }
+    >
+      <div className="flex items-center gap-2 min-w-max">
+        {showPageJumpControl && (
+          <div
+            className="flex items-center gap-1.5 pr-2.5 mr-1 border-r border-slate-200 shrink-0 text-xs"
+            title={`Bearbeitete PDF-Seiten: ${processedPageNumbers.join(', ')} (aktuelle PDF-Seite: ${activePdfPageKey})`}
+          >
+            <span className="text-slate-600 font-medium">Seite</span>
+            <input
+              type="number"
+              aria-label="Zur bearbeiteten Seite springen"
+              min={1}
+              max={processedPageNumbers.length}
+              value={pageJumpInput}
+              onChange={(e) => setPageJumpInput(e.target.value)}
+              onBlur={commitPageJumpInput}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.currentTarget.blur();
+                }
+              }}
+              className="w-11 px-1.5 py-1 text-center font-mono tabular-nums text-xs bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+            />
+            <span className="font-mono tabular-nums text-slate-500 whitespace-nowrap">
+              /{processedPageNumbers.length}
+            </span>
+          </div>
+        )}
+
+        <ol className="flex items-center gap-1 min-w-max">
+          {STEPS_META.map((step, idx) => {
+            const isCompleted = lockedSteps.has(step.id);
+            const isActive = activeStep === step.id;
+            const isReachable =
+              step.id <= maxReachedStep &&
+              (step.id === 1 || (step.id === 15 ? combinedScore !== null : session !== null));
+
+            return (
+              <React.Fragment key={step.id}>
+                <li>
+                  <button
+                    ref={(el) => {
+                      breadcrumbBtnRefs.current[step.id] = el;
+                    }}
+                    type="button"
+                    disabled={!isReachable || isStepLoading || isSourceLoading || isNextPageLoading}
+                    onClick={() => handleBreadcrumbJump(step.id)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                      isActive
+                        ? 'bg-blue-700 text-white'
+                        : isCompleted
+                          ? 'bg-slate-100 text-slate-800 hover:bg-slate-200 cursor-pointer'
+                          : isReachable
+                            ? 'bg-blue-50 text-blue-800 hover:bg-blue-100 cursor-pointer'
+                            : 'text-slate-400 cursor-not-allowed'
+                    }`}
+                  >
+                    <span className="font-mono tabular-nums">{step.id}.</span>
+                    <span>{step.short}</span>
+                    {isCompleted && (
+                      <Check
+                        className={`w-3.5 h-3.5 ${isActive ? 'text-blue-100' : 'text-emerald-600'}`}
+                        aria-label="Abgeschlossen"
+                      />
+                    )}
+                  </button>
+                </li>
+                {idx < STEPS_META.length - 1 && (
+                  <li aria-hidden="true" className="text-slate-300">
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </li>
+                )}
+              </React.Fragment>
+            );
+          })}
+        </ol>
+      </div>
+    </nav>
+  );
+
+  return (
+    <div className="space-y-4">
+      {/* Interactive Breadcrumb Bar (inline mode; in fullscreen it renders full-width inside editorFullscreenRef) */}
+      {!isCanvasFullscreen && renderBreadcrumbBar(false)}
+
+      {/* STEP 1: UPLOAD DIALOG */}
+      {activeStep === 1 && (
+        <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-200">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900">{stepMeta.title}</h2>
+              <p className="text-sm text-slate-600 mt-1">{stepMeta.subtitle}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {SAMPLE_SHEETS.map((sample) => (
+                <button
+                  key={sample.id}
+                  type="button"
+                  disabled={isCurrentLocked || isSourceLoading || isStepLoading}
+                  onClick={() => onSelectSample(sample.id)}
+                  className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  Beispiel testen: {sample.title.split('(')[0].trim()}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            <div
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={handleDrop}
+              onClick={() => {
+                if (!isCurrentLocked && !isSourceLoading && !isStepLoading) {
+                  fileInputRef.current?.click();
+                }
+              }}
+              className={`lg:col-span-7 border border-dashed rounded-lg p-6 flex flex-col items-center justify-center text-center transition-colors min-h-[200px] ${
+                isCurrentLocked || isSourceLoading || isStepLoading
+                  ? 'border-slate-200 bg-slate-50/60 opacity-70 cursor-not-allowed'
+                  : 'border-slate-300 hover:border-blue-600 bg-slate-50/70 hover:bg-blue-50/30 cursor-pointer'
+              }`}
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                disabled={isCurrentLocked || isSourceLoading || isStepLoading}
+                accept="image/png,image/jpeg,image/webp,application/pdf"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) onSelectFile(file);
+                  e.target.value = '';
+                }}
+              />
+              {isSourceLoading ? (
+                <>
+                  <Loader2 className="w-6 h-6 text-blue-700 animate-spin mb-2" aria-hidden="true" />
+                  <p className="text-sm font-medium text-slate-900">Datei wird lokal vorbereitet…</p>
+                </>
+              ) : (
+                <>
+                  <Upload className="w-6 h-6 text-blue-700 mb-2" aria-hidden="true" />
+                  <p className="text-sm font-medium text-slate-900">
+                    Notenblatt-Bild oder PDF hier ablegen oder Datei auswählen
+                  </p>
+                  <p className="text-xs text-slate-500 mt-1">
+                    PNG, JPG, WEBP und mehrseitige PDFs · 100 % lokale Verarbeitung
+                  </p>
+                </>
+              )}
+            </div>
+
+            <div className="lg:col-span-5 bg-slate-50 border border-slate-200 rounded-lg p-4 flex flex-col justify-between gap-4">
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="space-y-1 min-w-0">
+                    <p className="text-xs font-semibold text-slate-700">Aktive Quelle</p>
+                    <p className="text-xs font-mono text-slate-800 truncate">
+                      {sourceFilename || 'Noch keine Datei geladen'}
+                    </p>
+                  </div>
+                  {!isCurrentLocked && (
+                    <button
+                      type="button"
+                      disabled={!canClearCurrentStep}
+                      onClick={handleClearCurrentStep}
+                      title="Alle Inhalte dieses Schritts entfernen"
+                      className="text-[11px] font-medium text-red-700 hover:text-red-800 disabled:text-slate-300 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed shrink-0"
+                    >
+                      <Trash2 className="w-3 h-3" aria-hidden="true" />
+                      <span>Alle entfernen</span>
+                    </button>
+                  )}
+                </div>
+
+                {pdfFile && pdfPageCount > 1 && (
+                  <div className="flex items-center gap-2 text-xs tabular-nums">
+                    <span className="text-slate-600">PDF-Seite:</span>
+                    <button
+                      type="button"
+                      disabled={isCurrentLocked || pdfPage <= 1 || isSourceLoading || isStepLoading}
+                      onClick={() => onChangePdfPage(pdfPage - 1)}
+                      className="px-2 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      ‹
+                    </button>
+                    <span className="text-slate-800 font-mono">
+                      {pdfPage} / {pdfPageCount}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={isCurrentLocked || pdfPage >= pdfPageCount || isSourceLoading || isStepLoading}
+                      onClick={() => onChangePdfPage(pdfPage + 1)}
+                      className="px-2 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      ›
+                    </button>
+                  </div>
+                )}
+
+                {sourceBase64 ? (
+                  <div className="relative border border-slate-200 bg-white rounded-md p-2 flex items-center justify-center overflow-hidden">
+                    <img
+                      src={sourceBase64}
+                      alt="Vorschau der hochgeladenen Notenvorlage"
+                      className="max-h-40 w-auto object-contain"
+                    />
+                    {isMultiPagePdf && completedPdfPages.includes(pdfPage) && (
+                      <div
+                        className="absolute inset-0 flex items-center justify-center pointer-events-none"
+                        aria-label={`Seite ${pdfPage} bereits abgeschlossen`}
+                      >
+                        <Check
+                          className="w-24 h-24 text-emerald-500/60 drop-shadow-[0_1px_4px_rgba(255,255,255,0.9)]"
+                          strokeWidth={3}
+                          aria-hidden="true"
+                        />
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="border border-slate-200 bg-white/70 rounded-md h-32 flex items-center justify-center text-xs text-slate-400">
+                    Vorschau erscheint nach Dateiauswahl
+                  </div>
+                )}
+              </div>
+
+              {!isCurrentLocked && (
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled
+                    className="py-2.5 px-3 bg-slate-100 border border-slate-200 text-slate-400 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap cursor-not-allowed"
+                  >
+                    <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                    <span>zurück</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!sourceBase64 || isSourceLoading || isStepLoading}
+                    onClick={handleConfirmAndAdvance}
+                    className="py-2.5 px-3 bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 text-white text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    {isStepLoading ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                        <span>Erkennen…</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>weiter</span>
+                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {(sourceError || stepError) && (
+            <div
+              role="alert"
+              className="bg-red-50 border border-red-200 rounded-lg p-3.5 flex items-start gap-2.5 text-xs text-red-900"
+            >
+              <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" aria-hidden="true" />
+              <div>
+                <p className="font-semibold">Verarbeitung fehlgeschlagen</p>
+                <p className="text-red-700 mt-0.5">{sourceError || stepError}</p>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* STEPS 2..13: OVERLAY CANVAS + INSPECTOR / STEP 14: CONFIRMED SCORE PREVIEW + MENU (shared fullscreen wrapper) */}
+      {activeStep >= 2 && session && (
+        <div
+          ref={editorFullscreenRef}
+          className={
+            isCanvasFullscreen
+              ? 'fixed inset-0 z-50 bg-slate-100 flex flex-col min-h-0 overflow-hidden'
+              : ''
+          }
+        >
+          {isCanvasFullscreen && renderBreadcrumbBar(true)}
+
+          <div
+            className={
+              isCanvasFullscreen
+                ? 'flex-1 min-h-0 flex flex-row overflow-hidden'
+                : 'grid grid-cols-1 xl:grid-cols-12 gap-5 items-start'
+            }
+          >
+            {activeStep === 15 && combinedScore ? (
+              <ConfirmedScoreWorkspace
+                score={combinedScore}
+                onChangeScore={handleScoreEditedInStep13}
+                isFullscreen={isCanvasFullscreen}
+                onToggleFullscreen={toggleCanvasFullscreen}
+                isFullscreenPanelOpen={isFullscreenPanelOpen}
+                onToggleFullscreenPanel={() => setIsFullscreenPanelOpen((prev) => !prev)}
+                pdfFile={pdfFile}
+                pdfPageCount={pdfPageCount}
+                currentPdfPage={activePdfPageKey}
+                processedPdfPages={processedPageNumbers}
+                completedPdfPages={completedPdfPages}
+                isNextPageLoading={isNextPageLoading}
+                nextPageError={nextPageError}
+                onConfirmNextPdfPage={handleConfirmNextPdfPage}
+              />
+            ) : omrStep ? (
+              <>
+          <div
+            className={
+              isCanvasFullscreen
+                ? 'flex-1 min-w-0 min-h-0 flex flex-col'
+                : isFullscreenPanelOpen
+                  ? 'xl:col-span-8 min-w-0'
+                  : 'xl:col-span-12 min-w-0'
+            }
+          >
+            <GuidedOverlayCanvas
+              isFullscreen={isCanvasFullscreen}
+              onToggleFullscreen={toggleCanvasFullscreen}
+              isFullscreenPanelOpen={isFullscreenPanelOpen}
+              onToggleFullscreenPanel={() => setIsFullscreenPanelOpen((prev) => !prev)}
+              imageWidth={session.imageWidth}
+              imageHeight={session.imageHeight}
+              normalizedPngDataUrl={session.normalizedPngDataUrl}
+              activeStep={omrStep}
+              savedOmrSteps={savedOmrSteps}
+              isLocked={isCurrentLocked}
+              toolMode={toolMode}
+              onChangeToolMode={setToolMode}
+              canUndo={canUndo}
+              canRedo={canRedo}
+              onUndo={handleUndo}
+              onRedo={handleRedo}
+              canDeleteSelected={!isCurrentLocked && selectedDeleteCount > 0}
+              selectedDeleteCount={selectedDeleteCount}
+              deleteSelectedLabel={deleteSelectedLabel}
+              onDeleteSelected={handleDeleteSelected}
+              onEraseElement={handleEraseElement}
+              onInteractionStart={handleInteractionStart}
+              onInteractionEnd={handleInteractionEnd}
+              focusTarget={focusTarget}
+              voiceFilter={omrStep === 12 && !isLyricsStep ? voiceFilter : 'all'}
+              voiceDisplayMode={omrStep === 12 && !isLyricsStep ? voiceDisplayMode : 'filter'}
+              barlineInputPreset={barlineInputPreset}
+              coupleAccoladeBarlines={coupleAccoladeBarlines}
+              stemAddToolKind={stemAddToolKind}
+              stemInputPreset={stemInputPreset}
+              beamInputPreset={beamInputPreset}
+              dotInputPreset={dotInputPreset}
+              restInputPreset={restInputPreset}
+              controlAddKind={controlAddKind}
+              arcInputPreset={arcInputPreset}
+              accidentalInputPreset={accidentalInputPreset}
+              pendingBeamStartNoteId={pendingBeamStartNoteId}
+              onApplyNoteheadInput={handleApplyNoteheadInput}
+              onPickBeamNote={handlePickBeamNote}
+              onAddArcBetween={handleAddArcBetween}
+              systems={session.systems}
+              barlines={session.barlines}
+              noteheads={session.noteheads}
+              beams={session.beams ?? []}
+              rests={session.rests ?? []}
+              arcs={session.arcs ?? []}
+              clefs={session.clefs}
+              keyFifths={session.keyFifths}
+              keyBoxes={session.keyBoxes}
+              timeSignature={session.timeSignature}
+              timeSignatures={session.timeSignatures}
+              selectedSystemIds={selectedSystemIds}
+              selectedBarlineIds={selectedBarlineIds}
+              selectedNoteheadIds={selectedNoteheadIds}
+              selectedBeamIds={selectedBeamIds}
+              selectedRestIds={selectedRestIds}
+              selectedArcIds={selectedArcIds}
+              selectedClefSystemIds={selectedClefSystemIds}
+              selectedKeyBoxSystemIds={selectedKeyBoxSystemIds}
+              selectedTimeSignatureSystemIds={selectedTimeSignatureSystemIds}
+              onSelectSystem={handleSelectSystem}
+              onSelectBarline={handleSelectBarline}
+              onSelectNotehead={handleSelectNotehead}
+              onSelectBeam={handleSelectBeam}
+              onSelectRest={handleSelectRest}
+              onSelectArc={handleSelectArc}
+              onSelectClef={handleSelectClef}
+              onSelectKeyBox={handleSelectKeyBox}
+              onSelectTimeSignature={handleSelectTimeSignature}
+              onSelectMarquee={handleSelectMarquee}
+              onChangeSystems={(systems) =>
+                setSession((prev) => (prev ? { ...prev, systems } : prev))
+              }
+              onChangeBarlines={(barlines) =>
+                setSession((prev) => (prev ? { ...prev, barlines } : prev))
+              }
+              onChangeNoteheads={(noteheads) =>
+                setSession((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        ...reconcileBeamsAndNoteheads(
+                          noteheads,
+                          prev.beams ?? [],
+                          prev.systems,
+                          prev.clefs,
+                          prev.keyFifths,
+                          prev.keyBoxes
+                        ),
+                      }
+                    : prev
+                )
+              }
+              onChangeBeams={(beams) =>
+                setSession((prev) => (prev ? { ...prev, beams } : prev))
+              }
+              onChangeRests={(rests) =>
+                setSession((prev) => (prev ? { ...prev, rests } : prev))
+              }
+              onChangeArcs={(arcs) =>
+                setSession((prev) => (prev ? { ...prev, arcs } : prev))
+              }
+              onChangeClefs={(clefs) =>
+                setSession((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        clefs,
+                        noteheads: recomputeGuidedNoteheads(
+                          prev.noteheads,
+                          prev.systems,
+                          clefs,
+                          prev.keyFifths,
+                          prev.keyBoxes
+                        ),
+                      }
+                    : prev
+                )
+              }
+              onChangeKeyBoxes={(keyBoxes) =>
+                setSession((prev) => (prev ? { ...prev, keyBoxes } : prev))
+              }
+              onChangeTimeSignatures={(timeSignatures, nextPrimary) =>
+                setSession((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        timeSignatures,
+                        timeSignature: nextPrimary ?? prev.timeSignature,
+                      }
+                    : prev
+                )
+              }
+              onAddSystemAtRect={(leftX, rightX, topY, bottomY) => {
+                commitDiscreteMutation();
+                const nextAcc = getNextAccoladeIndex(session.systems);
+                const nextSys: GuidedStaffSystem = {
+                  id: `sys-${Date.now()}`,
+                  leftX,
+                  rightX,
+                  leftTopY: topY,
+                  leftBottomY: bottomY,
+                  rightTopY: topY,
+                  rightBottomY: bottomY,
+                  lineThickness: 2,
+                  accoladeIndex: nextAcc,
+                  trackIndex: 1,
+                  staffGroupType: 'single',
+                };
+                setSession((prev) =>
+                  prev ? { ...prev, systems: [...prev.systems, nextSys] } : prev
+                );
+                setSelectedSystemIds([nextSys.id]);
+                setAnchorSystemId(nextSys.id);
+              }}
+              onAddBarlineAt={(systemId, x) => {
+                commitDiscreteMutation();
+                const nextBar = {
+                  id: `bar-${Date.now()}`,
+                  systemId,
+                  x,
+                  kind: barlineInputPreset,
+                };
+                setSession((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        barlines: [...prev.barlines, nextBar].sort((a, b) => a.x - b.x),
+                      }
+                    : prev
+                );
+                setSelectedBarlineIds([nextBar.id]);
+                setAnchorBarlineId(nextBar.id);
+              }}
+              onAddNoteheadAt={(systemId, x, staffPos) => {
+                const sys = session.systems.find((s) => s.id === systemId);
+                if (!sys) return;
+                commitDiscreteMutation();
+                const y = staffPosToY(sys, x, staffPos);
+                const g = getSystemGeometryAtX(sys, x).lineGap;
+                const isControlStep = omrStep === 12;
+                const pNoteType: NoteType = isControlStep ? stemInputPreset.noteType : 'quarter';
+                const pVoices: VoiceNumber[] =
+                  isControlStep && stemInputPreset.voices.length > 0
+                    ? stemInputPreset.voices
+                    : ([1] as VoiceNumber[]);
+                const pStemDir: StemDirection = isControlStep
+                  ? deriveStemDirectionFromVoices(pVoices, pNoteType)
+                  : staffPos >= 4
+                    ? 'down'
+                    : 'up';
+                const newNh: GuidedNotehead = {
+                  id: `nh-${Date.now()}`,
+                  systemId,
+                  x,
+                  y,
+                  fill: pNoteType === 'whole' || pNoteType === 'half' ? 'hollow' : 'filled',
+                  staffPos,
+                  preliminaryPitch: { step: 'E', alter: 0, octave: 4 },
+                  stemDirection: pStemDir,
+                  stemLength: pNoteType === 'whole' ? 0 : Math.round(g * 3),
+                  beamLevel: 0,
+                  dots: 0,
+                  noteType: pNoteType,
+                  durationBeats: noteTypeToBeats(pNoteType, 0),
+                  voices: pVoices,
+                  voice: voicesToLegacyVoice(pVoices),
+                  localAccidental: 'none',
+                };
+                setSession((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        noteheads: recomputeGuidedNoteheads(
+                          [...prev.noteheads, newNh],
+                          prev.systems,
+                          prev.clefs,
+                          prev.keyFifths,
+                          prev.keyBoxes
+                        ),
+                      }
+                    : prev
+                );
+                setSelectedNoteheadIds([newNh.id]);
+                setAnchorNoteheadId(newNh.id);
+              }}
+              onAddRestAt={(systemId, x) => {
+                const sys = session.systems.find((s) => s.id === systemId);
+                if (!sys) return;
+                commitDiscreteMutation();
+                const g = getSystemGeometryAtX(sys, x);
+                const pVoices =
+                  restInputPreset.voices.length > 0
+                    ? restInputPreset.voices
+                    : ([1] as VoiceNumber[]);
+                const y =
+                  restInputPreset.restType === 'whole'
+                    ? Math.round(g.lines[1] + g.lineGap * 0.25)
+                    : restInputPreset.restType === 'half'
+                      ? Math.round(g.lines[2] - g.lineGap * 0.25)
+                      : Math.round(g.lines[2]);
+                const newRest: GuidedRest = {
+                  id: `rest-${Date.now()}`,
+                  systemId,
+                  x,
+                  y,
+                  restType: restInputPreset.restType,
+                  dots: restInputPreset.dots,
+                  durationBeats: noteTypeToBeats(restInputPreset.restType, restInputPreset.dots),
+                  voices: pVoices,
+                  voice: voicesToLegacyVoice(pVoices),
+                };
+                setSession((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        rests: [...(prev.rests ?? []), newRest].sort((a, b) => a.x - b.x),
+                      }
+                    : prev
+                );
+                setSelectedRestIds([newRest.id]);
+                setAnchorRestId(newRest.id);
+              }}
+              isHarmonyMode={isHarmonyStep}
+              allowHarmonyEditInControl={omrStep === 12 && !isLyricsStep && controlHeaderTab === 'harmony'}
+              onSelectHeaderKindInControl={(kind, systemId, harmonyId) => {
+                setControlHeaderTab(kind);
+                if (systemId) setControlHeaderSystemId(systemId);
+                if (kind === 'clef' && systemId) handleSelectClef(systemId);
+                if (kind === 'key' && systemId) handleSelectKeyBox(systemId);
+                if (kind === 'time' && systemId) handleSelectTimeSignature(systemId);
+                if (kind === 'harmony' && harmonyId) {
+                  handleSelectHarmony(harmonyId);
+                  setHarmonyError(null);
+                }
+              }}
+              harmonies={session.harmonies ?? []}
+              showHarmonySearchBands={isHarmonyStep && showHarmonySearchBands}
+              harmonySearchBands={session.harmonySearchBands ?? {}}
+              onChangeHarmonySearchBands={(nextBands) =>
+                setSession((prev) =>
+                  prev ? { ...prev, harmonySearchBands: nextBands } : prev
+                )
+              }
+              selectedHarmonyId={selectedHarmonyId}
+              harmonyDraftText={harmonyDraftText}
+              editingHarmonyId={editingHarmonyId}
+              harmonyEditError={harmonyError}
+              onStartEditHarmony={(id) => {
+                handleSelectHarmony(id);
+                setEditingHarmonyId(id);
+                setHarmonyError(null);
+              }}
+              onCancelEditHarmony={() => {
+                setEditingHarmonyId(null);
+                setHarmonyError(null);
+              }}
+              onCommitEditHarmony={(id, nextRawText) => {
+                const mode = session.chordNotationMode ?? 'auto';
+                const parsed = parseChordSymbol(nextRawText, mode);
+                if (!parsed) {
+                  setHarmonyError(`Ungültiges Akkordsymbol: „${nextRawText}“`);
+                  return false;
+                }
+                const currentList = session.harmonies ?? [];
+                const nextEff = resolveEffectiveChordNotation(mode, [
+                  ...currentList.filter((h) => h.id !== id),
+                  { rawText: parsed.rawText },
+                ]);
+                const nextDisplay = formatChordSymbol(parsed, nextEff, 'unicode');
+                commitDiscreteMutation();
+                setSession((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        harmonies: (prev.harmonies ?? []).map((h) =>
+                          h.id === id
+                            ? {
+                                ...h,
+                                rawText: parsed.rawText,
+                                displayText: nextDisplay,
+                                parenthesized: parsed.parenthesized || undefined,
+                                width: Math.max(28, nextDisplay.length * 9 + 8),
+                                rootStep: parsed.rootStep,
+                                rootAlter: parsed.rootAlter,
+                                kind: parsed.kind,
+                                kindText: parsed.kindText,
+                                bassStep: parsed.bassStep,
+                                bassAlter: parsed.bassAlter,
+                              }
+                            : h
+                        ),
+                      }
+                    : prev
+                );
+                setHarmonyEditText(parsed.rawText);
+                setEditingHarmonyId(null);
+                setHarmonyError(null);
+                return true;
+              }}
+              onSelectHarmony={(id) => {
+                if (id !== editingHarmonyId) setEditingHarmonyId(null);
+                handleSelectHarmony(id);
+                setHarmonyError(null);
+              }}
+              onChangeHarmonies={(next) =>
+                setSession((prev) => (prev ? { ...prev, harmonies: next } : prev))
+              }
+              onAddHarmonyAt={(systemId, x, y, preferredAnchorNoteId) => {
+                const sys = session.systems.find((s) => s.id === systemId);
+                if (!sys) return;
+                const mode = session.chordNotationMode ?? 'auto';
+                const parsed = parseChordSymbol(harmonyDraftText || 'C', mode);
+                if (!parsed) {
+                  setHarmonyError(`Akkord „${harmonyDraftText}“ konnte nicht erkannt werden.`);
+                  return;
+                }
+                const effective = resolveEffectiveChordNotation(mode, [
+                  ...(session.harmonies ?? []),
+                  { rawText: parsed.rawText },
+                ]);
+                const g = getSystemGeometryAtX(sys, x);
+                let anchorNoteId: string | undefined = preferredAnchorNoteId;
+                if (!anchorNoteId) {
+                  let bestDist = g.lineGap * 5.5;
+                  for (const nh of session.noteheads) {
+                    if (nh.systemId !== systemId) continue;
+                    const d = Math.abs(nh.x - x);
+                    if (d < bestDist) {
+                      bestDist = d;
+                      anchorNoteId = nh.id;
+                    }
+                  }
+                }
+                commitDiscreteMutation();
+                const displayText = formatChordSymbol(parsed, effective, 'unicode');
+                const width = Math.max(28, displayText.length * 9 + 8);
+                const newItem: GuidedHarmonyItem = {
+                  id: `harm-m-${Date.now()}`,
+                  systemId,
+                  x: Math.round(Math.max(sys.leftX + 4, x - width / 2)),
+                  y: Math.round(y),
+                  width,
+                  height: Math.max(18, Math.round(g.lineGap * 1.5)),
+                  rawText: parsed.rawText,
+                  displayText,
+                  parenthesized: parsed.parenthesized || undefined,
+                  rootStep: parsed.rootStep,
+                  rootAlter: parsed.rootAlter,
+                  kind: parsed.kind,
+                  kindText: parsed.kindText,
+                  bassStep: parsed.bassStep,
+                  bassAlter: parsed.bassAlter,
+                  anchorNoteId,
+                  source: 'manual',
+                };
+                setSession((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        harmonies: [...(prev.harmonies ?? []), newItem].sort((a, b) => a.x - b.x),
+                      }
+                    : prev
+                );
+                setSelectedHarmonyId(newItem.id);
+                setHarmonyEditText(newItem.rawText);
+                setEditingHarmonyId(newItem.id);
+                setHarmonyError(null);
+              }}
+              isLyricsMode={isLyricsStep}
+              lyrics={session.lyrics ?? []}
+              showLyricSearchBands={isLyricsStep && showLyricsSearchBands}
+              lyricSearchBands={session.lyricSearchBands ?? {}}
+              onChangeLyricSearchBands={(nextBands) =>
+                setSession((prev) =>
+                  prev ? { ...prev, lyricSearchBands: nextBands } : prev
+                )
+              }
+              selectedLyricId={selectedLyricId}
+              selectedLyricRowIds={selectedLyricRowIds}
+              onSelectLyricRow={(rowId, opts) => {
+                handleSelectLyricRow(rowId, opts);
+                setLyricError(null);
+              }}
+              selectedLyricBandIds={selectedLyricBandIds}
+              onSelectLyricBand={(systemId, opts) => {
+                const { ids, anchor } = computeMultiSelection(
+                  orderedSystemIds,
+                  selectedLyricBandIds,
+                  anchorLyricBandId,
+                  systemId,
+                  opts
+                );
+                setSelectedLyricBandIds(ids);
+                setAnchorLyricBandId(anchor);
+              }}
+              onResizeLyricBandEnd={async (affectedSystemIds) => {
+                const cur = sessionRef.current;
+                if (!cur || affectedSystemIds.length === 0) return;
+                const reqBands: Record<string, LyricSearchBand> = {};
+                for (const sys of cur.systems) {
+                  const b = cur.lyricSearchBands?.[sys.id];
+                  if (!b) continue;
+                  // Omit existing rows for resized bands so backend re-clusters all rows in new [topY, bottomY]
+                  reqBands[sys.id] = affectedSystemIds.includes(sys.id)
+                    ? { topY: b.topY, bottomY: b.bottomY }
+                    : b;
+                }
+                try {
+                  const resp = await fetch('/api/omr/guided/lyric-bands', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      sessionId: cur.sessionId,
+                      fileBase64: sourceBase64 ?? undefined,
+                      mimeType: sourceMimeType ?? undefined,
+                      filename: cur.filename,
+                      systems: cur.systems,
+                      clefs: cur.clefs,
+                      keyBoxes: cur.keyBoxes,
+                      timeSignature: cur.timeSignature,
+                      timeSignatures: cur.timeSignatures,
+                      barlines: cur.barlines,
+                      beams: cur.beams ?? [],
+                      arcs: cur.arcs ?? [],
+                      noteheads: cur.noteheads,
+                      harmonies: cur.harmonies ?? [],
+                      chordSearchBands: cur.harmonySearchBands,
+                      searchBands: reqBands,
+                    }),
+                  });
+                  if (!resp.ok) return;
+                  const data = (await resp.json()) as {
+                    resolvedSearchBands?: Record<string, LyricSearchBand>;
+                  };
+                  if (!data.resolvedSearchBands) return;
+                  setSession((prev) => {
+                    if (!prev) return prev;
+                    const merged: Record<string, LyricSearchBand> = {
+                      ...(prev.lyricSearchBands ?? {}),
+                    };
+                    for (const sysId of affectedSystemIds) {
+                      const prevBand = merged[sysId];
+                      const nextBand = data.resolvedSearchBands?.[sysId];
+                      if (!nextBand) continue;
+                      const prevRows = prevBand?.rows ?? [];
+                      const nextRows = (nextBand.rows ?? []).map((nr) => {
+                        const nrMid = (nr.yTop + nr.yBottom) / 2;
+                        const match = prevRows.find(
+                          (pr) => nrMid >= pr.yTop - 6 && nrMid <= pr.yBottom + 6
+                        );
+                        return match
+                          ? {
+                              ...nr,
+                              id: match.id,
+                              verses: match.verses,
+                              repeats: match.repeats,
+                              label: match.label,
+                            }
+                          : nr;
+                      });
+                      merged[sysId] = { ...nextBand, rows: nextRows };
+                    }
+                    return { ...prev, lyricSearchBands: merged };
+                  });
+                } catch {
+                  // keep manually resized band on transient network failure
+                }
+              }}
+              editingLyricCell={editingLyricCell}
+              onStartEditLyricCell={(cell) => {
+                setSelectedLyricRowIds([cell.rowId]);
+                setAnchorLyricRowId(cell.rowId);
+                setSelectedLyricId(cell.lyricId ?? null);
+                setEditingLyricCell(cell);
+                setLyricError(null);
+              }}
+              onCancelEditLyricCell={() => {
+                setEditingLyricCell(null);
+                setLyricError(null);
+              }}
+              onCommitEditLyricCell={(cell, rawText, nav = 'stay') => {
+                const cur = sessionRef.current;
+                if (!cur) return false;
+                const sys = cur.systems.find((s) => s.id === cell.systemId);
+                if (!sys) return false;
+                const midGeom = getSystemGeometryAtX(sys, (sys.leftX + sys.rightX) / 2);
+                const avgGap = midGeom.lineGap;
+                const slots = getLyricNoteSlotsForSystem(sys.id, cur.noteheads, avgGap);
+                const slot = slots[cell.slotIndex];
+                if (!slot) return false;
+
+                const bandRows = [...(cur.lyricSearchBands?.[sys.id]?.rows ?? [])].sort(
+                  (a, b) => a.yTop - b.yTop
+                );
+                let targetRow = bandRows.find((r) => r.id === cell.rowId);
+                if (!targetRow) {
+                  const fallbackY = Math.round(
+                    Math.max(sys.leftBottomY, sys.rightBottomY) + avgGap * 0.65
+                  );
+                  targetRow = {
+                    id: cell.rowId,
+                    systemId: sys.id,
+                    yTop: fallbackY,
+                    yBottom: fallbackY + Math.max(17, Math.round(avgGap * 1.48)),
+                    verses: [1],
+                  };
+                }
+
+                const trimmed = rawText.trim();
+                const allLyrics = [...(cur.lyrics ?? [])];
+                const matchesCell = (item: GuidedLyricItem) => {
+                  if (cell.lyricId && item.id === cell.lyricId) return true;
+                  if (item.systemId !== sys.id) return false;
+                  const sameRow = item.rowId
+                    ? item.rowId === targetRow!.id
+                    : targetRow!.verses.includes(item.verse);
+                  if (!sameRow) return false;
+                  if (item.anchorNoteId && slot.noteIds.includes(item.anchorNoteId)) return true;
+                  const cx = item.x + item.width / 2;
+                  let bestIdx = 0;
+                  let bestDist = Infinity;
+                  slots.forEach((s, idx) => {
+                    const d = Math.abs(s.x - cx);
+                    if (d < bestDist) {
+                      bestDist = d;
+                      bestIdx = idx;
+                    }
+                  });
+                  return bestIdx === cell.slotIndex;
+                };
+
+                let nextLyrics: GuidedLyricItem[];
+                let createdOrUpdatedId: string | null = null;
+                if (!trimmed) {
+                  nextLyrics = allLyrics.filter((item) => !matchesCell(item));
+                } else {
+                  const parsed = parseLyricSyllableInput(trimmed);
+                  if (!parsed) {
+                    setLyricError('Bitte eine gültige Silbe eingeben.');
+                    return false;
+                  }
+                  const existing = allLyrics.find(matchesCell);
+                  const w = Math.max(20, parsed.displayText.length * 7.6 + 8);
+                  const h = Math.max(16, Math.round(targetRow.yBottom - targetRow.yTop));
+                  const primaryVerse = parsed.verseHint ?? targetRow.verses[0] ?? 1;
+                  const updatedEntry: GuidedLyricItem = existing
+                    ? {
+                        ...existing,
+                        rowId: targetRow.id,
+                        verse: primaryVerse,
+                        verses: targetRow.verses,
+                        repeats: targetRow.repeats,
+                        rowLabel: targetRow.label,
+                        x: Math.round(slot.x - w / 2),
+                        y: Math.round(targetRow.yTop),
+                        width: w,
+                        height: h,
+                        rawText: formatLyricRawText(parsed.text, parsed.syllabic, parsed.extend),
+                        displayText: parsed.displayText,
+                        text: parsed.text,
+                        syllabic: parsed.syllabic,
+                        extend: parsed.extend || undefined,
+                        anchorNoteId: slot.anchorNoteId,
+                      }
+                    : {
+                        id: `lyr-m-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+                        systemId: sys.id,
+                        rowId: targetRow.id,
+                        verse: primaryVerse,
+                        verses: targetRow.verses,
+                        repeats: targetRow.repeats,
+                        rowLabel: targetRow.label,
+                        x: Math.round(slot.x - w / 2),
+                        y: Math.round(targetRow.yTop),
+                        width: w,
+                        height: h,
+                        rawText: formatLyricRawText(parsed.text, parsed.syllabic, parsed.extend),
+                        displayText: parsed.displayText,
+                        text: parsed.text,
+                        syllabic: parsed.syllabic,
+                        extend: parsed.extend || undefined,
+                        anchorNoteId: slot.anchorNoteId,
+                        source: 'manual',
+                      };
+                  createdOrUpdatedId = updatedEntry.id;
+                  nextLyrics = existing
+                    ? allLyrics.map((item) => (item.id === existing.id ? updatedEntry : item))
+                    : [...allLyrics, updatedEntry];
+                }
+
+                // Re-resolve contextual hyphenation across this row (left-to-right)
+                const sameRowItems = resolveRowSyllabics(
+                  nextLyrics.filter(
+                    (item) =>
+                      item.systemId === sys.id &&
+                      (item.rowId ? item.rowId === targetRow!.id : targetRow!.verses.includes(item.verse))
+                  )
+                ).map((item) => {
+                  const raw = formatLyricRawText(item.text, item.syllabic, item.extend);
+                  const disp = formatLyricDisplayText(item.text, item.syllabic, item.extend);
+                  return {
+                    ...item,
+                    rawText: raw,
+                    displayText: disp,
+                    width: Math.max(20, disp.length * 7.6 + 8),
+                  };
+                });
+                const resolvedById = new Map(sameRowItems.map((i) => [i.id, i]));
+                nextLyrics = sortGuidedLyrics(
+                  nextLyrics.map((item) => resolvedById.get(item.id) ?? item)
+                );
+
+                commitDiscreteMutation();
+                setSession((prev) => (prev ? { ...prev, lyrics: nextLyrics } : prev));
+                setLyricError(null);
+
+                // Navigate to next/prev/up/down cell if requested
+                if (nav === 'stay') {
+                  setSelectedLyricId(createdOrUpdatedId);
+                  setEditingLyricCell(null);
+                  return true;
+                }
+
+                const findItemFor = (targetSysId: string, r: LyricRowBand, sIdx: number) => {
+                  const targetSlots = getLyricNoteSlotsForSystem(
+                    targetSysId,
+                    cur.noteheads,
+                    avgGap
+                  );
+                  const ts = targetSlots[sIdx];
+                  if (!ts) return null;
+                  return (
+                    nextLyrics.find(
+                      (item) =>
+                        item.systemId === targetSysId &&
+                        (item.rowId ? item.rowId === r.id : r.verses.includes(item.verse)) &&
+                        item.anchorNoteId &&
+                        ts.noteIds.includes(item.anchorNoteId)
+                    ) ?? null
+                  );
+                };
+
+                let nextCell: LyricCellTarget | null = null;
+                const sortedSys = [...cur.systems].sort((a, b) => a.leftTopY - b.leftTopY);
+                const sysIdx = sortedSys.findIndex((s) => s.id === sys.id);
+                const rowIdx = bandRows.findIndex((r) => r.id === targetRow!.id);
+
+                if (nav === 'next') {
+                  if (cell.slotIndex + 1 < slots.length) {
+                    const hit = findItemFor(sys.id, targetRow, cell.slotIndex + 1);
+                    nextCell = {
+                      rowId: targetRow.id,
+                      systemId: sys.id,
+                      slotIndex: cell.slotIndex + 1,
+                      lyricId: hit?.id ?? null,
+                    };
+                  } else if (sysIdx >= 0 && sysIdx + 1 < sortedSys.length) {
+                    const nextSys = sortedSys[sysIdx + 1];
+                    const nextSysSlots = getLyricNoteSlotsForSystem(nextSys.id, cur.noteheads, avgGap);
+                    const nextSysRows = [...(cur.lyricSearchBands?.[nextSys.id]?.rows ?? [])].sort(
+                      (a, b) => a.yTop - b.yTop
+                    );
+                    const nextSysRow =
+                      nextSysRows[Math.max(0, Math.min(rowIdx, nextSysRows.length - 1))] ??
+                      nextSysRows[0];
+                    if (nextSysSlots.length > 0 && nextSysRow) {
+                      const hit = findItemFor(nextSys.id, nextSysRow, 0);
+                      nextCell = {
+                        rowId: nextSysRow.id,
+                        systemId: nextSys.id,
+                        slotIndex: 0,
+                        lyricId: hit?.id ?? null,
+                      };
+                    }
+                  }
+                } else if (nav === 'prev') {
+                  if (cell.slotIndex - 1 >= 0) {
+                    const hit = findItemFor(sys.id, targetRow, cell.slotIndex - 1);
+                    nextCell = {
+                      rowId: targetRow.id,
+                      systemId: sys.id,
+                      slotIndex: cell.slotIndex - 1,
+                      lyricId: hit?.id ?? null,
+                    };
+                  }
+                } else if (nav === 'down' && rowIdx >= 0 && rowIdx + 1 < bandRows.length) {
+                  const downRow = bandRows[rowIdx + 1];
+                  const hit = findItemFor(sys.id, downRow, cell.slotIndex);
+                  nextCell = {
+                    rowId: downRow.id,
+                    systemId: sys.id,
+                    slotIndex: cell.slotIndex,
+                    lyricId: hit?.id ?? null,
+                  };
+                } else if (nav === 'up' && rowIdx > 0) {
+                  const upRow = bandRows[rowIdx - 1];
+                  const hit = findItemFor(sys.id, upRow, cell.slotIndex);
+                  nextCell = {
+                    rowId: upRow.id,
+                    systemId: sys.id,
+                    slotIndex: cell.slotIndex,
+                    lyricId: hit?.id ?? null,
+                  };
+                }
+
+                setEditingLyricCell(nextCell);
+                setSelectedLyricId(nextCell?.lyricId ?? null);
+                if (nextCell) {
+                  setSelectedLyricRowIds([nextCell.rowId]);
+                  setAnchorLyricRowId(nextCell.rowId);
+                }
+                return true;
+              }}
+              onSelectLyric={(id) => {
+                setSelectedLyricId(id);
+                setLyricError(null);
+              }}
+              onChangeLyrics={(next) =>
+                setSession((prev) => (prev ? { ...prev, lyrics: next } : prev))
+              }
+            />
+          </div>
+
+          {/* Right Contextual Step Inspector (collapsible side panel in normal & fullscreen) */}
+          {isFullscreenPanelOpen && (
+            <aside
+              className={
+                isCanvasFullscreen
+                  ? 'w-[360px] max-w-[44vw] shrink-0 bg-white border-l border-slate-200 flex flex-col min-h-0 shadow-sm'
+                  : 'xl:col-span-4 bg-white border border-slate-200 rounded-xl flex flex-col min-h-0 xl:sticky xl:top-4 xl:h-[calc(100vh-11rem)] xl:min-h-[420px] xl:max-h-[860px] max-h-[82vh] overflow-hidden'
+              }
+            >
+              <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
+                <span className="text-xs font-semibold text-slate-800 truncate">
+                  Schritt {activeStep}: {stepMeta.short}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsFullscreenPanelOpen(false)}
+                  title="Schritt-Menü einklappen"
+                  aria-label="Schritt-Menü einklappen"
+                  className="p-1 rounded text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 cursor-pointer transition-colors"
+                >
+                  <PanelRightClose className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+              <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
+                <div className="pb-3 border-b border-slate-200">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-mono text-slate-500">{session.preprocessingInfo}</p>
+                {!isCurrentLocked && (
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      disabled={!canClearCurrentStep}
+                      onClick={handleClearCurrentStep}
+                      title="Alle Inhalte des aktuellen Schritts entfernen"
+                      className="text-[11px] font-medium text-red-700 hover:text-red-800 disabled:text-slate-300 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      <Trash2 className="w-3 h-3" aria-hidden="true" />
+                      <span>Alle entfernen</span>
+                    </button>
+                    {omrStep >= 2 && !isHarmonyStep && !isLyricsStep && (
+                      <button
+                        type="button"
+                        disabled={isStepLoading}
+                        onClick={handleRedetectCurrentStep}
+                        title="Lokale Erkennung für diesen Schritt neu ausführen"
+                        className="text-[11px] font-medium text-slate-600 hover:text-blue-700 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                        <span>Neu erkennen</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+              <h3 className="text-base font-semibold text-slate-900 mt-1">{stepMeta.title}</h3>
+              <p className="text-xs text-slate-600 mt-1 leading-relaxed">{stepMeta.subtitle}</p>
+            </div>
+
+            {/* OMR STEP 1 (UI STEP 2) CONTROLS: Staff Systems */}
+            {omrStep === 1 && (
+              <div className="space-y-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-medium text-slate-700 tabular-nums">
+                    Erkannte Notenzeilen: {session.systems.length}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {session.systems.length > 0 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => selectNeighborSystem(-1)}
+                          className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                        >
+                          ← Vorherige
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => selectNeighborSystem(1)}
+                          className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                        >
+                          Nächste →
+                        </button>
+                      </>
+                    )}
+                    {!isCurrentLocked && (
+                      <button
+                        type="button"
+                        onClick={addNewSystemBelow}
+                        className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded font-medium inline-flex items-center gap-1 cursor-pointer"
+                        title="Neue Notenzeile unterhalb anfügen"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Zeile anfügen</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {selectedSystems.length > 0 ? (
+                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-slate-800 tabular-nums">
+                        {selectedSystems.length === 1 && selectedSystem
+                          ? `Ausgewählte Zeile (${session.systems.findIndex((s) => s.id === selectedSystem.id) + 1})`
+                          : `${selectedSystems.length} Notenzeilen ausgewählt`}
+                      </span>
+                    </div>
+                    {selectedSystems.length === 1 && selectedSystem && (
+                      <div className="grid grid-cols-2 gap-2 font-mono tabular-nums text-slate-600">
+                        <div>Start X: {selectedSystem.leftX}</div>
+                        <div>Ende X: {selectedSystem.rightX}</div>
+                        <div>
+                          Links Y: {selectedSystem.leftTopY}..{selectedSystem.leftBottomY}
+                        </div>
+                        <div>
+                          Rechts Y: {selectedSystem.rightTopY}..{selectedSystem.rightBottomY}
+                        </div>
+                      </div>
+                    )}
+                    {!isCurrentLocked && (
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="text-slate-600">
+                          {selectedSystems.length > 1
+                            ? 'Zeilenhöhe für alle anpassen:'
+                            : 'Zeilenhöhe anpassen:'}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => nudgeSelectedSystemsHeight(-2)}
+                            className="px-2 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100 cursor-pointer"
+                          >
+                            −
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => nudgeSelectedSystemsHeight(2)}
+                            className="px-2 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100 cursor-pointer"
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    {!isCurrentLocked &&
+                      (() => {
+                        const isMultiSystem = selectedSystems.length > 1;
+                        const distinctAccolades = new Set(
+                          selectedSystems.map(
+                            (s) =>
+                              s.accoladeIndex ??
+                              session.systems.findIndex((x) => x.id === s.id) + 1
+                          )
+                        );
+                        const isMixedAccolade = distinctAccolades.size > 1;
+                        const sharedAccolade = isMixedAccolade
+                          ? ''
+                          : ([...distinctAccolades][0] ?? 1);
+
+                        const distinctTracks = new Set(
+                          selectedSystems.map((s) => s.trackIndex ?? 1)
+                        );
+                        const isMixedTrack = distinctTracks.size > 1;
+                        const sharedTrack = isMixedTrack ? '' : ([...distinctTracks][0] ?? 1);
+
+                        const distinctPartNames = new Set(
+                          selectedSystems.map((s) => (s.partName ?? '').trim())
+                        );
+                        const isMixedPartName = distinctPartNames.size > 1;
+                        const sharedPartName = isMixedPartName
+                          ? ''
+                          : (selectedSystems[0]?.partName ?? '');
+
+                        const distinctPartAbbrs = new Set(
+                          selectedSystems.map((s) => (s.partAbbreviation ?? '').trim())
+                        );
+                        const isMixedPartAbbr = distinctPartAbbrs.size > 1;
+                        const sharedPartAbbr = isMixedPartAbbr
+                          ? ''
+                          : (selectedSystems[0]?.partAbbreviation ?? '');
+
+                        const distinctTransposeKeys = new Set(
+                          selectedSystems.map((s) => getTransposePresetKey(s.transpose))
+                        );
+                        const isMixedTranspose = distinctTransposeKeys.size > 1;
+                        const sharedTransposeKey = isMixedTranspose
+                          ? '__mixed__'
+                          : ([...distinctTransposeKeys][0] ?? 'concert');
+
+                        const distinctGroupTypes = new Set(
+                          selectedSystems.map((s) => s.staffGroupType ?? 'single')
+                        );
+                        const isMixedGroupType = distinctGroupTypes.size > 1;
+                        const sharedGroupType = isMixedGroupType
+                          ? null
+                          : ([...distinctGroupTypes][0] ?? 'single');
+
+                        return (
+                          <div className="pt-2 border-t border-slate-200 space-y-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="block font-semibold text-slate-800">
+                                Akkolade & Spur
+                              </span>
+                              {isMultiSystem && (
+                                <span className="text-[10px] text-slate-500">
+                                  Gilt für {selectedSystems.length} Zeilen
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2">
+                              <div>
+                                <label
+                                  htmlFor="sys-accolade-input"
+                                  className="block text-[11px] text-slate-600 mb-0.5"
+                                >
+                                  Akkolade:
+                                </label>
+                                <input
+                                  id="sys-accolade-input"
+                                  type="number"
+                                  min={1}
+                                  max={32}
+                                  placeholder={isMixedAccolade ? 'Mehrere…' : undefined}
+                                  value={sharedAccolade}
+                                  onChange={(e) => {
+                                    if (e.target.value === '') return;
+                                    const val = Math.max(
+                                      1,
+                                      Math.min(32, Number(e.target.value) || 1)
+                                    );
+                                    updateSelectedSystemsGrouping({ accoladeIndex: val });
+                                  }}
+                                  className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono tabular-nums text-slate-900 placeholder:font-sans placeholder:text-slate-400"
+                                />
+                              </div>
+
+                              <div>
+                                <label
+                                  htmlFor="sys-track-input"
+                                  className="block text-[11px] text-slate-600 mb-0.5"
+                                >
+                                  Spur / Stimme:
+                                </label>
+                                <input
+                                  id="sys-track-input"
+                                  type="number"
+                                  min={1}
+                                  max={16}
+                                  placeholder={isMixedTrack ? 'Mehrere…' : undefined}
+                                  value={sharedTrack}
+                                  onChange={(e) => {
+                                    if (e.target.value === '') return;
+                                    const val = Math.max(
+                                      1,
+                                      Math.min(16, Number(e.target.value) || 1)
+                                    );
+                                    updateSelectedSystemsGrouping({ trackIndex: val });
+                                  }}
+                                  className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono tabular-nums text-slate-900 placeholder:font-sans placeholder:text-slate-400"
+                                />
+                              </div>
+                            </div>
+
+                            <div>
+                              <div className="flex items-center justify-between gap-2 mb-0.5">
+                                <label
+                                  htmlFor="sys-partname-input"
+                                  className="block text-[11px] text-slate-600"
+                                >
+                                  Instrument / Name (optional):
+                                </label>
+                                {!isCurrentLocked && (
+                                  <button
+                                    type="button"
+                                    disabled={isDetectingInstruments}
+                                    onClick={detectInstrumentsFromScore}
+                                    title="Instrumentennamen links neben den Zeilen offline erkennen"
+                                    className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:text-blue-900 disabled:text-slate-400 cursor-pointer disabled:cursor-not-allowed shrink-0"
+                                  >
+                                    {isDetectingInstruments ? (
+                                      <Loader2
+                                        className="w-3 h-3 animate-spin"
+                                        aria-hidden="true"
+                                      />
+                                    ) : (
+                                      <ScanText className="w-3 h-3" aria-hidden="true" />
+                                    )}
+                                    <span>
+                                      {isDetectingInstruments ? 'Erkenne…' : 'OCR erkennen'}
+                                    </span>
+                                  </button>
+                                )}
+                              </div>
+                              <InstrumentCombobox
+                                id="sys-partname-input"
+                                disabled={isCurrentLocked}
+                                placeholder={
+                                  isMixedPartName
+                                    ? 'Mehrere Werte… (überschreibt alle)'
+                                    : 'z. B. Violine, Klavier'
+                                }
+                                value={sharedPartName}
+                                onChange={(val) => {
+                                  setInstrumentOcrHint(null);
+                                  updateSelectedSystemsInstrumentName(val);
+                                }}
+                              />
+                              <div className="mt-2 grid grid-cols-1 gap-2">
+                                <div>
+                                  <label
+                                    htmlFor="sys-partabbr-input"
+                                    className="block text-[11px] text-slate-600 mb-1"
+                                    title="Wird für Folgezeilen-Zuordnung und <part-abbreviation> im MusicXML-Export genutzt"
+                                  >
+                                    Abkürzung (MusicXML)
+                                  </label>
+                                  <InstrumentCombobox
+                                    id="sys-partabbr-input"
+                                    mode="abbreviation"
+                                    maxLength={24}
+                                    disabled={isCurrentLocked}
+                                    placeholder={
+                                      isMixedPartAbbr
+                                        ? 'Mehrere Werte… (überschreibt alle)'
+                                        : 'z. B. Fl., Pno., Vl.'
+                                    }
+                                    value={sharedPartAbbr}
+                                    onChange={(val) => {
+                                      setInstrumentOcrHint(null);
+                                      updateSelectedSystemsGrouping({
+                                        partAbbreviation: val,
+                                      });
+                                    }}
+                                  />
+                                </div>
+                                <div>
+                                  <label
+                                    htmlFor="sys-transpose-select"
+                                    className="block text-[11px] text-slate-600 mb-1"
+                                    title="Exportiert <transpose> in MusicXML und transponiert die Audio-Vorschau in Konzertstimmung"
+                                  >
+                                    Transposition (Klang)
+                                  </label>
+                                  <select
+                                    id="sys-transpose-select"
+                                    disabled={isCurrentLocked}
+                                    value={sharedTransposeKey}
+                                    onChange={(e) => {
+                                      if (e.target.value === '__mixed__') return;
+                                      const nextT = parseTransposePresetKey(e.target.value);
+                                      updateSelectedSystemsGrouping({
+                                        transpose: nextT ?? null,
+                                      });
+                                    }}
+                                    className="w-full px-2 py-1 text-xs rounded border border-slate-300 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-slate-100 disabled:text-slate-400"
+                                  >
+                                    {isMixedTranspose && (
+                                      <option value="__mixed__" disabled>
+                                        Mehrere Werte…
+                                      </option>
+                                    )}
+                                    {TRANSPOSE_PRESETS.map((preset) => (
+                                      <option key={preset.key} value={preset.key}>
+                                        {preset.label}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              </div>
+                              {instrumentOcrHint && (
+                                <p className="text-[11px] text-slate-500 mt-1">
+                                  {instrumentOcrHint}
+                                </p>
+                              )}
+                            </div>
+
+                            <div>
+                              <span className="block text-[11px] text-slate-600 mb-1">
+                                Klammer-Typ:
+                              </span>
+                              <div className="grid grid-cols-3 gap-1">
+                                {(
+                                  [
+                                    { id: 'single', label: 'Einzeln' },
+                                    { id: 'bracket', label: '[ Akkolade' },
+                                    { id: 'grand-staff', label: '{ Klavier' },
+                                  ] as const
+                                ).map((opt) => {
+                                  const active = sharedGroupType === opt.id;
+                                  return (
+                                    <button
+                                      key={opt.id}
+                                      type="button"
+                                      onClick={() => {
+                                        if (opt.id === 'grand-staff' && selectedSystems.length >= 2) {
+                                          groupSelectedSystemsAsAccolade(true);
+                                        } else if (
+                                          opt.id === 'bracket' &&
+                                          selectedSystems.length >= 2
+                                        ) {
+                                          groupSelectedSystemsAsAccolade(false);
+                                        } else {
+                                          updateSelectedSystemsGrouping({
+                                            staffGroupType: opt.id,
+                                          });
+                                        }
+                                      }}
+                                      className={`px-1.5 py-1 rounded text-[11px] font-medium border cursor-pointer transition-colors ${
+                                        active
+                                          ? 'bg-emerald-700 text-white border-emerald-700'
+                                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                                      }`}
+                                    >
+                                      {opt.label}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
+                        {selectedSystems.length >= 2 && (
+                          <div className="flex flex-col gap-1.5 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => groupSelectedSystemsAsAccolade(false)}
+                              className="w-full px-2.5 py-1.5 rounded bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 font-medium cursor-pointer"
+                            >
+                              [ Auswahl ({selectedSystems.length}) als Akkolade gruppieren
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => groupSelectedSystemsAsAccolade(true)}
+                              className="w-full px-2.5 py-1.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 font-medium cursor-pointer"
+                            >
+                              {'{'} Als Klavier-Doppelsystem (Grand Staff) koppeln
+                            </button>
+                            </div>
+                          )}
+                        </div>
+                        );
+                      })()}
+                  </div>
+                ) : (
+                  <p className="text-slate-500">
+                    Ziehe die runden weißen Griffe an Zeilen-, Akkoladen- oder Klavierklammern oder ziehe mit Shift einen Auswahlrahmen auf (Strg für Einzel-Umschaltung).
+                  </p>
+                )}
+
+                {/* Accolade Overview */}
+                {session.systems.length > 0 && (() => {
+                  const accMap = new Map<number, GuidedStaffSystem[]>();
+                  session.systems.forEach((s, idx) => {
+                    const aIdx = s.accoladeIndex ?? idx + 1;
+                    const arr = accMap.get(aIdx) ?? [];
+                    arr.push(s);
+                    accMap.set(aIdx, arr);
+                  });
+                  const accEntries = Array.from(accMap.entries()).sort((a, b) => a[0] - b[0]);
+                  const multiCount = accEntries.filter(([, list]) => list.length >= 2).length;
+                  const maxTracks = Math.max(
+                    ...accEntries.map(([, list]) => list.length),
+                    1
+                  );
+
+                  return (
+                    <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-slate-800 tabular-nums">
+                          {multiCount > 0
+                            ? `${accEntries.length} Akkoladen · max. ${maxTracks} Spuren`
+                            : `${session.systems.length} Einzelzeilen`}
+                        </span>
+                        {!isCurrentLocked && multiCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={resetAllSystemGrouping}
+                            className="text-[11px] font-medium text-slate-600 hover:text-red-700 cursor-pointer"
+                          >
+                            Alle lösen
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="space-y-1 max-h-40 overflow-y-auto">
+                        {accEntries.map(([accIdx, list]) => {
+                          const sortedList = [...list].sort(
+                            (a, b) => (a.trackIndex ?? 1) - (b.trackIndex ?? 1)
+                          );
+                          const hasBracket = sortedList.some((s) => s.staffGroupType === 'bracket');
+                          const hasGrand = sortedList.some((s) => s.staffGroupType === 'grand-staff');
+                          const prefixIcon =
+                            hasBracket && hasGrand ? '[{ ' : hasGrand ? '{ ' : hasBracket ? '[ ' : '';
+                          return (
+                            <button
+                              key={`acc-row-${accIdx}`}
+                              type="button"
+                              onClick={() => selectAccoladeSystems(accIdx)}
+                              className="w-full text-left px-2 py-1 rounded hover:bg-slate-50 border border-slate-100 flex items-center justify-between gap-2 cursor-pointer"
+                            >
+                              <span className="font-mono font-medium text-slate-800 shrink-0 tabular-nums">
+                                {list.length >= 2 ? `A${accIdx}` : `Z${accIdx}`}
+                              </span>
+                              <span className="text-[11px] text-slate-600 truncate">
+                                {list.length >= 2
+                                  ? `${prefixIcon}${sortedList
+                                      .map(
+                                        (s) =>
+                                          `${s.staffGroupType === 'grand-staff' ? '{' : s.staffGroupType === 'bracket' ? '[' : ''}S${s.trackIndex ?? 1}${
+                                            s.partName
+                                              ? ` ${s.partName}${s.partAbbreviation ? ` (${s.partAbbreviation})` : ''}`
+                                              : s.partAbbreviation
+                                                ? ` ${s.partAbbreviation}`
+                                                : ''
+                                          }`
+                                      )
+                                      .join(' · ')}`
+                                  : sortedList[0]?.partName
+                                    ? `${sortedList[0].partName}${sortedList[0].partAbbreviation ? ` (${sortedList[0].partAbbreviation})` : ''}`
+                                    : sortedList[0]?.partAbbreviation || 'Einzelzeile'}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
+
+            {/* OMR STEP 2 (UI STEP 3) CONTROLS: Barlines */}
+            {omrStep === 2 && (
+              <div className="space-y-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-700 font-medium tabular-nums">
+                    Taktstriche: {session.barlines.length}
+                  </span>
+                  {session.barlines.length > 0 && (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => selectNeighborBarline(-1)}
+                        className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                      >
+                        ← Vorherige
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => selectNeighborBarline(1)}
+                        className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                      >
+                        Nächste →
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <label
+                  htmlFor="couple-accolade-barlines"
+                  className="flex items-start gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2 cursor-pointer hover:bg-slate-50"
+                  title="Bewegt vertikal ausgerichtete Taktstriche innerhalb derselben Akkolade synchron. Mit Alt-Ziehen lässt sich vorübergehend ein einzelner Taktstrich verschieben."
+                >
+                  <input
+                    id="couple-accolade-barlines"
+                    type="checkbox"
+                    checked={coupleAccoladeBarlines}
+                    onChange={(e) => setCoupleAccoladeBarlines(e.target.checked)}
+                    className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                  />
+                  <span className="leading-snug">
+                    <span className="block font-medium text-slate-800">
+                      Taktstriche der Akkolade koppeln
+                    </span>
+                    <span className="block text-[11px] text-slate-500">
+                      Ausgerichtete Taktstriche gemeinsam ziehen (Alt löst einzeln).
+                    </span>
+                  </span>
+                </label>
+
+                {!isCurrentLocked && toolMode === 'add' && (
+                  <div className="bg-violet-50/80 border border-violet-200 rounded-lg p-3 space-y-2">
+                    <span className="block font-semibold text-violet-950">
+                      + Eingabe-Werkzeug
+                    </span>
+                    <div className="space-y-1">
+                      <label htmlFor="bar-kind-preset" className="block text-violet-900/80">
+                        Taktstrich-Typ (bleibt aktiv):
+                      </label>
+                      <select
+                        id="bar-kind-preset"
+                        value={barlineInputPreset}
+                        onChange={(e) => setBarlineInputPreset(e.target.value as BarlineKind)}
+                        className="w-full bg-white border border-violet-200 rounded-md px-2.5 py-1.5 text-slate-800"
+                      >
+                        {(Object.keys(BARLINE_LABELS) as BarlineKind[]).map((k) => (
+                          <option key={k} value={k}>
+                            {BARLINE_LABELS[k]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
+
+                {toolMode !== 'add' && selectedBarlines.length > 0 ? (
+                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-slate-800 tabular-nums">
+                        {selectedBarlines.length === 1 && selectedBarline
+                          ? `Position X: ${selectedBarline.x} px`
+                          : `${selectedBarlines.length} Taktstriche ausgewählt`}
+                      </span>
+                    </div>
+                    {(() => {
+                      const aligned = findAlignedAccoladeBarlines(
+                        session.systems,
+                        session.barlines,
+                        selectedBarlineIds
+                      );
+                      if (aligned.length <= selectedBarlines.length) return null;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const ids = aligned.map((b) => b.id);
+                            setSelectedBarlineIds(ids);
+                            if (ids[0]) setAnchorBarlineId(ids[0]);
+                          }}
+                          className="w-full px-2.5 py-1 rounded bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 font-medium cursor-pointer text-[11px]"
+                        >
+                          Alle {aligned.length} ausgerichteten Taktstriche wählen
+                        </button>
+                      );
+                    })()}
+                    <div className="space-y-1">
+                      <label htmlFor="bar-kind" className="block text-slate-600">
+                        {selectedBarlines.length > 1 ? 'Taktstrich-Typ (für alle)' : 'Taktstrich-Typ'}
+                      </label>
+                      <select
+                        id="bar-kind"
+                        disabled={isCurrentLocked}
+                        value={
+                          selectedBarlines.every((b) => b.kind === selectedBarlines[0].kind)
+                            ? selectedBarlines[0].kind
+                            : ''
+                        }
+                        onChange={(e) => {
+                          if (!e.target.value) return;
+                          updateSelectedBarlinesKind(e.target.value as BarlineKind);
+                        }}
+                        className="w-full bg-white border border-slate-300 rounded-md px-2.5 py-1.5 text-slate-800"
+                      >
+                        {!selectedBarlines.every((b) => b.kind === selectedBarlines[0].kind) && (
+                          <option value="">Gemischte Typen — wählen…</option>
+                        )}
+                        {(Object.keys(BARLINE_LABELS) as BarlineKind[]).map((k) => (
+                          <option key={k} value={k}>
+                            {BARLINE_LABELS[k]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                ) : toolMode !== 'add' ? (
+                  <p className="text-slate-500">
+                    Ziehe einen Taktstrich entlang der Notenzeile oder klicke ihn an (Strg/Shift für Mehrfachauswahl, Alt löst die Kopplung).
+                  </p>
+                ) : null}
+              </div>
+            )}
+
+            {/* OMR STEP 3 (UI STEP 4) CONTROLS: Clefs */}
+            {omrStep === 3 && (() => {
+              const hasClefSelection = selectedClefSystemIds.length > 0;
+              const targetSystems = hasClefSelection
+                ? session.systems.filter((sys) => selectedClefSystemIds.includes(sys.id))
+                : session.systems;
+              const targetClefs = targetSystems.map(
+                (sys) => session.clefs.find((c) => c.systemId === sys.id)?.clef ?? null
+              );
+              const nonNullClefs = targetClefs.filter((c): c is ClefType => c !== null);
+              const uniqueClefs = Array.from(new Set(nonNullClefs));
+              const allAssigned = targetSystems.length > 0 && nonNullClefs.length === targetSystems.length;
+              const allMatch = allAssigned && uniqueClefs.length === 1;
+              const hasMultiAcc = session.systems.some((other) => {
+                const aIdx = other.accoladeIndex;
+                return (
+                  aIdx !== undefined &&
+                  session.systems.filter((x) => x.accoladeIndex === aIdx).length >= 2
+                );
+              });
+
+              return (
+                <div className="space-y-3 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-slate-700 tabular-nums">
+                      Notenschlüssel: {session.clefs.length}
+                    </span>
+                    {session.systems.length > 0 && (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => selectNeighborClef(-1)}
+                          className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                        >
+                          ← Vorherige
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => selectNeighborClef(1)}
+                          className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                        >
+                          Nächste →
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2.5">
+                    <div>
+                      <span className="block font-semibold text-slate-800 mb-1.5">
+                        {hasClefSelection
+                          ? `Für ausgewählte Zeilen übernehmen (${targetSystems.length})`
+                          : session.systems.length > 1
+                            ? 'Für alle Zeilen übernehmen'
+                            : 'Notenschlüssel'}
+                      </span>
+                      <ClefIconBar
+                        ariaLabel={
+                          hasClefSelection
+                            ? `Notenschlüssel für ${targetSystems.length} ausgewählte Zeilen`
+                            : 'Notenschlüssel für alle Zeilen'
+                        }
+                        disabled={isCurrentLocked || targetSystems.length === 0}
+                        value={allMatch ? uniqueClefs[0] : ''}
+                        onChange={(nextClef) =>
+                          updateClefs(
+                            nextClef,
+                            hasClefSelection ? selectedClefSystemIds : undefined
+                          )
+                        }
+                      />
+                      {!allMatch && (
+                        <p className="text-[11px] text-slate-500 mt-1">
+                          {uniqueClefs.length > 1
+                            ? `Unterschiedlich (${uniqueClefs.length} Schlüssel) — Symbol zum Angleichen wählen`
+                            : 'Noch kein Schlüssel zugewiesen — Symbol wählen'}
+                        </p>
+                      )}
+                    </div>
+
+                    {session.systems.length > 1 && (
+                      <div className="space-y-1.5 pt-1 border-t border-slate-200">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="block font-semibold text-slate-800">
+                            {hasClefSelection
+                              ? `Ausgewählte Notenschlüssel (${targetSystems.length} von ${session.systems.length}):`
+                              : 'Notenschlüssel je Instrument / Zeile:'}
+                          </span>
+                          {hasClefSelection && (
+                            <button
+                              type="button"
+                              onClick={() => handleSelectClef(null)}
+                              className="text-[11px] font-medium text-blue-700 hover:text-blue-900 underline cursor-pointer shrink-0"
+                            >
+                              Alle Zeilen anzeigen
+                            </button>
+                          )}
+                        </div>
+                        <div className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5">
+                          {targetSystems.map((sys) => {
+                            const idx = session.systems.findIndex((s) => s.id === sys.id);
+                            const existing = session.clefs.find((c) => c.systemId === sys.id);
+                            const isSel = selectedClefSystemIds.includes(sys.id);
+                            const sysLabel = hasMultiAcc
+                              ? `A${sys.accoladeIndex ?? idx + 1}·S${sys.trackIndex ?? 1}${
+                                  sys.partName ? ` · ${sys.partName}` : ''
+                                }`
+                              : sys.partName
+                                ? `Zeile ${idx + 1} · ${sys.partName}`
+                                : `Zeile ${idx + 1}`;
+                            return (
+                              <div
+                                key={sys.id}
+                                onClick={() => handleSelectClef(sys.id)}
+                                className={`flex items-center justify-between gap-2 border rounded-md px-2 py-1.5 cursor-pointer transition-colors ${
+                                  isSel
+                                    ? 'bg-red-50/70 border-red-300'
+                                    : 'bg-white border-slate-200 hover:border-slate-300'
+                                }`}
+                              >
+                                <span
+                                  className="text-[11px] font-medium text-slate-700 truncate"
+                                  title={sysLabel}
+                                >
+                                  {sysLabel}
+                                </span>
+                                <ClefIconBar
+                                  compact
+                                  ariaLabel={`Notenschlüssel für ${sysLabel}`}
+                                  disabled={isCurrentLocked}
+                                  value={existing?.clef ?? ''}
+                                  onChange={(nextClef) => updateClefForSystem(sys.id, nextClef)}
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  {!hasClefSelection && session.systems.length > 1 && (
+                    <p className="text-[11px] text-slate-500">
+                      Klicke einen Notenschlüssel im Blatt an (oder Shift + Rahmen), um die Liste zu filtern oder entlang der Notenlinien zu verschieben.
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* OMR STEP 4 (UI STEP 5) CONTROLS: Key Signatures (Tonart / Generalvorzeichen) */}
+            {omrStep === 4 && (() => {
+              const hasKeySelection = selectedKeyBoxSystemIds.length > 0;
+              const targetSystems = hasKeySelection
+                ? session.systems.filter((sys) => selectedKeyBoxSystemIds.includes(sys.id))
+                : session.systems;
+              const sysFifthsList = targetSystems.map((sys) =>
+                getSystemKeyFifths(sys.id, session.keyBoxes, session.keyFifths)
+              );
+              const uniqueFifths = Array.from(new Set(sysFifthsList));
+              const allMatch = uniqueFifths.length <= 1;
+              const hasMultiAcc = session.systems.some((other) => {
+                const aIdx = other.accoladeIndex;
+                return (
+                  aIdx !== undefined &&
+                  session.systems.filter((x) => x.accoladeIndex === aIdx).length >= 2
+                );
+              });
+
+              return (
+                <div className="space-y-3 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-slate-700 tabular-nums">
+                      Tonarten: {session.systems.length}
+                    </span>
+                    {session.systems.length > 0 && (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => selectNeighborKeyBox(-1)}
+                          className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                        >
+                          ← Vorherige
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => selectNeighborKeyBox(1)}
+                          className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                        >
+                          Nächste →
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-3 space-y-2.5">
+                    <div>
+                      <label
+                        htmlFor="key-sig-count"
+                        className="block font-semibold text-amber-950 mb-1.5"
+                      >
+                        {hasKeySelection
+                          ? `Für ausgewählte Zeilen übernehmen (${targetSystems.length})`
+                          : session.systems.length > 1
+                            ? 'Für alle Zeilen übernehmen'
+                            : 'Tonart / Generalvorzeichen'}
+                      </label>
+                      <KeySignatureControl
+                        inputId="key-sig-count"
+                        ariaLabel={
+                          hasKeySelection
+                            ? `Tonart für ${targetSystems.length} ausgewählte Zeilen`
+                            : 'Tonart für alle Zeilen'
+                        }
+                        disabled={isCurrentLocked}
+                        value={allMatch ? (uniqueFifths[0] ?? session.keyFifths) : ''}
+                        onChange={(nextFifths) =>
+                          updateKeyFifths(
+                            nextFifths,
+                            hasKeySelection ? selectedKeyBoxSystemIds : undefined
+                          )
+                        }
+                      />
+                      {!allMatch ? (
+                        <p className="text-[11px] text-amber-900/80 mt-1">
+                          Unterschiedlich ({uniqueFifths.length} Tonarten) — Symbol oder Zahl zum Angleichen wählen
+                        </p>
+                      ) : (
+                        <p className="text-[10px] text-slate-500 mt-1">
+                          Positive Werte = Kreuze (♯), negative Werte = b (♭), 0 = C-Dur / a-Moll.
+                        </p>
+                      )}
+                    </div>
+
+                    {session.systems.length > 1 && (
+                      <div className="space-y-1.5 pt-1 border-t border-amber-200/80">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="block font-semibold text-amber-950">
+                            {hasKeySelection
+                              ? `Tonart für ausgewählte Zeilen (${targetSystems.length} von ${session.systems.length}):`
+                              : 'Tonart je Instrument / Zeile:'}
+                          </span>
+                          {hasKeySelection && (
+                            <button
+                              type="button"
+                              onClick={() => handleSelectKeyBox(null)}
+                              className="text-[11px] font-medium text-amber-900 hover:text-amber-950 underline cursor-pointer shrink-0"
+                            >
+                              Alle Zeilen anzeigen
+                            </button>
+                          )}
+                        </div>
+                        <div className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5">
+                          {targetSystems.map((sys) => {
+                            const idx = session.systems.findIndex((s) => s.id === sys.id);
+                            const sysFifths = getSystemKeyFifths(
+                              sys.id,
+                              session.keyBoxes,
+                              session.keyFifths
+                            );
+                            const isKeySel = selectedKeyBoxSystemIds.includes(sys.id);
+                            const sysLabel = hasMultiAcc
+                              ? `A${sys.accoladeIndex ?? idx + 1}·S${sys.trackIndex ?? 1}${
+                                  sys.partName ? ` · ${sys.partName}` : ''
+                                }`
+                              : sys.partName
+                                ? `Zeile ${idx + 1} · ${sys.partName}`
+                                : `Zeile ${idx + 1}`;
+                            return (
+                              <div
+                                key={`key-sys-${sys.id}`}
+                                onClick={() => handleSelectKeyBox(sys.id)}
+                                className={`flex items-center justify-between gap-2 rounded-md px-2 py-1.5 border cursor-pointer transition-colors ${
+                                  isKeySel
+                                    ? 'bg-red-50/70 border-red-300'
+                                    : 'bg-white border-amber-200/90 hover:border-amber-400'
+                                }`}
+                              >
+                                <span
+                                  className="text-[11px] font-medium text-slate-700 truncate"
+                                  title={`${sysLabel}: ${formatKeySignatureLabel(sysFifths)}`}
+                                >
+                                  {sysLabel}
+                                </span>
+                                <KeySignatureControl
+                                  compact
+                                  ariaLabel={`Tonart für ${sysLabel}`}
+                                  disabled={isCurrentLocked}
+                                  value={sysFifths}
+                                  onChange={(nextFifths) =>
+                                    updateKeyFifthsForSystem(sys.id, nextFifths)
+                                  }
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  {!hasKeySelection && session.systems.length > 1 && (
+                    <p className="text-[11px] text-slate-500">
+                      Klicke einen Tonart-Bereich im Blatt an (oder Shift + Rahmen), um die Liste zu filtern.
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* OMR STEP 5 (UI STEP 6) CONTROLS: Time Signature */}
+            {omrStep === 5 && (() => {
+              const effMap = resolveEffectiveTimeSignaturesBySystem(
+                session.systems,
+                session.timeSignature,
+                session.timeSignatures
+              );
+              const hasTsSelection = selectedTimeSignatureSystemIds.length > 0;
+              const targetSystems = hasTsSelection
+                ? session.systems.filter((sys) => selectedTimeSignatureSystemIds.includes(sys.id))
+                : session.systems;
+              const targetEntries = targetSystems.map(
+                (sys) => effMap.get(sys.id) ?? { ...session.timeSignature, systemId: sys.id }
+              );
+              const uniqueBeats = Array.from(new Set(targetEntries.map((e) => e.beats)));
+              const uniqueBeatTypes = Array.from(new Set(targetEntries.map((e) => e.beatType)));
+              const beatsMatch = uniqueBeats.length <= 1;
+              const beatTypesMatch = uniqueBeatTypes.length <= 1;
+              const hasMultiAcc = session.systems.some((other) => {
+                const aIdx = other.accoladeIndex;
+                return (
+                  aIdx !== undefined &&
+                  session.systems.filter((x) => x.accoladeIndex === aIdx).length >= 2
+                );
+              });
+
+              const tsSourceLabel = (ts: GuidedTimeSignature) =>
+                ts.cleared
+                  ? 'Entfernt'
+                  : ts.detectedBy === 'header-cv'
+                    ? 'Notenbild'
+                    : ts.detectedBy === 'manual'
+                      ? 'Manuell'
+                      : ts.detectedBy === 'inherited'
+                        ? 'Übernommen'
+                        : 'Analyse';
+
+              return (
+                <div className="space-y-3 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-slate-700 tabular-nums">
+                      Taktangaben: {session.systems.length}
+                    </span>
+                    {session.systems.length > 0 && (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => selectNeighborTimeSignature(-1)}
+                          className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                        >
+                          ← Vorherige
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => selectNeighborTimeSignature(1)}
+                          className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                        >
+                          Nächste →
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <div className="bg-violet-50/70 border border-violet-200 rounded-lg p-3 space-y-2.5">
+                    <span className="block font-semibold text-violet-950">
+                      {hasTsSelection
+                        ? `Für ausgewählte Zeilen übernehmen (${targetSystems.length})`
+                        : session.systems.length > 1
+                          ? 'Für alle Zeilen übernehmen'
+                          : session.timeSignature.cleared
+                            ? 'Taktangabe entfernt (Standard/Manuell wählbar)'
+                            : `Erkannte Taktangabe (${tsSourceLabel(session.timeSignature)})`}
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label htmlFor="ts-beats" className="block text-slate-600 mb-1">
+                          Zähler
+                        </label>
+                        <select
+                          id="ts-beats"
+                          disabled={isCurrentLocked}
+                          value={beatsMatch ? String(uniqueBeats[0] ?? session.timeSignature.beats) : ''}
+                          onChange={(e) => {
+                            if (e.target.value === '') return;
+                            updateTimeSignatures(
+                              { beats: Number(e.target.value) },
+                              hasTsSelection ? selectedTimeSignatureSystemIds : undefined
+                            );
+                          }}
+                          className="w-full bg-white border border-violet-300 rounded px-2 py-1.5 font-mono"
+                        >
+                          {!beatsMatch && <option value="">Unterschiedlich</option>}
+                          {[2, 3, 4, 5, 6, 7, 9, 12].map((b) => (
+                            <option key={b} value={b}>
+                              {b}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor="ts-type" className="block text-slate-600 mb-1">
+                          Nenner
+                        </label>
+                        <select
+                          id="ts-type"
+                          disabled={isCurrentLocked}
+                          value={
+                            beatTypesMatch
+                              ? String(uniqueBeatTypes[0] ?? session.timeSignature.beatType)
+                              : ''
+                          }
+                          onChange={(e) => {
+                            if (e.target.value === '') return;
+                            updateTimeSignatures(
+                              { beatType: Number(e.target.value) },
+                              hasTsSelection ? selectedTimeSignatureSystemIds : undefined
+                            );
+                          }}
+                          className="w-full bg-white border border-violet-300 rounded px-2 py-1.5 font-mono"
+                        >
+                          {!beatTypesMatch && <option value="">Unterschiedlich</option>}
+                          {[2, 4, 8, 16].map((bt) => (
+                            <option key={bt} value={bt}>
+                              {bt}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    {session.systems.length > 1 && (
+                      <div className="space-y-1.5 pt-1 border-t border-violet-200/80">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="block font-semibold text-violet-950">
+                            {hasTsSelection
+                              ? `Taktangabe für ausgewählte Zeilen (${targetSystems.length} von ${session.systems.length}):`
+                              : 'Taktangabe je Zeile:'}
+                          </span>
+                          {hasTsSelection && (
+                            <button
+                              type="button"
+                              onClick={() => handleSelectTimeSignature(null)}
+                              className="text-[11px] font-medium text-violet-900 hover:text-violet-950 underline cursor-pointer shrink-0"
+                            >
+                              Alle Zeilen anzeigen
+                            </button>
+                          )}
+                        </div>
+                        <div className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5">
+                          {targetSystems.map((sys) => {
+                            const idx = session.systems.findIndex((s) => s.id === sys.id);
+                            const eff = effMap.get(sys.id);
+                            const rawTs = (session.timeSignatures ?? []).find(
+                              (t) => t.systemId === sys.id
+                            );
+                            const tsSource = rawTs ?? eff?.source ?? session.timeSignature;
+                            const tsBeats = eff?.beats ?? session.timeSignature.beats;
+                            const tsBeatType = eff?.beatType ?? session.timeSignature.beatType;
+                            const isTsSel = selectedTimeSignatureSystemIds.includes(sys.id);
+                            const sysLabel = hasMultiAcc
+                              ? `A${sys.accoladeIndex ?? idx + 1}·S${sys.trackIndex ?? 1}${
+                                  sys.partName ? ` · ${sys.partName}` : ''
+                                }`
+                              : sys.partName
+                                ? `Zeile ${idx + 1} · ${sys.partName}`
+                                : `Zeile ${idx + 1}`;
+                            return (
+                              <div
+                                key={`ts-sys-${sys.id}`}
+                                onClick={() => handleSelectTimeSignature(sys.id)}
+                                className={`flex items-center justify-between gap-2 rounded-md px-2 py-1.5 border cursor-pointer transition-colors ${
+                                  isTsSel
+                                    ? 'bg-red-50/70 border-red-300'
+                                    : 'bg-white border-violet-200/90 hover:border-violet-400'
+                                }`}
+                              >
+                                <div className="min-w-0">
+                                  <span
+                                    className="block text-[11px] font-medium text-slate-700 truncate"
+                                    title={sysLabel}
+                                  >
+                                    {sysLabel}
+                                  </span>
+                                  <span className="block text-[10px] text-slate-500">
+                                    {tsSourceLabel(tsSource)}
+                                  </span>
+                                </div>
+                                <div
+                                  className="flex items-center gap-1 shrink-0"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <select
+                                    aria-label={`Zähler für ${sysLabel}`}
+                                    disabled={isCurrentLocked}
+                                    value={tsBeats}
+                                    onChange={(e) =>
+                                      updateTimeSignatures(
+                                        { beats: Number(e.target.value) },
+                                        [sys.id]
+                                      )
+                                    }
+                                    className="bg-white border border-slate-300 rounded px-1.5 py-1 text-[11px] font-mono text-slate-900"
+                                  >
+                                    {[2, 3, 4, 5, 6, 7, 9, 12].map((b) => (
+                                      <option key={b} value={b}>
+                                        {b}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <span className="text-slate-400 font-mono">/</span>
+                                  <select
+                                    aria-label={`Nenner für ${sysLabel}`}
+                                    disabled={isCurrentLocked}
+                                    value={tsBeatType}
+                                    onChange={(e) =>
+                                      updateTimeSignatures(
+                                        { beatType: Number(e.target.value) },
+                                        [sys.id]
+                                      )
+                                    }
+                                    className="bg-white border border-slate-300 rounded px-1.5 py-1 text-[11px] font-mono text-slate-900"
+                                  >
+                                    {[2, 4, 8, 16].map((bt) => (
+                                      <option key={bt} value={bt}>
+                                        {bt}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {session.noteheads.length > 0 || (session.rests ?? []).length > 0 ? (
+                    <div className="border border-slate-200 rounded-lg max-h-40 overflow-y-auto divide-y divide-slate-100">
+                      {measureAnalysis.measures.map((m, idx) => {
+                        const expB = m.expectedBeats ?? measureAnalysis.expectedBeats;
+                        return (
+                          <button
+                            key={`${m.systemId}-${m.measureNumber}-${idx}`}
+                            type="button"
+                            onClick={() => focusPoint(m.midX, m.badgeY + 40)}
+                            className="w-full px-3 py-1.5 flex items-center justify-between tabular-nums hover:bg-slate-50 text-left cursor-pointer"
+                          >
+                            <span className="text-slate-700 font-mono truncate pr-2">
+                              {m.isPickup ? 'Auftakt' : `Takt ${m.measureNumber}`}
+                              {measureAnalysis.hasMultiTrack
+                                ? ` · A${m.accoladeIndex}·S${m.trackIndex}${m.partName ? ` ${m.partName}` : ''}`
+                                : ''}
+                            </span>
+                            <span className={m.ok ? 'text-emerald-700 font-medium shrink-0' : 'text-amber-700 font-medium shrink-0'}>
+                              {m.missingSegment
+                                ? 'Fehlender Taktstrich'
+                                : m.hasVoice2
+                                  ? `St.1: ${m.voice1Beats}/${expB} · St.2: ${m.voice2Beats}/${expB}`
+                                  : m.isPickup
+                                    ? `${m.voice1Beats} / ${expB} Schläge (Auftakt)`
+                                    : `${m.voice1Beats} / ${expB} Schläge`}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-slate-500">
+                      Notenköpfe und Pausen werden in den nächsten Schritten erkannt; die Schlagzahl-Prüfung je Takt folgt anschließend in Schritt 13 (Kontrolle).
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* OMR STEPS 6, 7, 11 (UI STEPS 7, 8, 12) NOTEHEAD, BEAM & LOCAL ACCIDENTAL INSPECTOR */}
+            {(omrStep === 6 || omrStep === 7 || omrStep === 11) && !isHarmonyStep && (
+              <div className="space-y-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium text-slate-700 tabular-nums">
+                    {omrStep === 7
+                      ? `Notenköpfe: ${session.noteheads.length} · Balken: ${(session.beams ?? []).length} · Punktiert: ${session.noteheads.filter((n) => n.dots > 0).length}`
+                      : `Notenköpfe: ${session.noteheads.length}`}
+                  </span>
+                  {session.noteheads.length > 0 && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => selectNeighborNotehead(-1)}
+                        className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                      >
+                        ← Vorherige
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => selectNeighborNotehead(1)}
+                        className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                      >
+                        Nächste →
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {omrStep === 7 && !isCurrentLocked && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStemAddToolKind('beam');
+                        setToolMode('add');
+                      }}
+                      className={`px-2.5 py-1 rounded border text-[11px] font-medium cursor-pointer ${
+                        toolMode === 'add' && stemAddToolKind === 'beam'
+                          ? 'bg-violet-700 text-white border-violet-700'
+                          : 'bg-violet-50 text-violet-900 border-violet-200 hover:bg-violet-100'
+                      }`}
+                    >
+                      + Balken (Start → Ende)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={applyNotationRuleBeaming}
+                      title="Verbindet zusammenhängende 1/8- und 1/16-Fähnchen im selben Schlag nach Notationsregeln zu Balken"
+                      className="px-2.5 py-1 rounded border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-[11px] font-medium cursor-pointer"
+                    >
+                      Fähnchen → Balken (Regeln)
+                    </button>
+                  </div>
+                )}
+
+                {omrStep === 7 && !isCurrentLocked && toolMode === 'add' && (
+                  <div className="bg-violet-50/80 border border-violet-200 rounded-lg p-3 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-violet-950">
+                        + Eingabe-Werkzeug
+                      </span>
+                      {stemAddToolKind === 'beam' && pendingBeamStartNoteId && (
+                        <button
+                          type="button"
+                          onClick={() => setPendingBeamStartNoteId(null)}
+                          className="text-[11px] text-violet-700 hover:underline cursor-pointer"
+                        >
+                          Zurücksetzen
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setStemAddToolKind('stem')}
+                        className={`py-1 px-2 rounded border text-center cursor-pointer ${
+                          stemAddToolKind === 'stem'
+                            ? 'bg-violet-700 text-white border-violet-700'
+                            : 'bg-white border-violet-200 text-slate-700'
+                        }`}
+                      >
+                        Notenwert
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setStemAddToolKind('beam')}
+                        className={`py-1 px-2 rounded border text-center cursor-pointer ${
+                          stemAddToolKind === 'beam'
+                            ? 'bg-violet-700 text-white border-violet-700'
+                            : 'bg-white border-violet-200 text-slate-700'
+                        }`}
+                      >
+                        Notenbalken
+                      </button>
+                    </div>
+
+                    {stemAddToolKind === 'beam' ? (
+                      <>
+                        <div>
+                          <span className="block text-violet-900/80 mb-1">
+                            Balken-Stufe (Start- & Endnote anklicken):
+                          </span>
+                          <div className="grid grid-cols-2 gap-1">
+                            {([1, 2] as const).map((lvl) => (
+                              <button
+                                key={lvl}
+                                type="button"
+                                onClick={() =>
+                                  setBeamInputPreset((p) => ({ ...p, beamLevel: lvl }))
+                                }
+                                className={`py-1 px-2 rounded border text-center cursor-pointer ${
+                                  beamInputPreset.beamLevel === lvl
+                                    ? 'bg-violet-700 text-white border-violet-700'
+                                    : 'bg-white border-violet-200 text-slate-700'
+                                }`}
+                              >
+                                {lvl === 1 ? 'Einfach (1/8)' : 'Doppelt (1/16)'}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <div>
+                          <span className="block text-violet-900/80 mb-1">Hals-Ausrichtung:</span>
+                          <div className="grid grid-cols-3 gap-1">
+                            {(
+                              [
+                                ['auto', 'Auto'],
+                                ['up', 'Oben ↑'],
+                                ['down', 'Unten ↓'],
+                              ] as const
+                            ).map(([side, label]) => (
+                              <button
+                                key={side}
+                                type="button"
+                                onClick={() =>
+                                  setBeamInputPreset((p) => ({ ...p, stemSide: side }))
+                                }
+                                className={`py-1 px-1.5 rounded border text-center cursor-pointer ${
+                                  beamInputPreset.stemSide === side
+                                    ? 'bg-violet-700 text-white border-violet-700'
+                                    : 'bg-white border-violet-200 text-slate-700'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div>
+                          <span className="block text-violet-900/80 mb-1">Notenwert:</span>
+                          <div className="grid grid-cols-7 gap-1">
+                            {(
+                              [
+                                ['whole', '1/1'],
+                                ['half', '1/2'],
+                                ['quarter', '1/4'],
+                                ['eighth', '1/8'],
+                                ['16th', '1/16'],
+                                ['32nd', '1/32'],
+                                ['64th', '1/64'],
+                              ] as [NoteType, string][]
+                            ).map(([val, label]) => (
+                              <button
+                                key={val}
+                                type="button"
+                                onClick={() =>
+                                  setStemInputPreset((p) => ({ ...p, noteType: val }))
+                                }
+                                className={`py-1 px-0.5 rounded border text-center text-[11px] font-medium cursor-pointer ${
+                                  stemInputPreset.noteType === val
+                                    ? 'bg-violet-700 text-white border-violet-700'
+                                    : 'bg-white border-violet-200 text-slate-700'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <span className="block text-violet-900/80 mb-1">Stimme:</span>
+                          <div className="grid grid-cols-4 gap-1">
+                            {([1, 2, 3, 4] as VoiceNumber[]).map((v) => {
+                              const active = stemInputPreset.voices.includes(v);
+                              const arrow = v === 1 || v === 3 ? '↑' : '↓';
+                              return (
+                                <button
+                                  key={v}
+                                  type="button"
+                                  aria-pressed={active}
+                                  onClick={() =>
+                                    setStemInputPreset((p) => {
+                                      if (p.voices.includes(v)) {
+                                        const next = p.voices.filter((cv) => cv !== v);
+                                        return { ...p, voices: next.length > 0 ? next : p.voices };
+                                      }
+                                      return {
+                                        ...p,
+                                        voices: [...p.voices, v].sort((a, b) => a - b) as VoiceNumber[],
+                                      };
+                                    })
+                                  }
+                                  className={`py-1 px-1.5 rounded border text-center font-medium cursor-pointer ${
+                                    active
+                                      ? 'bg-violet-700 text-white border-violet-700'
+                                      : 'bg-white border-violet-200 text-slate-700'
+                                  }`}
+                                >
+                                  {v} {arrow}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div>
+                          <span className="block text-violet-900/80 mb-1">Punktierung:</span>
+                          <div className="grid grid-cols-4 gap-1">
+                            {(
+                              [
+                                [undefined, 'Behalten'],
+                                [0, 'Ohne'],
+                                [1, '·'],
+                                [2, '··'],
+                              ] as Array<[0 | 1 | 2 | undefined, string]>
+                            ).map(([dotVal, label]) => (
+                              <button
+                                key={String(dotVal)}
+                                type="button"
+                                onClick={() =>
+                                  setStemInputPreset((p) => ({ ...p, dots: dotVal }))
+                                }
+                                className={`py-1 px-1 rounded border text-center font-medium cursor-pointer ${
+                                  stemInputPreset.dots === dotVal
+                                    ? 'bg-violet-700 text-white border-violet-700'
+                                    : 'bg-white border-violet-200 text-slate-700'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <span className="block text-violet-900/80 mb-1">
+                            Halsseite am Notenkopf (Sekunden im Akkord):
+                          </span>
+                          <div className="grid grid-cols-3 gap-1">
+                            {(
+                              [
+                                ['auto', 'Standard'],
+                                ['left', 'Links'],
+                                ['right', 'Rechts'],
+                              ] as const
+                            ).map(([side, label]) => (
+                              <button
+                                key={side}
+                                type="button"
+                                onClick={() =>
+                                  setStemInputPreset((p) => ({ ...p, stemSide: side }))
+                                }
+                                className={`py-1 px-1.5 rounded border text-center font-medium cursor-pointer ${
+                                  (stemInputPreset.stemSide ?? 'auto') === side
+                                    ? 'bg-violet-700 text-white border-violet-700'
+                                    : 'bg-white border-violet-200 text-slate-700'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <p className="text-[11px] text-violet-900/75">
+                          Halsrichtung ergibt sich aus der Stimme (1/3 ↑, 2/4 ↓). Aufeinanderfolgende 1/8–1/64 im selben Schlag werden automatisch verbalkt.
+                        </p>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {omrStep === 11 && !isCurrentLocked && toolMode === 'add' && (
+                  <div className="bg-violet-50/80 border border-violet-200 rounded-lg p-3 space-y-2">
+                    <span className="block font-semibold text-violet-950">
+                      Eingabe-Voreinstellung (+ Klick auf Notenkopf)
+                    </span>
+                    <div className="grid grid-cols-4 gap-1">
+                      {(
+                        [
+                          ['none', 'Tonart'],
+                          ['sharp', '♯'],
+                          ['flat', '♭'],
+                          ['natural', '♮'],
+                        ] as const
+                      ).map(([acc, label]) => (
+                        <button
+                          key={acc}
+                          type="button"
+                          onClick={() => setAccidentalInputPreset(acc)}
+                          className={`py-1 px-2 rounded border text-center cursor-pointer ${
+                            accidentalInputPreset === acc
+                              ? 'bg-violet-700 text-white border-violet-700'
+                              : 'bg-white border-violet-200 text-slate-700'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {omrStep === 7 && toolMode !== 'add' && selectedBeams.length > 0 && (
+                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-800 tabular-nums">
+                        {selectedBeams.length === 1 && selectedBeam
+                          ? `Notenbalken (${selectedBeam.noteIds.length} Noten · ${
+                              selectedBeam.beamLevel === 2 ? '1/16' : '1/8'
+                            })`
+                          : `${selectedBeams.length} Notenbalken ausgewählt`}
+                      </span>
+                    </div>
+                    {!isCurrentLocked && (
+                      <>
+                        <div>
+                          <span className="block text-slate-600 mb-1">Balken-Stufe (Notenlänge):</span>
+                          <div className="grid grid-cols-2 gap-1">
+                            {([1, 2] as const).map((lvl) => (
+                              <button
+                                key={lvl}
+                                type="button"
+                                onClick={() => updateSelectedBeamsLevel(lvl)}
+                                className={`py-1 px-2 rounded border text-center cursor-pointer ${
+                                  selectedBeams.every((b) => b.beamLevel === lvl)
+                                    ? 'bg-emerald-700 text-white border-emerald-700'
+                                    : 'bg-white border-slate-300 text-slate-700'
+                                }`}
+                              >
+                                {lvl === 1 ? 'Einfach (1/8)' : 'Doppelt (1/16)'}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <div>
+                          <span className="block text-slate-600 mb-1">Hals-Ausrichtung:</span>
+                          <div className="grid grid-cols-2 gap-1">
+                            {(
+                              [
+                                ['up', 'Hälse Oben ↑'],
+                                ['down', 'Hälse Unten ↓'],
+                              ] as const
+                            ).map(([side, label]) => (
+                              <button
+                                key={side}
+                                type="button"
+                                onClick={() => flipSelectedBeamsSide(side)}
+                                className={`py-1 px-2 rounded border text-center cursor-pointer ${
+                                  selectedBeams.every((b) => b.stemSide === side)
+                                    ? 'bg-blue-700 text-white border-blue-700'
+                                    : 'bg-white border-slate-300 text-slate-700'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <p className="text-[11px] text-slate-500">
+                          Ziehe die runden Endpunkte am Balken vertikal, um alle verbundenen Hälse gemeinsam auszurichten.
+                        </p>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {toolMode !== 'add' && selectedNoteheads.length > 0 ? (
+                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-800 tabular-nums">
+                        {selectedNoteheads.length === 1 && selectedNotehead ? (
+                          <>
+                            {omrStep >= 11
+                              ? `Endgültig: ${formatPitchLabel(selectedNotehead.finalPitch)}`
+                              : `Tonhöhe: ${formatPitchLabel(selectedNotehead.finalPitch ?? selectedNotehead.preliminaryPitch)}`}
+                            {omrStep !== 6 && (
+                              <>
+                                {' · '}
+                                {NOTE_TYPE_DE[selectedNotehead.noteType]}
+                                {selectedNotehead.dots > 0 ? '.'.repeat(selectedNotehead.dots) : ''}
+                              </>
+                            )}
+                          </>
+                        ) : (
+                          `${selectedNoteheads.length} Notenköpfe ausgewählt`
+                        )}
+                      </span>
+                    </div>
+
+                    {omrStep === 6 && !isCurrentLocked && (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-600">Linienstufe (Position):</span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateSelectedNoteheads((nh) => ({
+                                  staffPos: Math.max(-8, nh.staffPos - 1),
+                                }))
+                              }
+                              className="px-2 py-0.5 bg-white border border-slate-300 rounded cursor-pointer"
+                            >
+                              Tiefer ↓
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateSelectedNoteheads((nh) => ({
+                                  staffPos: Math.min(16, nh.staffPos + 1),
+                                }))
+                              }
+                              className="px-2 py-0.5 bg-white border border-slate-300 rounded cursor-pointer"
+                            >
+                              Höher ↑
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {omrStep === 7 && !isCurrentLocked && (
+                      <div className="space-y-2.5">
+                        {selectedNoteBeams.length > 0 && (
+                          <div className="bg-emerald-50/80 border border-emerald-200 rounded-lg p-2.5 space-y-2">
+                            <div className="text-[11px] font-medium text-emerald-950">
+                              {selectedNoteBeams.length === 1
+                                ? `Teil eines Notenbalkens (${
+                                    selectedNoteBeams[0].stemSide === 'up' ? 'Oben ↑' : 'Unten ↓'
+                                  } · 1/${4 * 2 ** selectedNoteBeams[0].beamLevel})`
+                                : `Auswahl enthält ${selectedNoteBeams.length} Notenbalken`}
+                            </div>
+                            <p className="text-[11px] text-emerald-900/80">
+                              Halslänge und Notenwert auf der Balkenseite werden vom Balken gesteuert.
+                            </p>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const ids = selectedNoteBeams.map((b) => b.id);
+                                  setSelectedNoteheadIds([]);
+                                  setAnchorNoteheadId(null);
+                                  setSelectedBeamIds(ids);
+                                  setAnchorBeamId(ids[0] ?? null);
+                                }}
+                                className="px-2 py-1 bg-white border border-emerald-300 hover:bg-emerald-100 text-emerald-900 rounded font-medium cursor-pointer"
+                              >
+                                Balken auswählen
+                              </button>
+                              <button
+                                type="button"
+                                onClick={detachSelectedNoteheadsFromBeams}
+                                className="px-2 py-1 bg-white border border-red-200 hover:bg-red-50 text-red-700 rounded font-medium cursor-pointer"
+                              >
+                                Aus Balken lösen
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        <div>
+                          <span className="block text-slate-600 mb-1">Notenwert:</span>
+                          <div className="grid grid-cols-7 gap-1">
+                            {(
+                              [
+                                ['whole', '1/1'],
+                                ['half', '1/2'],
+                                ['quarter', '1/4'],
+                                ['eighth', '1/8'],
+                                ['16th', '1/16'],
+                                ['32nd', '1/32'],
+                                ['64th', '1/64'],
+                              ] as [NoteType, string][]
+                            ).map(([val, label]) => (
+                              <button
+                                key={val}
+                                type="button"
+                                onClick={() => applySelectedNoteDuration(val, true)}
+                                className={`py-1 px-0.5 rounded border text-center text-[11px] font-medium cursor-pointer transition-colors ${
+                                  selectedNoteheads.every((n) => n.noteType === val)
+                                    ? 'bg-emerald-700 text-white border-emerald-700'
+                                    : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <span className="block text-slate-600 mb-1">Punktierung der Note:</span>
+                          <div className="grid grid-cols-3 gap-1">
+                            {([0, 1, 2] as const).map((d) => {
+                              const allMatch = selectedNoteheads.every((n) => n.dots === d);
+                              return (
+                                <button
+                                  key={d}
+                                  type="button"
+                                  onClick={() => updateSelectedNoteheads({ dots: d })}
+                                  className={`py-1 px-2 rounded border text-center cursor-pointer transition-colors ${
+                                    allMatch
+                                      ? 'bg-emerald-700 text-white border-emerald-700'
+                                      : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                                  }`}
+                                >
+                                  {d === 0 ? 'Ohne' : d === 1 ? '1 Punkt (·)' : '2 Punkte (··)'}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {selectedNoteheads.length >= 2 && (
+                          <div>
+                            <span className="block text-slate-600 mb-1">
+                              Auswahl mit Notenbalken verbinden:
+                            </span>
+                            <div className="grid grid-cols-2 gap-1">
+                              <button
+                                type="button"
+                                onClick={() => beamSelectedNoteheads(1)}
+                                className="py-1 px-2 rounded border border-slate-300 bg-white hover:bg-emerald-50 hover:border-emerald-600 text-slate-800 text-center cursor-pointer"
+                              >
+                                Balken 1/8
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => beamSelectedNoteheads(2)}
+                                className="py-1 px-2 rounded border border-slate-300 bg-white hover:bg-emerald-50 hover:border-emerald-600 text-slate-800 text-center cursor-pointer"
+                              >
+                                Balken 1/16
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        <div>
+                          <span className="block text-slate-600 mb-1">Stimme:</span>
+                          <div className="grid grid-cols-4 gap-1">
+                            {([1, 2, 3, 4] as VoiceNumber[]).map((v) => {
+                              const allActive = selectedNoteheads.every((n) =>
+                                getNoteheadVoices(n).includes(v)
+                              );
+                              const someActive =
+                                !allActive &&
+                                selectedNoteheads.some((n) => getNoteheadVoices(n).includes(v));
+                              const arrow = v === 1 || v === 3 ? '↑' : '↓';
+                              return (
+                                <button
+                                  key={v}
+                                  type="button"
+                                  aria-pressed={allActive}
+                                  onClick={() => toggleSelectedNoteheadVoice(v)}
+                                  className={`py-1 px-1.5 rounded border text-center font-medium cursor-pointer transition-colors ${
+                                    allActive
+                                      ? 'bg-blue-700 text-white border-blue-700'
+                                      : someActive
+                                        ? 'bg-blue-50 text-blue-800 border-blue-400'
+                                        : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                                  }`}
+                                >
+                                  {v} {arrow}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <p className="text-[11px] text-slate-500 mt-1">
+                            Stimme 1 &amp; 3: Hals ↑ · Stimme 2 &amp; 4: Hals ↓ (mehrfach aktivierbar)
+                          </p>
+                        </div>
+
+                        {selectedNoteheads.some((n) => n.stemDirection !== 'none') && (
+                          <div>
+                            <span className="block text-slate-600 mb-1">
+                              Halsseite am Notenkopf (für Akkord-Sekunden / überlappende Hälse):
+                            </span>
+                            <div className="grid grid-cols-3 gap-1">
+                              {(
+                                [
+                                  ['auto', 'Standard'],
+                                  ['left', 'Links'],
+                                  ['right', 'Rechts'],
+                                ] as const
+                              ).map(([side, label]) => {
+                                const isActiveSide = selectedNoteheads.every((n) => {
+                                  if (n.stemDirection === 'none') return true;
+                                  if (side === 'auto') return !n.upStemSide && !n.downStemSide;
+                                  if (n.stemDirection === 'up') return n.upStemSide === side;
+                                  if (n.stemDirection === 'down') return n.downStemSide === side;
+                                  return n.upStemSide === side && n.downStemSide === side;
+                                });
+                                return (
+                                  <button
+                                    key={side}
+                                    type="button"
+                                    onClick={() => applySelectedNoteStemSide(side)}
+                                    className={`py-1 px-1.5 rounded border text-center font-medium cursor-pointer ${
+                                      isActiveSide
+                                        ? 'bg-emerald-700 text-white border-emerald-700'
+                                        : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                                    }`}
+                                  >
+                                    {label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {omrStep === 11 && !isCurrentLocked && (
+                      <div className="space-y-2">
+                        <span className="block text-slate-600">Lokales Vorzeichen an dieser Note:</span>
+                        <div className="grid grid-cols-4 gap-1">
+                          {(
+                            [
+                              ['none', 'Tonart'],
+                              ['sharp', '♯'],
+                              ['flat', '♭'],
+                              ['natural', '♮'],
+                            ] as const
+                          ).map(([acc, label]) => (
+                            <button
+                              key={acc}
+                              type="button"
+                              onClick={() => updateSelectedNoteheads({ localAccidental: acc })}
+                              className={`py-1 px-2 rounded border text-center cursor-pointer ${
+                                selectedNoteheads.every((n) => n.localAccidental === acc)
+                                  ? 'bg-emerald-700 text-white border-emerald-700'
+                                  : 'bg-white border-slate-300 text-slate-700'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : toolMode === 'add' || (omrStep === 7 && selectedBeams.length > 0) ? null : (
+                  <p className="text-slate-500">
+                    Klicke auf einen Notenkopf{omrStep === 7 ? ' oder Notenbalken' : ''} in der Vorlage (Strg/Shift für Mehrfachauswahl)
+                    {omrStep === 7 &&
+                      ' oder nutze „+“ für Notenwert bzw. „+ Balken (Start → Ende)“.'}
+                    {omrStep === 11 &&
+                      ' oder nutze „+“ für direkte Vorzeichen-Eingabe (♯ / ♭ / ♮).'}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* OMR STEP 8 (UI STEP 9) CONTROLS: Dots (Noten) */}
+            {omrStep === 8 && (
+              <div className="space-y-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium text-slate-700 tabular-nums">
+                    Punktierte Noten: {session.noteheads.filter((n) => n.dots > 0).length}
+                  </span>
+                  {session.noteheads.length > 0 && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => selectNeighborNotehead(-1)}
+                        className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                      >
+                        ← Vorherige
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => selectNeighborNotehead(1)}
+                        className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                      >
+                        Nächste →
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {!isCurrentLocked && toolMode === 'add' && (
+                  <div className="bg-violet-50/80 border border-violet-200 rounded-lg p-3 space-y-2">
+                    <span className="block font-semibold text-violet-950">
+                      Eingabe-Voreinstellung (+ Klick auf Note)
+                    </span>
+                    <div className="grid grid-cols-3 gap-1">
+                      {([0, 1, 2] as const).map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => setDotInputPreset(d)}
+                          className={`py-1 px-2 rounded border text-center cursor-pointer ${
+                            dotInputPreset === d
+                              ? 'bg-violet-700 text-white border-violet-700'
+                              : 'bg-white border-violet-200 text-slate-700'
+                          }`}
+                        >
+                          {d === 0 ? 'Ohne' : d === 1 ? '1 Punkt (·)' : '2 Punkte (··)'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {toolMode !== 'add' && selectedNoteheads.length > 0 ? (
+                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2.5">
+                    <span className="block font-semibold text-slate-800 tabular-nums">
+                      {selectedNoteheads.length === 1 && selectedNotehead
+                        ? `Note: ${formatPitchLabel(selectedNotehead.finalPitch)} · ${NOTE_TYPE_DE[selectedNotehead.noteType]}${selectedNotehead.dots > 0 ? '.'.repeat(selectedNotehead.dots) : ''}`
+                        : `${selectedNoteheads.length} Notenköpfe ausgewählt`}
+                    </span>
+
+                    {!isCurrentLocked && (
+                      <div className="space-y-2.5">
+                        <span className="block text-slate-600">Punktierung der Note:</span>
+                        <div className="grid grid-cols-3 gap-1">
+                          {([0, 1, 2] as const).map((d) => {
+                            const allMatch = selectedNoteheads.every((n) => n.dots === d);
+                            return (
+                              <button
+                                key={d}
+                                type="button"
+                                onClick={() => updateSelectedNoteheads({ dots: d })}
+                                className={`py-1 px-2 rounded border text-center cursor-pointer ${
+                                  allMatch
+                                    ? 'bg-emerald-700 text-white border-emerald-700'
+                                    : 'bg-white border-slate-300 text-slate-700'
+                                }`}
+                              >
+                                {d === 0 ? 'Ohne' : d === 1 ? '1 Punkt (·)' : '2 Punkte (··)'}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {selectedNoteheads.length === 1 && selectedNotehead && (
+                          <p className="text-slate-600 tabular-nums">
+                            Dauer: {selectedNotehead.durationBeats} Viertelschläge
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ) : toolMode !== 'add' ? (
+                  <p className="text-slate-500">
+                    Klicke auf einen Notenkopf in der Vorlage (Strg/Shift für Mehrfachauswahl) oder nutze „+“ für direkte Klick-Eingabe. Pausen und deren Punktierungen folgen in Schritt 9.
+                  </p>
+                ) : null}
+              </div>
+            )}
+
+            {/* OMR STEP 9 (UI STEP 10) CONTROLS: Rests (inkl. Pausen-Punktierungen) */}
+            {omrStep === 9 && (
+              <div className="space-y-3 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-medium text-slate-700 tabular-nums">
+                    Pausen: {(session.rests ?? []).length} · Punktiert: {(session.rests ?? []).filter((r) => r.dots > 0).length}
+                  </span>
+                  {(session.rests ?? []).length > 0 && (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => selectNeighborRest(-1)}
+                        className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                      >
+                        ← Vorherige
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => selectNeighborRest(1)}
+                        className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                      >
+                        Nächste →
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {!isCurrentLocked && toolMode === 'add' && (
+                  <div className="bg-violet-50/80 border border-violet-200 rounded-lg p-3 space-y-2.5">
+                    <span className="block font-semibold text-violet-950">
+                      + Eingabe-Werkzeug
+                    </span>
+
+                    <div>
+                      <span className="block text-violet-900/80 mb-1">Notenwert:</span>
+                      <div className="grid grid-cols-7 gap-1">
+                        {(
+                          [
+                            ['whole', '1/1'],
+                            ['half', '1/2'],
+                            ['quarter', '1/4'],
+                            ['eighth', '1/8'],
+                            ['16th', '1/16'],
+                            ['32nd', '1/32'],
+                            ['64th', '1/64'],
+                          ] as [NoteType, string][]
+                        ).map(([val, label]) => (
+                          <button
+                            key={val}
+                            type="button"
+                            onClick={() => setRestInputPreset((p) => ({ ...p, restType: val }))}
+                            className={`py-1 px-0.5 rounded border text-center text-[11px] font-medium cursor-pointer ${
+                              restInputPreset.restType === val
+                                ? 'bg-violet-700 text-white border-violet-700'
+                                : 'bg-white border-violet-200 text-slate-700'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="block text-violet-900/80 mb-1">Punktierung:</span>
+                      <div className="grid grid-cols-3 gap-1">
+                        {([0, 1, 2] as const).map((d) => (
+                          <button
+                            key={d}
+                            type="button"
+                            onClick={() => setRestInputPreset((p) => ({ ...p, dots: d }))}
+                            className={`py-1 px-2 rounded border text-center cursor-pointer ${
+                              restInputPreset.dots === d
+                                ? 'bg-violet-700 text-white border-violet-700'
+                                : 'bg-white border-violet-200 text-slate-700'
+                            }`}
+                          >
+                            {d === 0 ? 'Ohne' : d === 1 ? '1 Punkt (·)' : '2 Punkte (··)'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="block text-violet-900/80 mb-1">Stimme:</span>
+                      <div className="grid grid-cols-4 gap-1">
+                        {([1, 2, 3, 4] as VoiceNumber[]).map((v) => {
+                          const active = restInputPreset.voices.includes(v);
+                          const arrow = v === 1 || v === 3 ? '↑' : '↓';
+                          return (
+                            <button
+                              key={v}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() =>
+                                setRestInputPreset((p) => {
+                                  if (p.voices.includes(v)) {
+                                    const next = p.voices.filter((cv) => cv !== v);
+                                    return { ...p, voices: next.length > 0 ? next : p.voices };
+                                  }
+                                  return {
+                                    ...p,
+                                    voices: [...p.voices, v].sort((a, b) => a - b) as VoiceNumber[],
+                                  };
+                                })
+                              }
+                              className={`py-1 px-1.5 rounded border text-center font-medium cursor-pointer ${
+                                active
+                                  ? 'bg-violet-700 text-white border-violet-700'
+                                  : 'bg-white border-violet-200 text-slate-700'
+                              }`}
+                            >
+                              {v} {arrow}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <p className="text-[11px] text-violet-900/75">
+                      Einstellungen bleiben nach jedem Klick aktiv für schnelles Mehrfachsetzen.
+                    </p>
+                  </div>
+                )}
+
+                {toolMode !== 'add' && selectedRests.length > 0 ? (
+                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-800 tabular-nums">
+                        {selectedRests.length === 1 && selectedRest
+                          ? `${NOTE_TYPE_DE[selectedRest.restType]}${selectedRest.dots > 0 ? '.'.repeat(selectedRest.dots) : ''}-Pause (X: ${selectedRest.x} px)`
+                          : `${selectedRests.length} Pausen ausgewählt`}
+                      </span>
+                    </div>
+
+                    {!isCurrentLocked && (
+                      <div className="space-y-2.5">
+                        <div>
+                          <span className="block text-slate-600 mb-1">Notenwert:</span>
+                          <div className="grid grid-cols-7 gap-1">
+                            {(
+                              [
+                                ['whole', '1/1'],
+                                ['half', '1/2'],
+                                ['quarter', '1/4'],
+                                ['eighth', '1/8'],
+                                ['16th', '1/16'],
+                                ['32nd', '1/32'],
+                                ['64th', '1/64'],
+                              ] as [NoteType, string][]
+                            ).map(([val, label]) => (
+                              <button
+                                key={val}
+                                type="button"
+                                onClick={() => updateSelectedRests({ restType: val })}
+                                className={`py-1 px-0.5 rounded border text-center text-[11px] font-medium cursor-pointer transition-colors ${
+                                  selectedRests.every((r) => r.restType === val)
+                                    ? 'bg-emerald-700 text-white border-emerald-700'
+                                    : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <span className="block text-slate-600 mb-1">Punktierung:</span>
+                          <div className="grid grid-cols-3 gap-1">
+                            {([0, 1, 2] as const).map((d) => (
+                              <button
+                                key={d}
+                                type="button"
+                                onClick={() => updateSelectedRests({ dots: d })}
+                                className={`py-1 px-2 rounded border text-center cursor-pointer ${
+                                  selectedRests.every((r) => r.dots === d)
+                                    ? 'bg-amber-600 text-white border-amber-600'
+                                    : 'bg-white border-slate-300 text-slate-700'
+                                }`}
+                              >
+                                {d === 0 ? 'Ohne' : d === 1 ? '1 Punkt (·)' : '2 Punkte (··)'}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <span className="block text-slate-600 mb-1">Stimme:</span>
+                          <div className="grid grid-cols-4 gap-1">
+                            {([1, 2, 3, 4] as VoiceNumber[]).map((v) => {
+                              const allActive = selectedRests.every((r) =>
+                                getRestVoices(r).includes(v)
+                              );
+                              const someActive =
+                                !allActive &&
+                                selectedRests.some((r) => getRestVoices(r).includes(v));
+                              const arrow = v === 1 || v === 3 ? '↑' : '↓';
+                              return (
+                                <button
+                                  key={v}
+                                  type="button"
+                                  aria-pressed={allActive}
+                                  onClick={() => toggleSelectedRestVoice(v)}
+                                  className={`py-1 px-1.5 rounded border text-center font-medium cursor-pointer transition-colors ${
+                                    allActive
+                                      ? 'bg-blue-700 text-white border-blue-700'
+                                      : someActive
+                                        ? 'bg-blue-50 text-blue-800 border-blue-400'
+                                        : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                                  }`}
+                                >
+                                  {v} {arrow}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <p className="text-[11px] text-slate-500 mt-1">
+                            Stimme 1 &amp; 3: ↑ · Stimme 2 &amp; 4: ↓ (mehrfach aktivierbar)
+                          </p>
+                        </div>
+
+                        {selectedRest && (
+                          <p className="text-slate-600 tabular-nums">
+                            Dauer: {selectedRest.durationBeats} Viertelschläge
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ) : toolMode !== 'add' ? (
+                  <p className="text-slate-500">
+                    Ziehe eine Pause entlang der Notenzeile, klicke sie zur Korrektur von Notenwert oder Punktierung an (Strg/Shift für Mehrfachauswahl) oder nutze das „+“-Werkzeug.
+                  </p>
+                ) : null}
+              </div>
+            )}
+
+            {/* OMR STEP 10 (UI STEP 11) CONTROLS: Ties & Slurs (Bögen) */}
+            {omrStep === 10 && (
+              <div className="space-y-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium text-slate-700 tabular-nums">
+                    Erkannte Bögen: {(session.arcs ?? []).length}
+                  </span>
+                  {(session.arcs ?? []).length > 0 && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => selectNeighborArc(-1)}
+                        className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                      >
+                        ← Vorherige
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => selectNeighborArc(1)}
+                        className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                      >
+                        Nächste →
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {!isCurrentLocked && toolMode === 'add' && (
+                  <div className="bg-violet-50/80 border border-violet-200 rounded-lg p-3 space-y-2.5">
+                    <div className="space-y-0.5">
+                      <span className="block font-semibold text-violet-950">
+                        Bogen-Eingabe (+ Werkzeug)
+                      </span>
+                      <p className="text-[11px] text-violet-900/75">
+                        Klick auf eine Note setzt einen Bogen zur nächsten. Mit gehaltener Maustaste über mehrere Noten ziehen.
+                      </p>
+                    </div>
+                    <div>
+                      <span className="block text-violet-900/80 mb-1">Bogen-Typ:</span>
+                      <div className="grid grid-cols-3 gap-1">
+                        {(
+                          [
+                            ['auto', 'Auto'],
+                            ['tie', 'Haltebogen'],
+                            ['slur', 'Bindebogen'],
+                          ] as const
+                        ).map(([k, label]) => (
+                          <button
+                            key={k}
+                            type="button"
+                            onClick={() => setArcInputPreset((p) => ({ ...p, kind: k }))}
+                            className={`py-1 px-1.5 rounded border text-center cursor-pointer ${
+                              arcInputPreset.kind === k
+                                ? 'bg-violet-700 text-white border-violet-700'
+                                : 'bg-white border-violet-200 text-slate-700'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <span className="block text-violet-900/80 mb-1">Bogenlage:</span>
+                      <div className="grid grid-cols-3 gap-1">
+                        {(
+                          [
+                            ['auto', 'Auto'],
+                            ['above', 'Oben ◠'],
+                            ['below', 'Unten ◡'],
+                          ] as const
+                        ).map(([pl, label]) => (
+                          <button
+                            key={pl}
+                            type="button"
+                            onClick={() => setArcInputPreset((p) => ({ ...p, placement: pl }))}
+                            className={`py-1 px-1.5 rounded border text-center cursor-pointer ${
+                              arcInputPreset.placement === pl
+                                ? 'bg-violet-700 text-white border-violet-700'
+                                : 'bg-white border-violet-200 text-slate-700'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {toolMode !== 'add' && selectedArcs.length > 0 ? (
+                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-800 tabular-nums">
+                        {selectedArcs.length === 1 && selectedArc
+                          ? selectedArc.kind === 'tie'
+                            ? 'Haltebogen (H)'
+                            : 'Bindebogen (B)'
+                          : `${selectedArcs.length} Bögen ausgewählt`}
+                      </span>
+                    </div>
+
+                    {!isCurrentLocked && (
+                      <div className="space-y-2.5">
+                        <div>
+                          <span className="block text-slate-600 mb-1">Typ:</span>
+                          <div className="grid grid-cols-2 gap-1">
+                            {(
+                              [
+                                ['tie', 'Haltebogen (Tondauer)'],
+                                ['slur', 'Bindebogen (Legato)'],
+                              ] as [ArcKind, string][]
+                            ).map(([k, label]) => (
+                              <button
+                                key={k}
+                                type="button"
+                                onClick={() => updateSelectedArcs({ kind: k })}
+                                className={`py-1 px-2 rounded border text-center cursor-pointer ${
+                                  selectedArcs.every((a) => a.kind === k)
+                                    ? 'bg-emerald-700 text-white border-emerald-700'
+                                    : 'bg-white border-slate-300 text-slate-700'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <span className="block text-slate-600 mb-1">Bogenlage:</span>
+                          <div className="grid grid-cols-2 gap-1">
+                            {(
+                              [
+                                ['above', 'Oben ◠'],
+                                ['below', 'Unten ◡'],
+                              ] as [ArcPlacement, string][]
+                            ).map(([pl, label]) => (
+                              <button
+                                key={pl}
+                                type="button"
+                                onClick={() => updateSelectedArcs({ placement: pl })}
+                                className={`py-1 px-2 rounded border text-center cursor-pointer ${
+                                  selectedArcs.every((a) => a.placement === pl)
+                                    ? 'bg-emerald-700 text-white border-emerald-700'
+                                    : 'bg-white border-slate-300 text-slate-700'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-600">Bogenwölbung:</span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateSelectedArcs((a) => ({
+                                  archHeight: Math.max(8, a.archHeight - 3),
+                                }))
+                              }
+                              className="px-2 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100 cursor-pointer"
+                            >
+                              −
+                            </button>
+                            <span className="font-mono tabular-nums text-slate-700 px-1.5">
+                              {selectedArc ? `${selectedArc.archHeight} px` : '—'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateSelectedArcs((a) => ({
+                                  archHeight: Math.min(72, a.archHeight + 3),
+                                }))
+                              }
+                              className="px-2 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100 cursor-pointer"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
+
+                        <div>
+                          <span className="block text-slate-600 mb-1">Stimme:</span>
+                          <div className="grid grid-cols-4 gap-1">
+                            {([1, 2, 3, 4] as VoiceNumber[]).map((v) => {
+                              const allActive = selectedArcs.every((a) =>
+                                getArcVoices(a).includes(v)
+                              );
+                              const someActive =
+                                !allActive &&
+                                selectedArcs.some((a) => getArcVoices(a).includes(v));
+                              const arrow = v === 1 || v === 3 ? '↑' : '↓';
+                              return (
+                                <button
+                                  key={v}
+                                  type="button"
+                                  aria-pressed={allActive}
+                                  onClick={() => toggleSelectedArcVoice(v)}
+                                  className={`py-1 px-1.5 rounded border text-center font-medium cursor-pointer transition-colors ${
+                                    allActive
+                                      ? 'bg-blue-700 text-white border-blue-700'
+                                      : someActive
+                                        ? 'bg-blue-50 text-blue-800 border-blue-400'
+                                        : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                                  }`}
+                                >
+                                  {v} {arrow}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <p className="text-[11px] text-slate-500 mt-1">
+                            Stimme 1 &amp; 3: ↑ · Stimme 2 &amp; 4: ↓ (mehrfach aktivierbar)
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : toolMode !== 'add' ? (
+                  <p className="text-slate-500">
+                    Klicke auf einen Bogen zur Anpassung (Wölbungs-Griff ziehen, Typ/Lage ändern) oder wähle „+“ und klicke Start- sowie Endnote nacheinander an.
+                  </p>
+                ) : null}
+              </div>
+            )}
+
+            {/* STEP 13: Dedicated optional Akkorde (Chord Symbols) Step */}
+            {isHarmonyStep && (() => {
+              const currentMode: ChordNotationMode = session.chordNotationMode ?? 'auto';
+              const currentHarmonies = session.harmonies ?? [];
+              const effectiveNotation = resolveEffectiveChordNotation(
+                currentMode,
+                currentHarmonies
+              );
+              const selectedHarmony = selectedHarmonyId
+                ? currentHarmonies.find((h) => h.id === selectedHarmonyId) ?? null
+                : null;
+              const hasManualBands =
+                Boolean(session.harmonySearchBands) &&
+                Object.keys(session.harmonySearchBands ?? {}).length > 0;
+
+              const handleSetNotationMode = (nextMode: ChordNotationMode) => {
+                commitDiscreteMutation();
+                setSession((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        chordNotationMode: nextMode,
+                        harmonies: reformatHarmoniesForMode(prev.harmonies ?? [], nextMode),
+                      }
+                    : prev
+                );
+                setHarmonyError(null);
+              };
+
+              const handleRunHarmonyOcr = async (useManualBands: boolean) => {
+                if (!session || isHarmonyOcrLoading) return;
+                setIsHarmonyOcrLoading(true);
+                setHarmonyError(null);
+                setHarmonyStatusMessage(null);
+                try {
+                  const payloadBands =
+                    useManualBands && hasManualBands ? session.harmonySearchBands : undefined;
+                  const resp = await fetch('/api/omr/guided/harmonies', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      sessionId: session.sessionId,
+                      fileBase64: sourceBase64 ?? undefined,
+                      mimeType: sourceMimeType ?? undefined,
+                      filename: session.filename,
+                      systems: session.systems,
+                      clefs: session.clefs,
+                      keyBoxes: session.keyBoxes,
+                      timeSignature: session.timeSignature,
+                      timeSignatures: session.timeSignatures,
+                      noteheads: session.noteheads,
+                      rests: session.rests ?? [],
+                      notationMode: currentMode,
+                      searchBands: payloadBands,
+                    }),
+                  });
+                  const data = (await resp.json()) as {
+                    harmonies?: GuidedHarmonyItem[];
+                    detectedNotation?: 'de' | 'en';
+                    scannedClusters?: number;
+                    resolvedSearchBands?: Record<string, ChordSearchBand>;
+                    error?: string;
+                  };
+                  if (!resp.ok) {
+                    throw new Error(data.error || 'Akkorderkennung fehlgeschlagen.');
+                  }
+                  const found = Array.isArray(data.harmonies) ? data.harmonies : [];
+                  commitDiscreteMutation();
+                  setSession((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          harmonies: found,
+                          harmonySearchBands:
+                            useManualBands && hasManualBands
+                              ? prev.harmonySearchBands
+                              : data.resolvedSearchBands ?? prev.harmonySearchBands,
+                        }
+                      : prev
+                  );
+                  setSelectedHarmonyId(found[0]?.id ?? null);
+                  setHarmonyEditText(found[0]?.rawText ?? '');
+                  setHarmonyStatusMessage(
+                    found.length > 0
+                      ? `${found.length} Akkord${found.length === 1 ? '' : 'e'} erkannt (${(data.detectedNotation ?? effectiveNotation).toUpperCase()})`
+                      : `Keine Akkordsymbole gefunden (${data.scannedClusters ?? 0} Bereiche geprüft).`
+                  );
+                } catch (err) {
+                  setHarmonyError(
+                    err instanceof Error ? err.message : 'Fehler bei der Akkorderkennung.'
+                  );
+                } finally {
+                  setIsHarmonyOcrLoading(false);
+                }
+              };
+
+              const ensureDefaultSearchBands = () => {
+                if (hasManualBands) return;
+                const defaults: Record<string, ChordSearchBand> = {};
+                for (const sys of session.systems) {
+                  const g = getSystemGeometryAtX(sys, (sys.leftX + sys.rightX) / 2);
+                  const staffTop = Math.min(sys.leftTopY, sys.rightTopY);
+                  const topY = Math.max(4, Math.round(staffTop - g.lineGap * 6.0));
+                  const bottomY = Math.max(topY + 16, Math.round(staffTop - g.lineGap * 0.35));
+                  defaults[sys.id] = { topY, bottomY };
+                }
+                setSession((prev) =>
+                  prev ? { ...prev, harmonySearchBands: defaults } : prev
+                );
+              };
+
+              return (
+                <div className="space-y-3 text-xs">
+                  <div className="bg-emerald-50/70 border border-emerald-200 rounded-lg p-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-emerald-950 text-[11px]">
+                        Notation (H/B &amp; ♯/♭)
+                      </span>
+                      <span className="text-[10px] font-medium text-emerald-700">
+                        Aktiv: {effectiveNotation === 'de' ? 'DE (H/B)' : 'EN (B/Bb)'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(
+                        [
+                          ['auto', 'Auto'],
+                          ['de', 'DE (H/B)'],
+                          ['en', 'EN (B/Bb)'],
+                        ] as const
+                      ).map(([modeKey, label]) => (
+                        <button
+                          key={modeKey}
+                          type="button"
+                          disabled={isCurrentLocked}
+                          onClick={() => handleSetNotationMode(modeKey)}
+                          className={`py-1 px-1.5 rounded border text-[11px] font-medium cursor-pointer disabled:opacity-50 ${
+                            currentMode === modeKey
+                              ? 'bg-emerald-700 text-white border-emerald-700'
+                              : 'bg-white border-emerald-200 text-emerald-900 hover:bg-emerald-100/60'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Primary search & optional manual search band controls */}
+                  <div className="space-y-1.5">
+                    <button
+                      type="button"
+                      disabled={isCurrentLocked || isHarmonyOcrLoading}
+                      onClick={() => handleRunHarmonyOcr(showHarmonySearchBands || hasManualBands)}
+                      className="w-full py-2 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      {isHarmonyOcrLoading ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                          <span>Suche Akkorde offline…</span>
+                        </>
+                      ) : (
+                        <>
+                          <ScanText className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Akkorde suchen</span>
+                        </>
+                      )}
+                    </button>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={isCurrentLocked}
+                        onClick={() => {
+                          const next = !showHarmonySearchBands;
+                          if (next) ensureDefaultSearchBands();
+                          setShowHarmonySearchBands(next);
+                        }}
+                        className={`flex-1 py-1.5 px-2.5 rounded-lg border text-[11px] font-medium cursor-pointer transition-colors ${
+                          showHarmonySearchBands
+                            ? 'bg-emerald-100 border-emerald-500 text-emerald-950'
+                            : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {showHarmonySearchBands ? 'Suchbereich bestätigen' : 'Suchbereich anpassen'}
+                      </button>
+                      {hasManualBands && (
+                        <button
+                          type="button"
+                          disabled={isCurrentLocked}
+                          onClick={() => {
+                            commitDiscreteMutation();
+                            setSession((prev) =>
+                              prev ? { ...prev, harmonySearchBands: undefined } : prev
+                            );
+                            setShowHarmonySearchBands(false);
+                          }}
+                          className="py-1.5 px-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] text-slate-600 cursor-pointer"
+                          title="Suchbereich auf Automatik zurücksetzen"
+                        >
+                          Auto
+                        </button>
+                      )}
+                    </div>
+                    {showHarmonySearchBands && (
+                      <p className="text-[10px] text-emerald-800 bg-emerald-50/70 border border-emerald-200 rounded px-2 py-1">
+                        Ziehe den Suchbereich im Blatt nach oben/unten oder skaliere die Kanten. Akkorde sind währenddessen gesperrt. Klicke dann auf <strong>Akkorde suchen</strong> oder <strong>Suchbereich bestätigen</strong>.
+                      </p>
+                    )}
+                  </div>
+
+                  {harmonyStatusMessage && (
+                    <p className="text-[11px] text-emerald-900 bg-emerald-50 border border-emerald-200 rounded px-2.5 py-1.5">
+                      {harmonyStatusMessage}
+                    </p>
+                  )}
+                  {harmonyError && (
+                    <p className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded px-2.5 py-1.5">
+                      {harmonyError}
+                    </p>
+                  )}
+
+                  {/* Manual add preset */}
+                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-1.5">
+                    <label
+                      htmlFor="harmony-draft-input"
+                      className="block font-medium text-slate-700 text-[11px]"
+                    >
+                      Vorlage für „+“-Klick über einer Notenzeile:
+                    </label>
+                    <input
+                      id="harmony-draft-input"
+                      type="text"
+                      value={harmonyDraftText}
+                      onChange={(e) => setHarmonyDraftText(e.target.value)}
+                      placeholder="z.B. C, (Gm), Am7, H7, B, Fis, Es/B"
+                      className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                    <p className="text-[10px] text-slate-500">
+                      Nach dem Hinzufügen öffnet sich direkt die Inline-Eingabe (markiert zum Überschreiben). Chips lassen sich frei (X/Y) verschieben, per Doppelklick bearbeiten und mit <span className="font-mono">(...)</span> klammern.
+                    </p>
+                  </div>
+
+                  {/* List of current harmonies (click selects, double-click edits inline) */}
+                  <div className="space-y-1 max-h-48 overflow-y-auto pr-0.5">
+                    {currentHarmonies.length === 0 ? (
+                      <p className="text-[11px] text-slate-500 py-2 text-center border border-dashed border-slate-200 rounded-lg">
+                        Noch keine Akkordsymbole vorhanden.
+                      </p>
+                    ) : (
+                      currentHarmonies.map((h) => {
+                        const isSel = h.id === selectedHarmonyId;
+                        return (
+                          <button
+                            key={h.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedHarmonyId(h.id);
+                              setHarmonyEditText(h.rawText);
+                              setHarmonyError(null);
+                            }}
+                            onDoubleClick={() => {
+                              setSelectedHarmonyId(h.id);
+                              setHarmonyEditText(h.rawText);
+                              setEditingHarmonyId(h.id);
+                              setHarmonyError(null);
+                            }}
+                            title="Klick: Auswählen · Doppelklick: Inline im Blatt bearbeiten"
+                            className={`w-full px-2.5 py-1.5 rounded border text-left flex items-center justify-between gap-2 cursor-pointer ${
+                              isSel
+                                ? 'bg-red-50 border-red-400 text-red-950'
+                                : 'bg-white border-emerald-200 text-slate-800 hover:bg-emerald-50/50'
+                            }`}
+                          >
+                            <span className="font-semibold">{h.displayText}</span>
+                            <span className="text-[10px] text-slate-500">
+                              {h.source === 'ocr' && typeof h.confidence === 'number'
+                                ? `OCR ${h.confidence}%`
+                                : 'Manuell'}
+                            </span>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  <p className="text-[10px] text-slate-500 border-t border-slate-200 pt-2">
+                    Exportiert als MusicXML-4.0-<code className="font-mono">&lt;harmony&gt;</code>. Liedtexte folgen in Schritt 14.
+                  </p>
+                </div>
+              );
+            })()}
+
+            {/* STEP 15: Dedicated optional Liedtext (Lyrics) Step */}
+            {isLyricsStep && (() => {
+              const currentLyrics = session.lyrics ?? [];
+              const currentBands = session.lyricSearchBands ?? {};
+              const hasManualBands = Object.keys(currentBands).length > 0;
+              const sortedSystems = [...session.systems].sort((a, b) => a.leftTopY - b.leftTopY);
+
+              // Collect all existing LyricRowBand entries across systems
+              const allRowsBySys: Array<{
+                sys: GuidedStaffSystem;
+                sysIdx: number;
+                rows: LyricRowBand[];
+              }> = sortedSystems.map((sys, sysIdx) => {
+                const avgGap = getSystemGeometryAtX(sys, (sys.leftX + sys.rightX) / 2).lineGap;
+                const explicit = [...(currentBands[sys.id]?.rows ?? [])];
+                const byId = new Map(explicit.map((r) => [r.id, r]));
+                const sysLyrics = currentLyrics.filter((ly) => ly.systemId === sys.id);
+                for (const ly of sysLyrics) {
+                  const matched =
+                    (ly.rowId && byId.get(ly.rowId)) ??
+                    Array.from(byId.values()).find((r) => r.verses.includes(ly.verse));
+                  if (!matched) {
+                    const synId = ly.rowId || `row-${sys.id}-v${ly.verse}`;
+                    const yTop = Math.max(
+                      Math.round(Math.max(sys.leftBottomY, sys.rightBottomY) + 2),
+                      ly.y
+                    );
+                    byId.set(synId, {
+                      id: synId,
+                      systemId: sys.id,
+                      yTop,
+                      yBottom: yTop + Math.max(17, Math.round(avgGap * 1.48)),
+                      verses: ly.verses && ly.verses.length > 0 ? ly.verses : [ly.verse],
+                      repeats: ly.repeats,
+                      label: ly.rowLabel,
+                    });
+                  }
+                }
+                const rows = Array.from(byId.values()).sort(
+                  (a, b) => a.yTop - b.yTop || (a.verses[0] ?? 1) - (b.verses[0] ?? 1)
+                );
+                return { sys, sysIdx, rows };
+              });
+
+              const flatRows = allRowsBySys.flatMap((entry) =>
+                entry.rows.map((r) => ({ row: r, sys: entry.sys, sysIdx: entry.sysIdx }))
+              );
+              const selectedRowCtxs = flatRows.filter((f) =>
+                selectedLyricRowIds.includes(f.row.id)
+              );
+              const effectiveSelectedCtxs =
+                selectedRowCtxs.length > 0
+                  ? selectedRowCtxs
+                  : flatRows[0]
+                    ? [flatRows[0]]
+                    : [];
+              const selectedRowCtx = effectiveSelectedCtxs[0] ?? null;
+              const selectedRows = effectiveSelectedCtxs.map((c) => c.row);
+              const selectedRow = selectedRows[0] ?? null;
+              const allFlatRowsSelected =
+                flatRows.length > 0 && selectedRowCtxs.length === flatRows.length;
+
+              const fetchLyricBands = async (overrideBands?: Record<string, LyricSearchBand>) => {
+                setIsLyricsOcrLoading(true);
+                setLyricError(null);
+                try {
+                  const resp = await fetch('/api/omr/guided/lyric-bands', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      sessionId: session.sessionId,
+                      fileBase64: sourceBase64 ?? undefined,
+                      mimeType: sourceMimeType ?? undefined,
+                      filename: session.filename,
+                      systems: session.systems,
+                      clefs: session.clefs,
+                      keyBoxes: session.keyBoxes,
+                      timeSignature: session.timeSignature,
+                      timeSignatures: session.timeSignatures,
+                      barlines: session.barlines,
+                      beams: session.beams ?? [],
+                      arcs: session.arcs ?? [],
+                      noteheads: session.noteheads,
+                      harmonies: session.harmonies ?? [],
+                      chordSearchBands: session.harmonySearchBands,
+                      searchBands: overrideBands,
+                    }),
+                  });
+                  const data = (await resp.json()) as {
+                    resolvedSearchBands?: Record<string, LyricSearchBand>;
+                    error?: string;
+                  };
+                  if (!resp.ok) {
+                    throw new Error(data.error || 'Suchbereich-Erkennung fehlgeschlagen.');
+                  }
+                  if (data.resolvedSearchBands) {
+                    setSession((prev) =>
+                      prev ? { ...prev, lyricSearchBands: data.resolvedSearchBands } : prev
+                    );
+                  }
+                } catch (err) {
+                  setLyricError(
+                    err instanceof Error ? err.message : 'Fehler bei der Suchbereich-Analyse.'
+                  );
+                } finally {
+                  setIsLyricsOcrLoading(false);
+                }
+              };
+
+              const handleRunLyricsOcr = async (useManualBands: boolean) => {
+                if (!session || isLyricsOcrLoading) return;
+                setIsLyricsOcrLoading(true);
+                setLyricError(null);
+                setLyricsStatusMessage(null);
+                setEditingLyricCell(null);
+                try {
+                  const payloadBands =
+                    useManualBands && hasManualBands ? session.lyricSearchBands : undefined;
+                  const resp = await fetch('/api/omr/guided/lyrics', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      sessionId: session.sessionId,
+                      fileBase64: sourceBase64 ?? undefined,
+                      mimeType: sourceMimeType ?? undefined,
+                      filename: session.filename,
+                      systems: session.systems,
+                      clefs: session.clefs,
+                      keyBoxes: session.keyBoxes,
+                      timeSignature: session.timeSignature,
+                      timeSignatures: session.timeSignatures,
+                      barlines: session.barlines,
+                      beams: session.beams ?? [],
+                      arcs: session.arcs ?? [],
+                      noteheads: session.noteheads,
+                      rests: session.rests ?? [],
+                      harmonies: session.harmonies ?? [],
+                      chordSearchBands: session.harmonySearchBands,
+                      searchBands: payloadBands,
+                      language: session.lyricOcrLanguage ?? 'deu+eng',
+                    }),
+                  });
+                  const data = (await resp.json()) as {
+                    lyrics?: GuidedLyricItem[];
+                    verseCount?: number;
+                    scannedClusters?: number;
+                    resolvedSearchBands?: Record<string, LyricSearchBand>;
+                    error?: string;
+                  };
+                  if (!resp.ok) {
+                    throw new Error(data.error || 'Liedtexterkennung fehlgeschlagen.');
+                  }
+                  const found = Array.isArray(data.lyrics) ? data.lyrics : [];
+                  commitDiscreteMutation();
+                  setSession((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          lyrics: found,
+                          lyricSearchBands:
+                            data.resolvedSearchBands ?? prev.lyricSearchBands,
+                        }
+                      : prev
+                  );
+                  const firstRowId =
+                    found[0]?.rowId ??
+                    (data.resolvedSearchBands
+                      ? Object.values(data.resolvedSearchBands).find((b) => (b.rows?.length ?? 0) > 0)
+                          ?.rows?.[0]?.id ?? null
+                      : null);
+                  setSelectedLyricRowIds(firstRowId ? [firstRowId] : []);
+                  setAnchorLyricRowId(firstRowId);
+                  setSelectedLyricId(found[0]?.id ?? null);
+                  const verses = data.verseCount ?? 0;
+                  setLyricsStatusMessage(
+                    found.length > 0
+                      ? `${found.length} Silbe${found.length === 1 ? '' : 'n'} erkannt (${verses} ${verses === 1 ? 'Zeile' : 'Zeilen'})`
+                      : `Keine Textsilben gefunden (${data.scannedClusters ?? 0} Textzeilen geprüft).`
+                  );
+                } catch (err) {
+                  setLyricError(
+                    err instanceof Error ? err.message : 'Fehler bei der Liedtexterkennung.'
+                  );
+                } finally {
+                  setIsLyricsOcrLoading(false);
+                }
+              };
+
+              const updateRowsMeta = (
+                targetRows: LyricRowBand[],
+                updater: (row: LyricRowBand) => Partial<Pick<LyricRowBand, 'verses' | 'repeats' | 'label'>>
+              ) => {
+                if (targetRows.length === 0) return;
+                const targetsById = new Map(targetRows.map((r) => [r.id, r]));
+                const computedById = new Map<
+                  string,
+                  { verses: number[]; repeats?: number[]; label: string }
+                >();
+                for (const row of targetRows) {
+                  const patch = updater(row);
+                  const nextVerses =
+                    patch.verses && patch.verses.length > 0
+                      ? Array.from(new Set(patch.verses)).sort((a, b) => a - b)
+                      : row.verses;
+                  const nextRepeats = patch.repeats !== undefined ? patch.repeats : row.repeats;
+                  const nextLabel =
+                    patch.label !== undefined
+                      ? patch.label
+                      : formatLyricRowLabel(nextVerses, nextRepeats);
+                  computedById.set(row.id, {
+                    verses: nextVerses,
+                    repeats: nextRepeats,
+                    label: nextLabel,
+                  });
+                }
+
+                commitDiscreteMutation();
+                setSession((prev) => {
+                  if (!prev) return prev;
+                  const bands = { ...(prev.lyricSearchBands ?? {}) };
+                  const touchedSysIds = new Set(targetRows.map((r) => r.systemId));
+
+                  for (const sysId of touchedSysIds) {
+                    const sysBand = bands[sysId];
+                    const existingRows =
+                      sysBand?.rows && sysBand.rows.length > 0
+                        ? sysBand.rows
+                        : allRowsBySys.find((e) => e.sys.id === sysId)?.rows ?? [];
+                    const updatedRows = existingRows.map((r) => {
+                      const next = computedById.get(r.id);
+                      if (!next) return r;
+                      return {
+                        ...r,
+                        verses: next.verses,
+                        repeats: next.repeats,
+                        label: undefined,
+                      };
+                    });
+                    if (updatedRows.length > 0) {
+                      bands[sysId] = {
+                        topY:
+                          sysBand?.topY ??
+                          Math.min(...updatedRows.map((r) => r.yTop)) - 3,
+                        bottomY:
+                          sysBand?.bottomY ??
+                          Math.max(...updatedRows.map((r) => r.yBottom)) + 3,
+                        rows: updatedRows,
+                      };
+                    }
+                  }
+
+                  const nextLyrics = sortGuidedLyrics(
+                    (prev.lyrics ?? []).map((ly) => {
+                      const directRow = ly.rowId ? targetsById.get(ly.rowId) : undefined;
+                      const fallbackRow =
+                        !directRow && !ly.rowId
+                          ? targetRows.find(
+                              (r) => r.systemId === ly.systemId && r.verses.includes(ly.verse)
+                            )
+                          : undefined;
+                      const matchedRow = directRow ?? fallbackRow;
+                      if (!matchedRow) return ly;
+                      const next = computedById.get(matchedRow.id);
+                      if (!next) return ly;
+                      return {
+                        ...ly,
+                        rowId: matchedRow.id,
+                        verse: next.verses[0] ?? 1,
+                        verses: next.verses,
+                        repeats: next.repeats,
+                        rowLabel: next.label,
+                      };
+                    })
+                  );
+
+                  return {
+                    ...prev,
+                    lyricSearchBands: bands,
+                    lyrics: nextLyrics,
+                  };
+                });
+              };
+
+              const addRowRelative = (mode: 'above' | 'below' | 'first') => {
+                const targetSys =
+                  selectedRowCtx?.sys ??
+                  sortedSystems.find((s) => session.noteheads.some((n) => n.systemId === s.id)) ??
+                  sortedSystems[0];
+                if (!targetSys) return;
+                const avgGap = getSystemGeometryAtX(
+                  targetSys,
+                  (targetSys.leftX + targetSys.rightX) / 2
+                ).lineGap;
+                const rowH = Math.max(17, Math.round(avgGap * 1.48));
+                const rowPitch = rowH + Math.max(3, Math.round(avgGap * 0.25));
+                const staffBot = Math.round(Math.max(targetSys.leftBottomY, targetSys.rightBottomY));
+                const curEntry = allRowsBySys.find((e) => e.sys.id === targetSys.id);
+                const curRows = curEntry ? [...curEntry.rows] : [];
+
+                const maxVerseUsed = curRows.reduce(
+                  (mx, r) => Math.max(mx, ...r.verses),
+                  0
+                );
+                const nextVerseNum = Math.min(8, maxVerseUsed + 1);
+                const newRowId = `row-${targetSys.id}-m-${Date.now()}`;
+
+                let updatedRows: LyricRowBand[];
+                if (mode === 'first' || !selectedRow || curRows.length === 0) {
+                  const yTop = Math.round(staffBot + avgGap * 0.65);
+                  const newRow: LyricRowBand = {
+                    id: newRowId,
+                    systemId: targetSys.id,
+                    yTop,
+                    yBottom: yTop + rowH,
+                    verses: [1],
+                  };
+                  updatedRows = [newRow];
+                } else if (mode === 'above') {
+                  const refIdx = Math.max(
+                    0,
+                    curRows.findIndex((r) => r.id === selectedRow.id)
+                  );
+                  const refRow = curRows[refIdx];
+                  const minTop = staffBot + 2;
+                  const proposedTop = refRow.yTop - rowPitch;
+                  if (proposedTop >= minTop) {
+                    const newRow: LyricRowBand = {
+                      id: newRowId,
+                      systemId: targetSys.id,
+                      yTop: Math.round(proposedTop),
+                      yBottom: Math.round(proposedTop + rowH),
+                      verses: [nextVerseNum],
+                    };
+                    updatedRows = [...curRows, newRow].sort((a, b) => a.yTop - b.yTop);
+                  } else {
+                    const newRow: LyricRowBand = {
+                      id: newRowId,
+                      systemId: targetSys.id,
+                      yTop: Math.round(refRow.yTop),
+                      yBottom: Math.round(refRow.yTop + rowH),
+                      verses: [nextVerseNum],
+                    };
+                    const shifted = curRows.map((r, i) =>
+                      i >= refIdx
+                        ? { ...r, yTop: r.yTop + rowPitch, yBottom: r.yBottom + rowPitch }
+                        : r
+                    );
+                    updatedRows = [...shifted, newRow].sort((a, b) => a.yTop - b.yTop);
+                  }
+                } else {
+                  const refRowTarget =
+                    effectiveSelectedCtxs.filter((c) => c.sys.id === targetSys.id).slice(-1)[0]?.row ??
+                    selectedRow;
+                  const refIdx = Math.max(
+                    0,
+                    curRows.findIndex((r) => r.id === refRowTarget.id)
+                  );
+                  const refRow = curRows[refIdx];
+                  const proposedTop = refRow.yTop + rowPitch;
+                  const newRow: LyricRowBand = {
+                    id: newRowId,
+                    systemId: targetSys.id,
+                    yTop: Math.round(proposedTop),
+                    yBottom: Math.round(proposedTop + rowH),
+                    verses: [nextVerseNum],
+                  };
+                  const shifted = curRows.map((r, i) =>
+                    i > refIdx
+                      ? { ...r, yTop: r.yTop + rowPitch, yBottom: r.yBottom + rowPitch }
+                      : r
+                  );
+                  updatedRows = [...shifted, newRow].sort((a, b) => a.yTop - b.yTop);
+                }
+
+                commitDiscreteMutation();
+                setSession((prev) => {
+                  if (!prev) return prev;
+                  const bands = { ...(prev.lyricSearchBands ?? {}) };
+                  const oldBand = bands[targetSys.id];
+                  const minY = Math.min(...updatedRows.map((r) => r.yTop));
+                  const maxY = Math.max(...updatedRows.map((r) => r.yBottom));
+                  bands[targetSys.id] = {
+                    topY: Math.min(oldBand?.topY ?? minY - 3, minY - 2),
+                    bottomY: Math.max(oldBand?.bottomY ?? maxY + 3, maxY + 2),
+                    rows: updatedRows,
+                  };
+                  // Keep existing lyric items aligned with any shifted rows
+                  const rowById = new Map(updatedRows.map((r) => [r.id, r]));
+                  const syncedLyrics = (prev.lyrics ?? []).map((ly) => {
+                    const matched = ly.rowId ? rowById.get(ly.rowId) : undefined;
+                    return matched ? { ...ly, y: matched.yTop } : ly;
+                  });
+                  return {
+                    ...prev,
+                    lyricSearchBands: bands,
+                    lyrics: syncedLyrics,
+                  };
+                });
+                setSelectedLyricRowIds([newRowId]);
+                setAnchorLyricRowId(newRowId);
+                setEditingLyricCell(null);
+              };
+
+              const removeSelectedRows = () => {
+                if (selectedRows.length === 0) return;
+                const removeIds = new Set(selectedRows.map((r) => r.id));
+                const touchedSysIds = new Set(selectedRows.map((r) => r.systemId));
+                commitDiscreteMutation();
+                setSession((prev) => {
+                  if (!prev) return prev;
+                  const bands = { ...(prev.lyricSearchBands ?? {}) };
+                  for (const sysId of touchedSysIds) {
+                    const curBand = bands[sysId];
+                    if (curBand?.rows) {
+                      const remainingRows = curBand.rows.filter((r) => !removeIds.has(r.id));
+                      bands[sysId] = { ...curBand, rows: remainingRows };
+                    }
+                  }
+                  const remainingLyrics = (prev.lyrics ?? []).filter((ly) => {
+                    if (ly.rowId && removeIds.has(ly.rowId)) return false;
+                    if (!ly.rowId) {
+                      return !selectedRows.some(
+                        (r) => r.systemId === ly.systemId && r.verses.includes(ly.verse)
+                      );
+                    }
+                    return true;
+                  });
+                  return {
+                    ...prev,
+                    lyricSearchBands: bands,
+                    lyrics: remainingLyrics,
+                  };
+                });
+                setSelectedLyricRowIds([]);
+                setAnchorLyricRowId(null);
+                setEditingLyricCell(null);
+              };
+
+              const lyricOcrLanguage: LyricOcrLanguage = session.lyricOcrLanguage ?? 'deu+eng';
+
+              return (
+                <div className="space-y-3 text-xs">
+                  {/* Primary OCR & Search-band controls */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2">
+                      <label
+                        htmlFor="lyric-ocr-language"
+                        className="text-[11px] font-medium text-slate-700 shrink-0"
+                      >
+                        Sprache
+                      </label>
+                      <select
+                        id="lyric-ocr-language"
+                        value={lyricOcrLanguage}
+                        disabled={isCurrentLocked || isLyricsOcrLoading}
+                        onChange={(e) => {
+                          const nextVal = e.target.value;
+                          const safeLang: LyricOcrLanguage =
+                            nextVal === 'deu' || nextVal === 'eng' || nextVal === 'deu+eng'
+                              ? nextVal
+                              : 'deu+eng';
+                          setSession((prev) =>
+                            prev ? { ...prev, lyricOcrLanguage: safeLang } : prev
+                          );
+                        }}
+                        className="flex-1 min-w-0 py-1.5 px-2 rounded-lg border border-slate-300 bg-white text-[11px] text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 disabled:bg-slate-100 disabled:text-slate-400 cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        <option value="deu+eng">Auto (Deutsch + Englisch)</option>
+                        <option value="deu">Deutsch</option>
+                        <option value="eng">Englisch</option>
+                      </select>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={isCurrentLocked || isLyricsOcrLoading}
+                      onClick={() => handleRunLyricsOcr(showLyricsSearchBands || hasManualBands)}
+                      className="w-full py-2 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      {isLyricsOcrLoading ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                          <span>Suche Liedtext offline…</span>
+                        </>
+                      ) : (
+                        <>
+                          <ScanText className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Liedtext suchen</span>
+                        </>
+                      )}
+                    </button>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={isCurrentLocked || isLyricsOcrLoading}
+                        onClick={() => {
+                          const next = !showLyricsSearchBands;
+                          setEditingLyricCell(null);
+                          setToolMode('select');
+                          setShowLyricsSearchBands(next);
+                          if (next) {
+                            const hasAllRows = session.systems.every(
+                              (s) => currentBands[s.id]?.rows !== undefined
+                            );
+                            if (!hasManualBands || !hasAllRows) {
+                              void fetchLyricBands(hasManualBands ? currentBands : undefined);
+                            }
+                          } else {
+                            setSelectedLyricBandIds([]);
+                            setAnchorLyricBandId(null);
+                          }
+                        }}
+                        className={`flex-1 py-1.5 px-2.5 rounded-lg border text-[11px] font-medium cursor-pointer transition-colors disabled:opacity-50 ${
+                          showLyricsSearchBands
+                            ? 'bg-emerald-100 border-emerald-500 text-emerald-950'
+                            : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {showLyricsSearchBands ? 'Suchbereich bestätigen' : 'Suchbereich anpassen'}
+                      </button>
+                      {hasManualBands && (
+                        <button
+                          type="button"
+                          disabled={isCurrentLocked || isLyricsOcrLoading}
+                          onClick={() => {
+                            commitDiscreteMutation();
+                            setSelectedLyricBandIds([]);
+                            setAnchorLyricBandId(null);
+                            if (showLyricsSearchBands) {
+                              void fetchLyricBands(undefined);
+                            } else {
+                              setSession((prev) =>
+                                prev ? { ...prev, lyricSearchBands: undefined } : prev
+                              );
+                            }
+                          }}
+                          className="py-1.5 px-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] text-slate-600 cursor-pointer"
+                          title="Suchbereich & Zeilenerkennung auf Automatik zurücksetzen"
+                        >
+                          Auto
+                        </button>
+                      )}
+                    </div>
+                    {showLyricsSearchBands && (
+                      <div className="text-[10px] text-emerald-900 bg-emerald-50/80 border border-emerald-200 rounded px-2.5 py-1.5 space-y-1">
+                        <p>
+                          Suchbereich und erkannte Zeilenstreifen sind in Y-Richtung verschiebbar. Zeilen, Strophen und Wiederholungen lassen sich bereits hier bearbeiten.
+                        </p>
+                        <p className="text-emerald-800">
+                          <strong>Mehrfachauswahl:</strong> Klick / Strg+Klick / Shift+Ziehen / Strg+A
+                          {selectedLyricBandIds.length > 0 && (
+                            <span className="ml-1 font-semibold text-red-700">
+                              ({selectedLyricBandIds.length} Bereiche)
+                            </span>
+                          )}
+                          {selectedRowCtxs.length > 1 && (
+                            <span className="ml-1 font-semibold text-red-700">
+                              ({selectedRowCtxs.length} Zeilen)
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  {lyricsStatusMessage && (
+                    <p className="text-[11px] text-emerald-900 bg-emerald-50 border border-emerald-200 rounded px-2.5 py-1.5">
+                      {lyricsStatusMessage}
+                    </p>
+                  )}
+                  {lyricError && (
+                    <p className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded px-2.5 py-1.5">
+                      {lyricError}
+                    </p>
+                  )}
+
+                  {/* Row, Verse & Repeat Menu Controls (always enabled, including during search band editing) */}
+                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-800 text-[11px]">
+                        Textzeilen, Strophen &amp; Wiederholungen
+                      </span>
+                      {selectedRows.length > 1 ? (
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-red-100 text-red-900">
+                          {selectedRows.length} Zeilen gewählt
+                        </span>
+                      ) : selectedRowCtx ? (
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900">
+                          Z{selectedRowCtx.sysIdx + 1} · {formatLyricRowLabel(selectedRow!.verses, selectedRow!.repeats, selectedRow!.label)}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    {!selectedRow ? (
+                      <button
+                        type="button"
+                        disabled={isCurrentLocked}
+                        onClick={() => addRowRelative('first')}
+                        className="w-full py-1.5 px-2.5 rounded-md border border-emerald-300 bg-white hover:bg-emerald-50 text-emerald-900 font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Erste Textzeile hinzufügen</span>
+                      </button>
+                    ) : (
+                      <>
+                        {/* Add/remove rows above or below current row */}
+                        <div className="grid grid-cols-3 gap-1">
+                          <button
+                            type="button"
+                            disabled={isCurrentLocked}
+                            onClick={() => addRowRelative('above')}
+                            title="Neue Textzeile direkt über der ausgewählten Zeile hinzufügen"
+                            className="py-1 px-1.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-[10px] font-medium cursor-pointer disabled:opacity-45"
+                          >
+                            + Zeile darüber
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isCurrentLocked}
+                            onClick={() => addRowRelative('below')}
+                            title="Neue Textzeile direkt unter der ausgewählten Zeile hinzufügen"
+                            className="py-1 px-1.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-[10px] font-medium cursor-pointer disabled:opacity-45"
+                          >
+                            + Zeile darunter
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isCurrentLocked}
+                            onClick={removeSelectedRows}
+                            title={
+                              selectedRows.length > 1
+                                ? `${selectedRows.length} ausgewählte Textzeilen entfernen`
+                                : 'Ausgewählte Textzeile inklusive ihrer Silben entfernen'
+                            }
+                            className="py-1 px-1.5 rounded border border-red-200 bg-white hover:bg-red-50 text-red-700 text-[10px] font-medium inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45"
+                          >
+                            <Trash2 className="w-3 h-3" aria-hidden="true" />
+                            <span>{selectedRows.length > 1 ? `Weg (${selectedRows.length})` : 'Zeile weg'}</span>
+                          </button>
+                        </div>
+
+                        {/* Verse assignment (single-click exclusive; Ctrl/Cmd+Click multi-select) */}
+                        <div className="space-y-1">
+                          <span className="block text-[10px] text-slate-600">
+                            Strophe(n) <span className="text-slate-400">(Strg+Klick für Mehrfachauswahl)</span>:
+                          </span>
+                          <div className="grid grid-cols-4 gap-1">
+                            {[1, 2, 3, 4].map((v) => {
+                              const matchCount = selectedRows.filter((r) =>
+                                r.verses.includes(v)
+                              ).length;
+                              const allActive = matchCount === selectedRows.length;
+                              const someActive = matchCount > 0 && !allActive;
+                              return (
+                                <button
+                                  key={`row-v-${v}`}
+                                  type="button"
+                                  disabled={isCurrentLocked}
+                                  onClick={(e) => {
+                                    const isMulti = e.ctrlKey || e.metaKey;
+                                    updateRowsMeta(selectedRows, (r) => {
+                                      if (!isMulti) {
+                                        return { verses: [v] };
+                                      }
+                                      const hasV = r.verses.includes(v);
+                                      const next = hasV
+                                        ? r.verses.filter((item) => item !== v)
+                                        : [...r.verses, v];
+                                      return next.length > 0 ? { verses: next } : {};
+                                    });
+                                  }}
+                                  className={`py-1 rounded border text-[10px] font-semibold cursor-pointer disabled:opacity-45 ${
+                                    allActive
+                                      ? 'bg-emerald-700 text-white border-emerald-700'
+                                      : someActive
+                                        ? 'bg-emerald-100 text-emerald-900 border-emerald-400 border-dashed'
+                                        : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                                  }`}
+                                >
+                                  Str. {v}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* Repeat pass assignment (single-click exclusive; Ctrl/Cmd+Click multi-select) */}
+                        <div className="space-y-1">
+                          <span className="block text-[10px] text-slate-600">
+                            Wiederholung <span className="text-slate-400">(Strg+Klick für Mehrfachauswahl)</span>:
+                          </span>
+                          <div className="grid grid-cols-4 gap-1">
+                            {([0, 1, 2, 3] as const).map((rep) => {
+                              const matchCount = selectedRows.filter((r) => {
+                                const reps = r.repeats ?? [];
+                                return rep === 0 ? reps.length === 0 : reps.includes(rep);
+                              }).length;
+                              const allActive = matchCount === selectedRows.length;
+                              const someActive = matchCount > 0 && !allActive;
+                              return (
+                                <button
+                                  key={`row-rep-${rep}`}
+                                  type="button"
+                                  disabled={isCurrentLocked}
+                                  onClick={(e) => {
+                                    if (rep === 0) {
+                                      updateRowsMeta(selectedRows, () => ({ repeats: undefined }));
+                                      return;
+                                    }
+                                    const isMulti = e.ctrlKey || e.metaKey;
+                                    updateRowsMeta(selectedRows, (r) => {
+                                      if (!isMulti) {
+                                        return { repeats: [rep] };
+                                      }
+                                      const reps = r.repeats ?? [];
+                                      const next = reps.includes(rep)
+                                        ? reps.filter((item) => item !== rep)
+                                        : [...reps, rep].sort((a, b) => a - b);
+                                      return { repeats: next.length > 0 ? next : undefined };
+                                    });
+                                  }}
+                                  className={`py-1 rounded border text-[10px] font-medium cursor-pointer disabled:opacity-45 ${
+                                    allActive
+                                      ? 'bg-emerald-700 text-white border-emerald-700'
+                                      : someActive
+                                        ? 'bg-emerald-100 text-emerald-900 border-emerald-400 border-dashed'
+                                        : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                                  }`}
+                                >
+                                  {rep === 0 ? 'Alle' : `${rep}. Mal`}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  {/* Editable Verse Text Window with numeric-only tabs */}
+                  {(() => {
+                    const draftLines = verseTextDraft.split('\n');
+                    const draftSyllableCount = draftLines.reduce(
+                      (sum, line) => sum + parseRunningLineToParsedSyllables(line).length,
+                      0
+                    );
+
+                    const handleApplyVerseText = () => {
+                      if (!session || isCurrentLocked) return;
+                      const effVerse = verseEditorInfo.effectiveVerse;
+                      const targetRows = verseEditorInfo.rows;
+                      const rawLines = verseTextDraft.split('\n');
+
+                      commitDiscreteMutation();
+                      let appliedCount = 0;
+
+                      setSession((prev) => {
+                        if (!prev) return prev;
+                        const bands = { ...(prev.lyricSearchBands ?? {}) };
+                        let effectiveTargets = targetRows;
+
+                        // If no row exists for this verse yet and the user typed text, create one on the first system with notes
+                        if (effectiveTargets.length === 0) {
+                          const hasAnyText = rawLines.some((l) => l.trim().length > 0);
+                          if (!hasAnyText) return prev;
+                          const sysList = [...prev.systems].sort((a, b) => a.leftTopY - b.leftTopY);
+                          const targetSys =
+                            sysList.find((s) => prev.noteheads.some((n) => n.systemId === s.id)) ??
+                            sysList[0];
+                          if (!targetSys) return prev;
+                          const avgGap = getSystemGeometryAtX(
+                            targetSys,
+                            (targetSys.leftX + targetSys.rightX) / 2
+                          ).lineGap;
+                          const rowH = Math.max(17, Math.round(avgGap * 1.48));
+                          const staffBot = Math.round(
+                            Math.max(targetSys.leftBottomY, targetSys.rightBottomY)
+                          );
+                          const existingSysRows = bands[targetSys.id]?.rows ?? [];
+                          const yTop =
+                            existingSysRows.length > 0
+                              ? Math.max(...existingSysRows.map((r) => r.yBottom)) +
+                                Math.max(3, Math.round(avgGap * 0.25))
+                              : Math.round(staffBot + avgGap * 0.65);
+                          const newRow: LyricRowBand = {
+                            id: `row-${targetSys.id}-v${effVerse}-${Date.now()}`,
+                            systemId: targetSys.id,
+                            yTop,
+                            yBottom: yTop + rowH,
+                            verses: [effVerse],
+                          };
+                          const updatedRows = [...existingSysRows, newRow].sort(
+                            (a, b) => a.yTop - b.yTop
+                          );
+                          bands[targetSys.id] = {
+                            topY: Math.min(
+                              bands[targetSys.id]?.topY ?? yTop - 3,
+                              yTop - 2
+                            ),
+                            bottomY: Math.max(
+                              bands[targetSys.id]?.bottomY ?? yTop + rowH + 3,
+                              yTop + rowH + 2
+                            ),
+                            rows: updatedRows,
+                          };
+                          effectiveTargets = [{ sys: targetSys, row: newRow, items: [] }];
+                        }
+
+                        const removeRowIds = new Set(effectiveTargets.map((t) => t.row.id));
+                        const keptLyrics = (prev.lyrics ?? []).filter((ly) => {
+                          if (ly.rowId && removeRowIds.has(ly.rowId)) return false;
+                          if (!ly.rowId) {
+                            return !effectiveTargets.some(
+                              (t) =>
+                                t.sys.id === ly.systemId &&
+                                (t.row.verses.length > 0 ? t.row.verses : [1]).includes(ly.verse)
+                            );
+                          }
+                          return true;
+                        });
+
+                        const addedLyrics: GuidedLyricItem[] = [];
+                        for (let ri = 0; ri < effectiveTargets.length; ri++) {
+                          const { sys, row } = effectiveTargets[ri];
+                          const avgGap = getSystemGeometryAtX(
+                            sys,
+                            (sys.leftX + sys.rightX) / 2
+                          ).lineGap;
+                          const slots = getLyricNoteSlotsForSystem(
+                            sys.id,
+                            prev.noteheads,
+                            avgGap
+                          );
+                          const lineText =
+                            ri === effectiveTargets.length - 1 &&
+                            rawLines.length > effectiveTargets.length
+                              ? rawLines.slice(ri).join(' ')
+                              : (rawLines[ri] ?? '');
+                          const parsed = parseRunningLineToParsedSyllables(lineText);
+                          if (parsed.length === 0) continue;
+
+                          const rowVerses = row.verses.length > 0 ? row.verses : [effVerse];
+                          const rowLabel = formatLyricRowLabel(rowVerses, row.repeats, row.label);
+                          const built: GuidedLyricItem[] = [];
+                          const fallbackStartX =
+                            slots.length > 0 ? slots[0].x : sys.leftX + Math.round(avgGap * 3);
+                          const fallbackStepX = Math.max(20, Math.round(avgGap * 2.4));
+
+                          for (let si = 0; si < parsed.length; si++) {
+                            const p = parsed[si];
+                            const slot = si < slots.length ? slots[si] : null;
+                            const estW = Math.max(
+                              16,
+                              Math.round(Math.max(2, p.rawText.length) * avgGap * 0.62)
+                            );
+                            const cx = slot
+                              ? slot.x
+                              : (slots.length > 0 ? slots[slots.length - 1].x : fallbackStartX) +
+                                (si - Math.max(0, slots.length - 1)) * fallbackStepX;
+                            built.push({
+                              id: `lyr-${sys.id}-v${effVerse}-${row.id}-${si}-${Date.now()}`,
+                              systemId: sys.id,
+                              rowId: row.id,
+                              verse: rowVerses[0] ?? effVerse,
+                              verses: rowVerses,
+                              repeats: row.repeats,
+                              rowLabel,
+                              x: Math.round(cx - estW / 2),
+                              y: row.yTop,
+                              width: estW,
+                              height: Math.max(12, Math.round(avgGap * 1.15)),
+                              rawText: p.rawText,
+                              displayText: p.displayText,
+                              syllabic: p.syllabic,
+                              text: p.text,
+                              extend: p.extend || undefined,
+                              anchorNoteId: slot?.anchorNoteId,
+                              source: 'manual',
+                            });
+                          }
+
+                          const resolved = resolveRowSyllabics(built);
+                          for (const item of resolved) {
+                            item.rowId = row.id;
+                            item.verse = rowVerses[0] ?? effVerse;
+                            item.verses = rowVerses;
+                            item.repeats = row.repeats;
+                            item.rowLabel = rowLabel;
+                            addedLyrics.push(item);
+                          }
+                          appliedCount += resolved.length;
+                        }
+
+                        return {
+                          ...prev,
+                          lyricSearchBands: bands,
+                          lyrics: sortGuidedLyrics([...keptLyrics, ...addedLyrics]),
+                        };
+                      });
+
+                      setIsVerseDraftDirty(false);
+                      setLyricError(null);
+                      setLyricsStatusMessage(
+                        `${appliedCount} Silbe${appliedCount === 1 ? '' : 'n'} in Strophe ${effVerse} übernommen.`
+                      );
+                    };
+
+                    return (
+                      <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-slate-800 text-[11px]">
+                            Strophentext bearbeiten
+                          </span>
+                          <div className="flex items-center gap-1" role="tablist" aria-label="Strophen">
+                            {verseEditorInfo.verseNumbers.map((vNum) => {
+                              const isActiveTab = vNum === verseEditorInfo.effectiveVerse;
+                              return (
+                                <button
+                                  key={`verse-tab-${vNum}`}
+                                  type="button"
+                                  role="tab"
+                                  aria-selected={isActiveTab}
+                                  onClick={() => {
+                                    setActiveVerseTab(vNum);
+                                    setIsVerseDraftDirty(false);
+                                    setLyricError(null);
+                                  }}
+                                  className={`min-w-[24px] h-6 px-1.5 rounded border text-[11px] font-semibold cursor-pointer transition-colors ${
+                                    isActiveTab
+                                      ? 'bg-emerald-700 border-emerald-700 text-white'
+                                      : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100'
+                                  }`}
+                                >
+                                  {vNum}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <textarea
+                          value={verseTextDraft}
+                          disabled={isCurrentLocked}
+                          rows={Math.min(8, Math.max(3, verseEditorInfo.rows.length || 3))}
+                          onChange={(e) => {
+                            setVerseTextDraft(e.target.value);
+                            setIsVerseDraftDirty(true);
+                          }}
+                          onKeyDown={(e) => {
+                            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && isVerseDraftDirty) {
+                              e.preventDefault();
+                              handleApplyVerseText();
+                            }
+                          }}
+                          placeholder="Oh Tan-nen-baum, o, Tan-nen-baum..."
+                          className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 leading-relaxed resize-y focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 disabled:bg-slate-100"
+                        />
+
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] text-slate-500">
+                            {draftSyllableCount} Silbe{draftSyllableCount === 1 ? '' : 'n'}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            {isVerseDraftDirty && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setVerseTextDraft(verseEditorInfo.computedText);
+                                  setIsVerseDraftDirty(false);
+                                }}
+                                className="px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-600 text-[10px] font-medium cursor-pointer"
+                              >
+                                Zurücksetzen
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={isCurrentLocked || !isVerseDraftDirty}
+                              onClick={handleApplyVerseText}
+                              className="px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white text-[10px] font-semibold cursor-pointer disabled:cursor-not-allowed"
+                            >
+                              Übernehmen
+                            </button>
+                          </div>
+                        </div>
+
+                        <p className="text-[10px] text-slate-500">
+                          Eine Textzeile pro Notenzeile. Silben mit <code className="font-mono">-</code> trennen (z.&nbsp;B. <code className="font-mono">Tan-nen-baum</code>).
+                        </p>
+                      </div>
+                    );
+                  })()}
+
+                  <p className="text-[10px] text-slate-500 border-t border-slate-200 pt-2">
+                    Texteingabe direkt in der Tabellenzelle unter den Noten (<code className="font-mono">-</code> am Ende trennt und springt zur nächsten Note, z. B. <code className="font-mono">Tan-</code> <code className="font-mono">nen-</code> <code className="font-mono">baum</code>).
+                  </p>
+                </div>
+              );
+            })()}
+
+            {/* OMR STEP 12 (UI STEP 14) CONTROLS: Finale Kontrolle, Kopfdaten & Akkorde */}
+            {omrStep === 12 && !isLyricsStep && (
+              <div className="space-y-3 text-xs">
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                    <div className="text-slate-500">Takte geprüft</div>
+                    <div className="text-sm font-semibold text-slate-900 tabular-nums mt-0.5">
+                      {measureAnalysis.okMeasureCount} / {measureAnalysis.measureCount} OK
+                    </div>
+                  </div>
+                  <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                    <div className="text-slate-500">Stimmenmodus</div>
+                    <div className="text-sm font-semibold text-slate-900 mt-0.5">
+                      {(() => {
+                        const used = new Set<VoiceNumber>();
+                        session.noteheads.forEach((n) => getNoteheadVoices(n).forEach((v) => used.add(v)));
+                        (session.rests ?? []).forEach((r) => getRestVoices(r).forEach((v) => used.add(v)));
+                        const count = Math.max(1, used.size);
+                        return count === 1 ? '1 Stimme' : `${count} Stimmen`;
+                      })()}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="block font-medium text-slate-700">Stimmen-Filter im Editor:</span>
+                    <div
+                      className="inline-flex rounded border border-slate-300 bg-slate-50 p-0.5 shrink-0"
+                      role="group"
+                      aria-label="Darstellung gewählter Stimme"
+                    >
+                      {(
+                        [
+                          ['filter', 'Filter'],
+                          ['highlight', 'Highlight'],
+                        ] as const
+                      ).map(([modeKey, modeLabel]) => (
+                        <button
+                          key={modeKey}
+                          type="button"
+                          onClick={() => setVoiceDisplayMode(modeKey)}
+                          aria-pressed={voiceDisplayMode === modeKey}
+                          title={
+                            modeKey === 'filter'
+                              ? 'Andere Stimmen im Editor ausblenden/abschwächen'
+                              : 'Gewählte Stimme grün hervorheben, alle anderen Stimmen sichtbar lassen'
+                          }
+                          className={`px-2 py-0.5 text-[10px] font-semibold rounded cursor-pointer transition-colors ${
+                            voiceDisplayMode === modeKey
+                              ? 'bg-emerald-700 text-white shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {modeLabel}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-5 gap-1">
+                    {(
+                      [
+                        ['all', 'Alle'],
+                        [1, '1 ↑'],
+                        [2, '2 ↓'],
+                        [3, '3 ↑'],
+                        [4, '4 ↓'],
+                      ] as const
+                    ).map(([vf, label]) => (
+                      <button
+                        key={String(vf)}
+                        type="button"
+                        onClick={() => setVoiceFilter(vf)}
+                        className={`py-1.5 px-1 rounded border text-center font-medium cursor-pointer ${
+                          voiceFilter === vf
+                            ? 'bg-emerald-700 text-white border-emerald-700'
+                            : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Kopfdaten-Korrektur direkt im Kontrollschritt */}
+                {(() => {
+                  const hasValidTarget =
+                    controlHeaderSystemId !== 'all' &&
+                    session.systems.some((s) => s.id === controlHeaderSystemId);
+                  const activeSysId = hasValidTarget ? controlHeaderSystemId : null;
+                  const targetSysList = activeSysId
+                    ? session.systems.filter((s) => s.id === activeSysId)
+                    : session.systems;
+                  const hasMultiAcc = session.systems.some((other) => {
+                    const aIdx = other.accoladeIndex;
+                    return (
+                      aIdx !== undefined &&
+                      session.systems.filter((x) => x.accoladeIndex === aIdx).length >= 2
+                    );
+                  });
+
+                  const uniqueClefs = Array.from(
+                    new Set(
+                      targetSysList
+                        .map((s) => session.clefs.find((c) => c.systemId === s.id)?.clef ?? null)
+                        .filter((c): c is ClefType => c !== null)
+                    )
+                  );
+                  const clefVal: ClefType | '' =
+                    targetSysList.length > 0 &&
+                    uniqueClefs.length === 1 &&
+                    targetSysList.every((s) => session.clefs.some((c) => c.systemId === s.id))
+                      ? uniqueClefs[0]
+                      : '';
+
+                  const uniqueFifths = Array.from(
+                    new Set(
+                      targetSysList.map((s) =>
+                        getSystemKeyFifths(s.id, session.keyBoxes, session.keyFifths)
+                      )
+                    )
+                  );
+                  const keyVal: number | '' =
+                    uniqueFifths.length === 1 ? uniqueFifths[0] : '';
+
+                  const effMap = resolveEffectiveTimeSignaturesBySystem(
+                    session.systems,
+                    session.timeSignature,
+                    session.timeSignatures
+                  );
+                  const tsEntries = targetSysList.map((s) => effMap.get(s.id));
+                  const uniqueBeats = Array.from(
+                    new Set(tsEntries.map((e) => e?.beats ?? session.timeSignature.beats))
+                  );
+                  const uniqueBeatTypes = Array.from(
+                    new Set(tsEntries.map((e) => e?.beatType ?? session.timeSignature.beatType))
+                  );
+
+                  return (
+                    <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-slate-800 text-[11px]">
+                          Kopfdaten korrigieren
+                        </span>
+                        {session.systems.length > 1 && (
+                          <select
+                            aria-label="Zielzeile für Kopfdaten-Korrektur"
+                            value={activeSysId ?? 'all'}
+                            onChange={(e) => {
+                              const nextVal = e.target.value;
+                              setControlHeaderSystemId(nextVal);
+                              if (nextVal === 'all') {
+                                setSelectedClefSystemIds([]);
+                                setAnchorClefSystemId(null);
+                                setSelectedKeyBoxSystemIds([]);
+                                setAnchorKeyBoxSystemId(null);
+                                setSelectedTimeSignatureSystemIds([]);
+                                setAnchorTimeSignatureSystemId(null);
+                              } else {
+                                if (controlHeaderTab === 'clef') handleSelectClef(nextVal);
+                                else if (controlHeaderTab === 'key') handleSelectKeyBox(nextVal);
+                                else if (controlHeaderTab === 'time') handleSelectTimeSignature(nextVal);
+                              }
+                            }}
+                            className="bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[11px] text-slate-800 max-w-[155px]"
+                          >
+                            <option value="all">Alle Zeilen ({session.systems.length})</option>
+                            {session.systems.map((sys, idx) => {
+                              const label = hasMultiAcc
+                                ? `A${sys.accoladeIndex ?? idx + 1}·S${sys.trackIndex ?? 1}${
+                                    sys.partName ? ` · ${sys.partName}` : ''
+                                  }`
+                                : sys.partName
+                                  ? `Zeile ${idx + 1} · ${sys.partName}`
+                                  : `Zeile ${idx + 1}`;
+                              return (
+                                <option key={sys.id} value={sys.id}>
+                                  {label}
+                                </option>
+                              );
+                            })}
+                          </select>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-4 gap-1">
+                        {(
+                          [
+                            ['clef', 'Schlüssel'],
+                            ['key', 'Tonart'],
+                            ['time', 'Taktart'],
+                            ['harmony', 'Akkorde'],
+                          ] as const
+                        ).map(([tab, label]) => (
+                          <button
+                            key={tab}
+                            type="button"
+                            onClick={() => {
+                              setControlHeaderTab(tab);
+                              if (activeSysId) {
+                                if (tab === 'clef') handleSelectClef(activeSysId);
+                                else if (tab === 'key') handleSelectKeyBox(activeSysId);
+                                else if (tab === 'time') handleSelectTimeSignature(activeSysId);
+                                else {
+                                  setSelectedClefSystemIds([]);
+                                  setAnchorClefSystemId(null);
+                                  setSelectedKeyBoxSystemIds([]);
+                                  setAnchorKeyBoxSystemId(null);
+                                  setSelectedTimeSignatureSystemIds([]);
+                                  setAnchorTimeSignatureSystemId(null);
+                                }
+                              }
+                            }}
+                            className={`py-1 px-1 rounded border text-[11px] font-medium cursor-pointer transition-colors ${
+                              controlHeaderTab === tab
+                                ? tab === 'harmony'
+                                  ? 'bg-indigo-700 text-white border-indigo-700'
+                                  : 'bg-slate-800 text-white border-slate-800'
+                                : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {controlHeaderTab === 'clef' && (
+                        <ClefIconBar
+                          ariaLabel="Notenschlüssel korrigieren"
+                          disabled={isCurrentLocked || targetSysList.length === 0}
+                          value={clefVal}
+                          onChange={(nextClef) =>
+                            activeSysId
+                              ? updateClefForSystem(activeSysId, nextClef)
+                              : updateClefs(nextClef)
+                          }
+                        />
+                      )}
+
+                      {controlHeaderTab === 'key' && (
+                        <KeySignatureControl
+                          ariaLabel="Tonart korrigieren"
+                          disabled={isCurrentLocked || targetSysList.length === 0}
+                          value={keyVal}
+                          onChange={(nextFifths) =>
+                            activeSysId
+                              ? updateKeyFifthsForSystem(activeSysId, nextFifths)
+                              : updateKeyFifths(nextFifths)
+                          }
+                        />
+                      )}
+
+                      {controlHeaderTab === 'time' && (
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label htmlFor="ctrl-ts-beats" className="block text-[10px] text-slate-600 mb-0.5">
+                              Zähler
+                            </label>
+                            <select
+                              id="ctrl-ts-beats"
+                              disabled={isCurrentLocked || targetSysList.length === 0}
+                              value={uniqueBeats.length === 1 ? String(uniqueBeats[0]) : ''}
+                              onChange={(e) => {
+                                if (e.target.value === '') return;
+                                updateTimeSignatures(
+                                  { beats: Number(e.target.value) },
+                                  activeSysId ? [activeSysId] : undefined
+                                );
+                              }}
+                              className="w-full bg-white border border-violet-300 rounded px-2 py-1 font-mono text-slate-900"
+                            >
+                              {uniqueBeats.length > 1 && <option value="">Gemischt</option>}
+                              {[2, 3, 4, 5, 6, 7, 9, 12].map((b) => (
+                                <option key={b} value={b}>
+                                  {b}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label htmlFor="ctrl-ts-type" className="block text-[10px] text-slate-600 mb-0.5">
+                              Nenner
+                            </label>
+                            <select
+                              id="ctrl-ts-type"
+                              disabled={isCurrentLocked || targetSysList.length === 0}
+                              value={uniqueBeatTypes.length === 1 ? String(uniqueBeatTypes[0]) : ''}
+                              onChange={(e) => {
+                                if (e.target.value === '') return;
+                                updateTimeSignatures(
+                                  { beatType: Number(e.target.value) },
+                                  activeSysId ? [activeSysId] : undefined
+                                );
+                              }}
+                              className="w-full bg-white border border-violet-300 rounded px-2 py-1 font-mono text-slate-900"
+                            >
+                              {uniqueBeatTypes.length > 1 && <option value="">Gemischt</option>}
+                              {[2, 4, 8, 16].map((bt) => (
+                                <option key={bt} value={bt}>
+                                  {bt}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+                      )}
+
+                      {controlHeaderTab === 'harmony' && (() => {
+                        const mode: ChordNotationMode = session.chordNotationMode ?? 'auto';
+                        const list = (session.harmonies ?? []).filter(
+                          (h) => !activeSysId || h.systemId === activeSysId
+                        );
+                        const sel = selectedHarmonyId
+                          ? (session.harmonies ?? []).find((h) => h.id === selectedHarmonyId) ?? null
+                          : null;
+
+                        const applyEdit = () => {
+                          if (!sel) return;
+                          const parsed = parseChordSymbol(harmonyEditText, mode);
+                          if (!parsed) {
+                            setHarmonyError(`Ungültiges Akkordsymbol: „${harmonyEditText}“`);
+                            return;
+                          }
+                          const eff = resolveEffectiveChordNotation(mode, [
+                            ...(session.harmonies ?? []).filter((h) => h.id !== sel.id),
+                            { rawText: parsed.rawText },
+                          ]);
+                          commitDiscreteMutation();
+                          setSession((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  harmonies: (prev.harmonies ?? []).map((h) =>
+                                    h.id === sel.id
+                                      ? {
+                                          ...h,
+                                          rawText: parsed.rawText,
+                                          displayText: formatChordSymbol(parsed, eff, 'unicode'),
+                                          parenthesized: parsed.parenthesized || undefined,
+                                          rootStep: parsed.rootStep,
+                                          rootAlter: parsed.rootAlter,
+                                          kind: parsed.kind,
+                                          kindText: parsed.kindText,
+                                          bassStep: parsed.bassStep,
+                                          bassAlter: parsed.bassAlter,
+                                        }
+                                      : h
+                                  ),
+                                }
+                              : prev
+                          );
+                          setHarmonyError(null);
+                        };
+
+                        return (
+                          <div className="space-y-2 pt-0.5">
+                            <div className="grid grid-cols-3 gap-1">
+                              {(
+                                [
+                                  ['auto', 'Auto'],
+                                  ['de', 'DE (H/B)'],
+                                  ['en', 'EN (B/Bb)'],
+                                ] as const
+                              ).map(([m, label]) => (
+                                <button
+                                  key={m}
+                                  type="button"
+                                  disabled={isCurrentLocked}
+                                  onClick={() => {
+                                    commitDiscreteMutation();
+                                    setSession((prev) =>
+                                      prev
+                                        ? {
+                                            ...prev,
+                                            chordNotationMode: m,
+                                            harmonies: reformatHarmoniesForMode(prev.harmonies ?? [], m),
+                                          }
+                                        : prev
+                                    );
+                                    setHarmonyError(null);
+                                  }}
+                                  className={`py-1 px-1 rounded border text-[10px] font-medium cursor-pointer ${
+                                    mode === m
+                                      ? 'bg-indigo-700 text-white border-indigo-700'
+                                      : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                                  }`}
+                                >
+                                  {label}
+                                </button>
+                              ))}
+                            </div>
+
+                            {sel && (
+                              <div className="flex gap-1.5 items-center">
+                                <input
+                                  type="text"
+                                  value={harmonyEditText}
+                                  onChange={(e) => setHarmonyEditText(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') applyEdit();
+                                  }}
+                                  aria-label="Akkord korrigieren"
+                                  className="flex-1 px-2 py-1 bg-white border border-indigo-300 rounded text-xs"
+                                />
+                                <button
+                                  type="button"
+                                  aria-pressed={Boolean(sel.parenthesized)}
+                                  title="Akkord in Klammern setzen / Klammern entfernen"
+                                  onClick={() => {
+                                    const nextParen = !sel.parenthesized;
+                                    const eff = resolveEffectiveChordNotation(mode, list);
+                                    const bareRaw = sel.rawText.replace(/^[([{]+|[)\]}]+$/g, '');
+                                    const nextRaw = nextParen ? `(${bareRaw})` : bareRaw;
+                                    const nextDisplay = formatChordSymbol(
+                                      { ...sel, parenthesized: nextParen },
+                                      eff,
+                                      'unicode'
+                                    );
+                                    commitDiscreteMutation();
+                                    setSession((prev) =>
+                                      prev
+                                        ? {
+                                            ...prev,
+                                            harmonies: (prev.harmonies ?? []).map((h) =>
+                                              h.id === sel.id
+                                                ? {
+                                                    ...h,
+                                                    parenthesized: nextParen || undefined,
+                                                    rawText: nextRaw,
+                                                    displayText: nextDisplay,
+                                                    width: Math.max(28, nextDisplay.length * 9 + 8),
+                                                  }
+                                                : h
+                                            ),
+                                          }
+                                        : prev
+                                    );
+                                    setHarmonyEditText(nextRaw);
+                                  }}
+                                  className={`px-1.5 py-1 rounded border text-[11px] font-mono font-bold cursor-pointer ${
+                                    sel.parenthesized
+                                      ? 'bg-indigo-100 border-indigo-500 text-indigo-900'
+                                      : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'
+                                  }`}
+                                >
+                                  ( )
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={applyEdit}
+                                  className="px-2 py-1 bg-indigo-700 hover:bg-indigo-800 text-white rounded text-[11px] font-medium cursor-pointer"
+                                >
+                                  OK
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    commitDiscreteMutation();
+                                    setSession((prev) =>
+                                      prev
+                                        ? {
+                                            ...prev,
+                                            harmonies: (prev.harmonies ?? []).filter(
+                                              (h) => h.id !== sel.id
+                                            ),
+                                          }
+                                        : prev
+                                    );
+                                    setSelectedHarmonyId(null);
+                                    setHarmonyEditText('');
+                                  }}
+                                  aria-label="Akkord löschen"
+                                  title="Akkord löschen"
+                                  className="p-1 text-red-600 hover:bg-red-50 rounded cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                </button>
+                              </div>
+                            )}
+
+                            {harmonyError && (
+                              <p className="text-[10px] text-red-700">{harmonyError}</p>
+                            )}
+
+                            <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
+                              {list.length === 0 ? (
+                                <span className="text-[10px] text-slate-500">
+                                  Keine Akkordsymbole — in Schritt 12 erkennen oder dort ergänzen.
+                                </span>
+                              ) : (
+                                list.map((h) => (
+                                  <button
+                                    key={h.id}
+                                    type="button"
+                                    onClick={() => {
+                                      handleSelectHarmony(h.id);
+                                      setHarmonyError(null);
+                                    }}
+                                    className={`px-2 py-0.5 rounded border text-[11px] font-semibold cursor-pointer ${
+                                      selectedHarmonyId === h.id
+                                        ? 'bg-indigo-700 text-white border-indigo-700'
+                                        : 'bg-white border-indigo-200 text-indigo-900 hover:bg-indigo-50'
+                                    }`}
+                                  >
+                                    {h.displayText}
+                                  </button>
+                                ))
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  );
+                })()}
+
+                {toolMode === 'add' && (
+                  <div className="bg-violet-50/80 border border-violet-200 rounded-lg p-3 space-y-2.5">
+                    <span className="block font-semibold text-violet-950">
+                      + Eingabe-Werkzeug
+                    </span>
+                    <div className="grid grid-cols-2 gap-1">
+                      {(
+                        [
+                          ['note', 'Note'],
+                          ['rest', 'Pause'],
+                        ] as const
+                      ).map(([kind, label]) => (
+                        <button
+                          key={kind}
+                          type="button"
+                          onClick={() => setControlAddKind(kind)}
+                          className={`py-1.5 px-2 rounded border font-medium cursor-pointer transition-colors ${
+                            controlAddKind === kind
+                              ? 'bg-violet-700 text-white border-violet-700'
+                              : 'bg-white border-violet-200 text-violet-900 hover:bg-violet-100'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {controlAddKind === 'note' ? (
+                      <div className="space-y-2">
+                        <div>
+                          <span className="block text-[11px] text-violet-900/80 mb-1">
+                            Notenwert:
+                          </span>
+                          <div className="grid grid-cols-7 gap-1">
+                            {(
+                              [
+                                ['whole', '1/1'],
+                                ['half', '1/2'],
+                                ['quarter', '1/4'],
+                                ['eighth', '1/8'],
+                                ['16th', '1/16'],
+                                ['32nd', '1/32'],
+                                ['64th', '1/64'],
+                              ] as [NoteType, string][]
+                            ).map(([val, label]) => (
+                              <button
+                                key={val}
+                                type="button"
+                                onClick={() =>
+                                  setStemInputPreset((prev) => ({ ...prev, noteType: val }))
+                                }
+                                className={`py-1 px-0.5 rounded border text-center text-[11px] font-medium cursor-pointer ${
+                                  stemInputPreset.noteType === val
+                                    ? 'bg-violet-700 text-white border-violet-700'
+                                    : 'bg-white border-violet-200 text-violet-900 hover:bg-violet-100'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <div>
+                          <span className="block text-[11px] text-violet-900/80 mb-1">
+                            Stimme:
+                          </span>
+                          <div className="grid grid-cols-4 gap-1">
+                            {([1, 2, 3, 4] as VoiceNumber[]).map((v) => {
+                              const active = stemInputPreset.voices.includes(v);
+                              return (
+                                <button
+                                  key={v}
+                                  type="button"
+                                  onClick={() =>
+                                    setStemInputPreset((prev) => ({
+                                      ...prev,
+                                      voices: [v],
+                                    }))
+                                  }
+                                  className={`py-1 px-1 rounded border text-[11px] font-medium cursor-pointer ${
+                                    active
+                                      ? 'bg-violet-700 text-white border-violet-700'
+                                      : 'bg-white border-violet-200 text-violet-900 hover:bg-violet-100'
+                                  }`}
+                                >
+                                  St. {v} {v % 2 === 1 ? '↑' : '↓'}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        <div>
+                          <span className="block text-[11px] text-violet-900/80 mb-1">
+                            Pausenwert:
+                          </span>
+                          <div className="grid grid-cols-7 gap-1">
+                            {(
+                              [
+                                ['whole', '1/1'],
+                                ['half', '1/2'],
+                                ['quarter', '1/4'],
+                                ['eighth', '1/8'],
+                                ['16th', '1/16'],
+                                ['32nd', '1/32'],
+                                ['64th', '1/64'],
+                              ] as [NoteType, string][]
+                            ).map(([val, label]) => (
+                              <button
+                                key={val}
+                                type="button"
+                                onClick={() =>
+                                  setRestInputPreset((prev) => ({ ...prev, restType: val }))
+                                }
+                                className={`py-1 px-0.5 rounded border text-center text-[11px] font-medium cursor-pointer ${
+                                  restInputPreset.restType === val
+                                    ? 'bg-violet-700 text-white border-violet-700'
+                                    : 'bg-white border-violet-200 text-violet-900 hover:bg-violet-100'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-3 gap-1">
+                          {([0, 1, 2] as const).map((d) => (
+                            <button
+                              key={d}
+                              type="button"
+                              onClick={() =>
+                                setRestInputPreset((prev) => ({ ...prev, dots: d }))
+                              }
+                              className={`py-1 px-1 rounded border text-[11px] font-medium cursor-pointer ${
+                                restInputPreset.dots === d
+                                  ? 'bg-violet-700 text-white border-violet-700'
+                                  : 'bg-white border-violet-200 text-violet-900 hover:bg-violet-100'
+                              }`}
+                            >
+                              {d === 0 ? 'Ohne ·' : `${d}·`}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="grid grid-cols-4 gap-1">
+                          {([1, 2, 3, 4] as VoiceNumber[]).map((v) => {
+                            const active = restInputPreset.voices.includes(v);
+                            return (
+                              <button
+                                key={v}
+                                type="button"
+                                onClick={() =>
+                                  setRestInputPreset((prev) => ({
+                                    ...prev,
+                                    voices: [v],
+                                  }))
+                                }
+                                className={`py-1 px-1 rounded border text-[11px] font-medium cursor-pointer ${
+                                  active
+                                    ? 'bg-violet-700 text-white border-violet-700'
+                                    : 'bg-white border-violet-200 text-violet-900 hover:bg-violet-100'
+                                }`}
+                              >
+                                St. {v}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="space-y-1">
+                  <span className="block font-medium text-slate-700">
+                    Takt-Checkliste (Klick zentriert Takt):
+                  </span>
+                  <div className="border border-slate-200 rounded-lg max-h-52 overflow-y-auto divide-y divide-slate-100">
+                    {!measureAnalysis.hasMultiTrack
+                      ? measureAnalysis.measures.map((m, idx) => (
+                          <button
+                            key={`${m.measureNumber}-${idx}`}
+                            type="button"
+                            onClick={() => {
+                              focusPoint(m.midX, m.badgeY + 40);
+                              const filteredNoteIds = m.notes
+                                .filter(
+                                  (n) =>
+                                    voiceFilter === 'all' ||
+                                    getNoteheadVoices(n).includes(voiceFilter)
+                                )
+                                .map((n) => n.id);
+                              const filteredRestIds = m.rests
+                                .filter(
+                                  (r) =>
+                                    voiceFilter === 'all' || getRestVoices(r).includes(voiceFilter)
+                                )
+                                .map((r) => r.id);
+                              setSelectedNoteheadIds(filteredNoteIds);
+                              setAnchorNoteheadId(filteredNoteIds[0] ?? null);
+                              setSelectedRestIds(filteredRestIds);
+                              setAnchorRestId(filteredRestIds[0] ?? null);
+                            }}
+                            className="w-full px-3 py-2 flex items-center justify-between gap-2 tabular-nums hover:bg-slate-50 text-left cursor-pointer"
+                          >
+                            <span className="font-mono font-medium text-slate-800">
+                              {m.isPickup ? 'Auftakt' : `Takt ${m.measureNumber}`}
+                            </span>
+                            <span
+                              className={`font-medium ${
+                                m.ok ? 'text-emerald-700' : 'text-amber-700'
+                              }`}
+                            >
+                              {m.hasVoice2
+                                ? `St.1: ${m.voice1Beats}/${m.expectedBeats ?? measureAnalysis.expectedBeats} · St.2: ${m.voice2Beats}/${m.expectedBeats ?? measureAnalysis.expectedBeats}`
+                                : m.isPickup
+                                  ? `${m.voice1Beats} / ${m.expectedBeats ?? measureAnalysis.expectedBeats} (Auftakt)`
+                                  : `${m.voice1Beats} / ${m.expectedBeats ?? measureAnalysis.expectedBeats}`}
+                            </span>
+                          </button>
+                        ))
+                      : (() => {
+                          const grouped: Array<{
+                            key: string;
+                            measureNumber: number;
+                            isPickup: boolean;
+                            accoladeIndex: number;
+                            cells: typeof measureAnalysis.measures;
+                          }> = [];
+                          const byKey = new Map<string, (typeof grouped)[number]>();
+                          measureAnalysis.measures.forEach((m) => {
+                            const k = `${m.accoladeIndex}:${m.colIndex}`;
+                            let g = byKey.get(k);
+                            if (!g) {
+                              g = {
+                                key: k,
+                                measureNumber: m.measureNumber,
+                                isPickup: m.isPickup,
+                                accoladeIndex: m.accoladeIndex,
+                                cells: [],
+                              };
+                              byKey.set(k, g);
+                              grouped.push(g);
+                            }
+                            g.cells.push(m);
+                          });
+
+                          return grouped.map((g) => {
+                            const allOk = g.cells.every((c) => c.ok);
+                            const refCell = g.cells[0];
+                            return (
+                              <div key={g.key} className="px-2.5 py-2 space-y-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (refCell) focusPoint(refCell.midX, refCell.badgeY + 40);
+                                    const allN = g.cells.flatMap((c) =>
+                                      c.notes
+                                        .filter(
+                                          (n) =>
+                                            voiceFilter === 'all' ||
+                                            getNoteheadVoices(n).includes(voiceFilter)
+                                        )
+                                        .map((n) => n.id)
+                                    );
+                                    const allR = g.cells.flatMap((c) =>
+                                      c.rests
+                                        .filter(
+                                          (r) =>
+                                            voiceFilter === 'all' ||
+                                            getRestVoices(r).includes(voiceFilter)
+                                        )
+                                        .map((r) => r.id)
+                                    );
+                                    clearOtherControlSelections('notehead');
+                                    setSelectedNoteheadIds(allN);
+                                    setAnchorNoteheadId(allN[0] ?? null);
+                                    setSelectedRestIds(allR);
+                                    setAnchorRestId(allR[0] ?? null);
+                                  }}
+                                  className="w-full flex items-center justify-between gap-2 text-left hover:bg-slate-50 rounded px-1 py-0.5 cursor-pointer"
+                                >
+                                  <span className="font-mono font-semibold text-slate-800">
+                                    {g.isPickup ? 'Auftakt' : `Takt ${g.measureNumber}`}{' '}
+                                    <span className="text-[11px] font-normal text-slate-500">
+                                      (A{g.accoladeIndex} · {g.cells.length} Spuren)
+                                    </span>
+                                  </span>
+                                  <span
+                                    className={`text-[11px] font-semibold ${
+                                      allOk ? 'text-emerald-700' : 'text-amber-700'
+                                    }`}
+                                  >
+                                    {allOk
+                                      ? 'OK'
+                                      : `${g.cells.filter((c) => c.ok).length}/${g.cells.length}`}
+                                  </span>
+                                </button>
+                                <div className="flex flex-wrap gap-1 px-1">
+                                  {g.cells.map((c) => (
+                                    <button
+                                      key={`${g.key}-${c.systemId}`}
+                                      type="button"
+                                      title={`${c.partName || `Spur ${c.trackIndex}`}: ${
+                                        c.missingSegment
+                                          ? 'Fehlender Taktstrich'
+                                          : `${c.voice1Beats}/${c.expectedBeats ?? measureAnalysis.expectedBeats} Schläge`
+                                      }`}
+                                      onClick={() => {
+                                        focusPoint(c.midX, c.badgeY + 40);
+                                        const fn = c.notes
+                                          .filter(
+                                            (n) =>
+                                              voiceFilter === 'all' ||
+                                              getNoteheadVoices(n).includes(voiceFilter)
+                                          )
+                                          .map((n) => n.id);
+                                        const fr = c.rests
+                                          .filter(
+                                            (r) =>
+                                              voiceFilter === 'all' ||
+                                              getRestVoices(r).includes(voiceFilter)
+                                          )
+                                          .map((r) => r.id);
+                                        clearOtherControlSelections('notehead');
+                                        setSelectedNoteheadIds(fn);
+                                        setAnchorNoteheadId(fn[0] ?? null);
+                                        setSelectedRestIds(fr);
+                                        setAnchorRestId(fr[0] ?? null);
+                                      }}
+                                      className={`px-1.5 py-0.5 rounded border text-[10px] font-mono tabular-nums cursor-pointer ${
+                                        c.ok
+                                          ? 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100'
+                                          : 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100'
+                                      }`}
+                                    >
+                                      {`S${c.trackIndex}${c.partName ? ` ${c.partName.slice(0, 6)}` : ''} ${
+                                        c.missingSegment ? '?' : c.ok ? '✓' : `${c.voice1Beats}`
+                                      }`}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            );
+                          });
+                        })()}
+                  </div>
+                </div>
+
+                {(selectedNoteheads.length > 0 || selectedRests.length > 0) ? (
+                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2.5">
+                    <div className="font-semibold text-slate-800">
+                      {selectedNoteheads.length > 0 && selectedRests.length > 0
+                        ? `${selectedNoteheads.length} Noten & ${selectedRests.length} Pausen ausgewählt`
+                        : selectedNoteheads.length === 1 && selectedNotehead
+                          ? `Note: ${formatPitchLabel(selectedNotehead.finalPitch)} · ${NOTE_TYPE_DE[selectedNotehead.noteType]}${selectedNotehead.dots > 0 ? '.'.repeat(selectedNotehead.dots) : ''}`
+                          : selectedNoteheads.length > 1
+                            ? `${selectedNoteheads.length} Notenköpfe ausgewählt`
+                            : selectedRest
+                              ? `Pause: ${NOTE_TYPE_DE[selectedRest.restType]}${selectedRest.dots > 0 ? '.'.repeat(selectedRest.dots) : ''}`
+                              : `${selectedRests.length} Pausen ausgewählt`}
+                    </div>
+
+                    {!isCurrentLocked && (
+                      <div className="space-y-2.5">
+                        {selectedNoteheads.length > 0 && selectedRests.length === 0 ? (
+                          <>
+                            {selectedNoteBeams.length > 0 && (
+                              <div className="bg-emerald-50/80 border border-emerald-200 rounded-lg p-2.5 space-y-2">
+                                <div className="text-[11px] font-medium text-emerald-950">
+                                  {selectedNoteBeams.length === 1
+                                    ? `Teil eines Notenbalkens (${
+                                        selectedNoteBeams[0].stemSide === 'up' ? 'Oben ↑' : 'Unten ↓'
+                                      } · 1/${4 * 2 ** selectedNoteBeams[0].beamLevel})`
+                                    : `Auswahl enthält ${selectedNoteBeams.length} Notenbalken`}
+                                </div>
+                                <p className="text-[11px] text-emerald-900/80">
+                                  Halslänge und Notenwert auf der Balkenseite werden vom Balken gesteuert.
+                                </p>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={detachSelectedNoteheadsFromBeams}
+                                    className="px-2 py-1 bg-white border border-red-200 hover:bg-red-50 text-red-700 rounded font-medium cursor-pointer"
+                                  >
+                                    Aus Balken lösen
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+
+                            <div>
+                              <span className="block text-slate-600 mb-1">Notenwert:</span>
+                              <div className="grid grid-cols-7 gap-1">
+                                {(
+                                  [
+                                    ['whole', '1/1'],
+                                    ['half', '1/2'],
+                                    ['quarter', '1/4'],
+                                    ['eighth', '1/8'],
+                                    ['16th', '1/16'],
+                                    ['32nd', '1/32'],
+                                    ['64th', '1/64'],
+                                  ] as [NoteType, string][]
+                                ).map(([val, label]) => (
+                                  <button
+                                    key={val}
+                                    type="button"
+                                    onClick={() => applySelectedNoteDuration(val, true)}
+                                    className={`py-1 px-0.5 rounded border text-center text-[11px] font-medium cursor-pointer transition-colors ${
+                                      selectedNoteheads.every((n) => n.noteType === val)
+                                        ? 'bg-emerald-700 text-white border-emerald-700'
+                                        : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                                    }`}
+                                  >
+                                    {label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+
+                            {selectedNoteheads.length >= 2 && (
+                              <div>
+                                <span className="block text-slate-600 mb-1">
+                                  Auswahl mit Notenbalken verbinden:
+                                </span>
+                                <div className="grid grid-cols-2 gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => beamSelectedNoteheads(1)}
+                                    className="py-1 px-2 rounded border border-slate-300 bg-white hover:bg-emerald-50 hover:border-emerald-600 text-slate-800 text-center cursor-pointer"
+                                  >
+                                    Balken 1/8
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => beamSelectedNoteheads(2)}
+                                    className="py-1 px-2 rounded border border-slate-300 bg-white hover:bg-emerald-50 hover:border-emerald-600 text-slate-800 text-center cursor-pointer"
+                                  >
+                                    Balken 1/16
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+
+                            <div>
+                              <span className="block text-slate-600 mb-1">Stimme:</span>
+                              <div className="grid grid-cols-4 gap-1">
+                                {([1, 2, 3, 4] as VoiceNumber[]).map((v) => {
+                                  const allActive = selectedNoteheads.every((n) =>
+                                    getNoteheadVoices(n).includes(v)
+                                  );
+                                  const someActive =
+                                    !allActive &&
+                                    selectedNoteheads.some((n) => getNoteheadVoices(n).includes(v));
+                                  const arrow = v === 1 || v === 3 ? '↑' : '↓';
+                                  return (
+                                    <button
+                                      key={v}
+                                      type="button"
+                                      aria-pressed={allActive}
+                                      onClick={() => toggleSelectedNoteheadVoice(v)}
+                                      className={`py-1 px-1.5 rounded border text-center font-medium cursor-pointer transition-colors ${
+                                        allActive
+                                          ? 'bg-blue-700 text-white border-blue-700'
+                                          : someActive
+                                            ? 'bg-blue-50 text-blue-800 border-blue-400'
+                                            : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                                      }`}
+                                    >
+                                      {v} {arrow}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                              <p className="text-[11px] text-slate-500 mt-1">
+                                Stimme 1 &amp; 3: Hals ↑ · Stimme 2 &amp; 4: Hals ↓ (mehrfach aktivierbar)
+                              </p>
+                            </div>
+
+                            {selectedNoteheads.some((n) => n.stemDirection !== 'none') && (
+                              <div>
+                                <span className="block text-slate-600 mb-1">
+                                  Halsseite am Notenkopf (Akkord-Sekunden):
+                                </span>
+                                <div className="grid grid-cols-3 gap-1">
+                                  {(
+                                    [
+                                      ['auto', 'Standard'],
+                                      ['left', 'Links'],
+                                      ['right', 'Rechts'],
+                                    ] as const
+                                  ).map(([side, label]) => {
+                                    const isActiveSide = selectedNoteheads.every((n) => {
+                                      if (n.stemDirection === 'none') return true;
+                                      if (side === 'auto') return !n.upStemSide && !n.downStemSide;
+                                      if (n.stemDirection === 'up') return n.upStemSide === side;
+                                      if (n.stemDirection === 'down') return n.downStemSide === side;
+                                      return n.upStemSide === side && n.downStemSide === side;
+                                    });
+                                    return (
+                                      <button
+                                        key={side}
+                                        type="button"
+                                        onClick={() => applySelectedNoteStemSide(side)}
+                                        className={`py-1 px-1.5 rounded border text-center font-medium cursor-pointer ${
+                                          isActiveSide
+                                            ? 'bg-emerald-700 text-white border-emerald-700'
+                                            : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                                        }`}
+                                      >
+                                        {label}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+
+                            <div>
+                              <span className="block text-slate-600 mb-1">Punktierung:</span>
+                              <div className="grid grid-cols-3 gap-1">
+                                {([0, 1, 2] as const).map((d) => (
+                                  <button
+                                    key={d}
+                                    type="button"
+                                    onClick={() => updateSelectedNoteheads({ dots: d })}
+                                    className={`py-1 rounded border text-center cursor-pointer ${
+                                      selectedNoteheads.every((n) => n.dots === d)
+                                        ? 'bg-blue-700 text-white border-blue-700'
+                                        : 'bg-white border-slate-300 text-slate-700'
+                                    }`}
+                                  >
+                                    {d === 0 ? '0·' : d === 1 ? '1·' : '2·'}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          </>
+                        ) : (
+                          <div>
+                            <span className="block text-slate-600 mb-1">Stimme:</span>
+                            <div className="grid grid-cols-4 gap-1">
+                              {([1, 2, 3, 4] as VoiceNumber[]).map((v) => {
+                                const allActive =
+                                  (selectedNoteheads.length === 0 ||
+                                    selectedNoteheads.every((n) =>
+                                      getNoteheadVoices(n).includes(v)
+                                    )) &&
+                                  (selectedRests.length === 0 ||
+                                    selectedRests.every((r) => getRestVoices(r).includes(v)));
+                                const someActive =
+                                  !allActive &&
+                                  (selectedNoteheads.some((n) =>
+                                    getNoteheadVoices(n).includes(v)
+                                  ) ||
+                                    selectedRests.some((r) => getRestVoices(r).includes(v)));
+                                const arrow = v === 1 || v === 3 ? '↑' : '↓';
+                                return (
+                                  <button
+                                    key={v}
+                                    type="button"
+                                    aria-pressed={allActive}
+                                    onClick={() => {
+                                      if (selectedNoteheads.length > 0 && selectedRests.length > 0) {
+                                        toggleSelectedNoteheadVoice(v);
+                                        toggleSelectedRestVoice(v);
+                                      } else if (selectedNoteheads.length > 0) {
+                                        toggleSelectedNoteheadVoice(v);
+                                      } else if (selectedRests.length > 0) {
+                                        toggleSelectedRestVoice(v);
+                                      }
+                                    }}
+                                    className={`py-1 px-1.5 rounded border text-center font-medium cursor-pointer transition-colors ${
+                                      allActive
+                                        ? 'bg-blue-700 text-white border-blue-700'
+                                        : someActive
+                                          ? 'bg-blue-50 text-blue-800 border-blue-400'
+                                          : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                                    }`}
+                                  >
+                                    {v} {arrow}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            <p className="text-[11px] text-slate-500 mt-1">
+                              Stimme 1 &amp; 3: ↑ · Stimme 2 &amp; 4: ↓ (mehrfach aktivierbar)
+                            </p>
+                          </div>
+                        )}
+
+                        {selectedRests.length > 0 && selectedNoteheads.length === 0 && (
+                          <>
+                            <div>
+                              <span className="block text-slate-600 mb-1">Notenwert:</span>
+                              <div className="grid grid-cols-7 gap-1">
+                                {(
+                                  [
+                                    ['whole', '1/1'],
+                                    ['half', '1/2'],
+                                    ['quarter', '1/4'],
+                                    ['eighth', '1/8'],
+                                    ['16th', '1/16'],
+                                    ['32nd', '1/32'],
+                                    ['64th', '1/64'],
+                                  ] as [NoteType, string][]
+                                ).map(([val, label]) => (
+                                  <button
+                                    key={val}
+                                    type="button"
+                                    onClick={() => updateSelectedRests({ restType: val })}
+                                    className={`py-1 px-0.5 rounded border text-center text-[11px] font-medium cursor-pointer transition-colors ${
+                                      selectedRests.every((r) => r.restType === val)
+                                        ? 'bg-emerald-700 text-white border-emerald-700'
+                                        : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                                    }`}
+                                  >
+                                    {label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                            <div>
+                              <span className="block text-slate-600 mb-1">Punktierung:</span>
+                              <div className="grid grid-cols-3 gap-1">
+                                {([0, 1, 2] as const).map((d) => (
+                                  <button
+                                    key={d}
+                                    type="button"
+                                    onClick={() => updateSelectedRests({ dots: d })}
+                                    className={`py-1 rounded border text-center cursor-pointer ${
+                                      selectedRests.every((r) => r.dots === d)
+                                        ? 'bg-blue-700 text-white border-blue-700'
+                                        : 'bg-white border-slate-300 text-slate-700'
+                                    }`}
+                                  >
+                                    {d === 0 ? '0·' : d === 1 ? '1·' : '2·'}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          </>
+                        )}
+
+                        {selectedRests.length > 0 && selectedNoteheads.length > 0 && (
+                          <>
+                            <div>
+                              <span className="block text-slate-600 mb-1">Notenwert:</span>
+                              <div className="grid grid-cols-7 gap-1">
+                                {(
+                                  [
+                                    ['whole', '1/1'],
+                                    ['half', '1/2'],
+                                    ['quarter', '1/4'],
+                                    ['eighth', '1/8'],
+                                    ['16th', '1/16'],
+                                    ['32nd', '1/32'],
+                                    ['64th', '1/64'],
+                                  ] as [NoteType, string][]
+                                ).map(([val, label]) => (
+                                  <button
+                                    key={val}
+                                    type="button"
+                                    onClick={() => {
+                                      applySelectedNoteDuration(val, true);
+                                      updateSelectedRests({ restType: val });
+                                    }}
+                                    className={`py-1 px-0.5 rounded border text-center text-[11px] font-medium cursor-pointer transition-colors ${
+                                      selectedNoteheads.every((n) => n.noteType === val) &&
+                                      selectedRests.every((r) => r.restType === val)
+                                        ? 'bg-emerald-700 text-white border-emerald-700'
+                                        : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                                    }`}
+                                  >
+                                    {label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                            <div>
+                              <span className="block text-slate-600 mb-1">Punktierung:</span>
+                              <div className="grid grid-cols-3 gap-1">
+                                {([0, 1, 2] as const).map((d) => (
+                                  <button
+                                    key={d}
+                                    type="button"
+                                    onClick={() => {
+                                      updateSelectedNoteheads({ dots: d });
+                                      updateSelectedRests({ dots: d });
+                                    }}
+                                    className={`py-1 rounded border text-center cursor-pointer ${
+                                      selectedNoteheads.every((n) => n.dots === d) &&
+                                      selectedRests.every((r) => r.dots === d)
+                                        ? 'bg-blue-700 text-white border-blue-700'
+                                        : 'bg-white border-slate-300 text-slate-700'
+                                    }`}
+                                  >
+                                    {d === 0 ? '0·' : d === 1 ? '1·' : '2·'}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-slate-500">
+                    Klicke auf einen Takt in der Liste oder auf Noten/Pausen im Blatt (Strg/Shift für Mehrfachauswahl), um Stimmen oder Werte direkt anzupassen.
+                  </p>
+                )}
+              </div>
+            )}
+
+              </div>
+
+              {/* Pinned Bottom Step Navigation Footer */}
+              <div className="shrink-0 p-3.5 border-t border-slate-200 bg-white space-y-2">
+                {stepError && (
+                  <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-2.5">
+                    {stepError}
+                  </p>
+                )}
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={isStepLoading || activeStep <= 1}
+                    onClick={handleGoToPreviousStep}
+                    className="py-2.5 px-3 bg-white hover:bg-slate-50 border border-slate-300 disabled:bg-slate-100 disabled:text-slate-400 text-slate-800 text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                    <span>zurück</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isStepLoading || (omrStep === 1 && session.systems.length === 0)}
+                    onClick={handleConfirmAndAdvance}
+                    title={
+                      activeStep === 14
+                        ? 'Partitur erzeugen'
+                        : activeStep === 13
+                          ? 'Zu Liedtext wechseln'
+                          : activeStep === 12
+                            ? 'Zur Kontrolle wechseln'
+                            : activeStep === 11
+                              ? 'Zu Akkorden wechseln'
+                              : `Weiter zu Schritt ${activeStep + 1}`
+                    }
+                    className="py-2.5 px-3 bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 text-white text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    {isStepLoading ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                        <span>Erkennen…</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>weiter</span>
+                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </aside>
+          )}
+              </>
+            ) : null}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

@@ -1,0 +1,54 @@
+name: Build Windows Installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install build dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+
+      - name: Build standalone CLI bundle
+        run: npm run build:plugin
+
+      - name: Generate ScoreBridgeOMR.qml
+        run: |
+          npx tsx -e "import fs from 'node:fs'; import { generateMuseScoreQml } from './src/utils/pluginTemplates.ts'; fs.mkdirSync('dist-plugin', { recursive: true }); fs.writeFileSync('dist-plugin/ScoreBridgeOMR.qml', generateMuseScoreQml({ targetMuseScore: '4.4+', engineMode: 'classical-cv-offline', importBehavior: 'new-score', autoQuantize: true, includeDynamics: true, bridgeEndpoint: '', dpiTarget: 300 }), 'utf-8');"
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Compile ScoreBridgeOMR-Setup.exe
+        run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\windows\ScoreBridgeOMR.iss'
+
+      - name: Compute SHA-256 checksum
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -LiteralPath dist-installer -Filter '*.exe' | Select-Object -First 1
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $exe.FullName).Hash.ToLowerInvariant()
+          "$hash  $($exe.Name)" | Set-Content -LiteralPath "dist-installer\$($exe.Name).sha256" -Encoding UTF8
+          Write-Host "SHA-256: $hash  $($exe.Name)"
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScoreBridgeOMR-Windows-Installer
+          path: |
+            dist-installer/*.exe
+            dist-installer/*.sha256
