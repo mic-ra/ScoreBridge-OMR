@@ -14,39 +14,61 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: '22'
+          package-manager-cache: false
 
       - name: Install build dependencies
-        run: npm install --ignore-scripts --no-audit --no-fund
+        run: npm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund
 
       - name: Build standalone CLI bundle
         run: npm run build:plugin
 
       - name: Generate ScoreBridgeOMR.qml
-        run: |
-          npx tsx -e "import fs from 'node:fs'; import { generateMuseScoreQml } from './src/utils/pluginTemplates.ts'; fs.mkdirSync('dist-plugin', { recursive: true }); fs.writeFileSync('dist-plugin/ScoreBridgeOMR.qml', generateMuseScoreQml({ targetMuseScore: '4.4+', engineMode: 'classical-cv-offline', importBehavior: 'new-score', autoQuantize: true, includeDynamics: true, bridgeEndpoint: '', dpiTarget: 300 }), 'utf-8');"
+        run: npx tsx scripts/generate-qml.ts
 
       - name: Install Inno Setup
-        run: choco install innosetup -y --no-progress
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Compile ScoreBridgeOMR-Setup.exe
-        run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\windows\ScoreBridgeOMR.iss'
+        shell: pwsh
+        run: |
+          $candidates = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "${env:ProgramFiles}\Inno Setup 6\ISCC.exe"
+          )
+          $iscc = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+            if ($cmd) { $iscc = $cmd.Source }
+          }
+          if (-not $iscc) {
+            throw "Inno Setup compiler (ISCC.exe) was not found."
+          }
+          Write-Host "Using Inno Setup compiler: $iscc"
+          & $iscc 'installer\windows\ScoreBridgeOMR.iss'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Compute SHA-256 checksum
         shell: pwsh
         run: |
           $exe = Get-ChildItem -LiteralPath dist-installer -Filter '*.exe' | Select-Object -First 1
+          if (-not $exe) {
+            throw "No installer .exe file found in dist-installer."
+          }
           $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $exe.FullName).Hash.ToLowerInvariant()
           "$hash  $($exe.Name)" | Set-Content -LiteralPath "dist-installer\$($exe.Name).sha256" -Encoding UTF8
           Write-Host "SHA-256: $hash  $($exe.Name)"
 
       - name: Upload installer artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ScoreBridgeOMR-Windows-Installer
           path: |

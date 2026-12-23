@@ -265,6 +265,13 @@
   ],
   "changelog": [
     {
+      "id": "chg-71",
+      "timestamp": "2026-12-23 11:38",
+      "version": "1.0.0",
+      "summary": "GitHub-Actions-Workflow für den Windows-Installer (`.github/workflows/build-windows-installer.yml`) repariert: (1) `npm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund` behebt den Peer-Dependency-Konflikt (`ERESOLVE`) zwischen `vite@8` und `esbuild@0.25`. (2) `actions/checkout@v6`, `actions/setup-node@v6` (`package-manager-cache: false`) und `actions/upload-artifact@v6` beheben die Node.js-20-Deprecation-Warnungen. (3) Inline-`tsx -e`-Aufruf durch `scripts/generate-qml.ts` ersetzt und `ISCC.exe`-Suche inkl. Exit-Code-Prüfung abgesichert.",
+      "author": "ScoreBridge Studio"
+    },
+    {
       "id": "chg-70",
       "timestamp": "2026-12-23 11:27",
       "version": "1.0.0",
