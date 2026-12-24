@@ -1,0 +1,296 @@
+﻿2026-12-24T11:06:31.0723764Z Current runner version: '2.338.2'
+2026-12-24T11:06:31.0764221Z ##[group]Runner Image Provisioner
+2026-12-24T11:06:31.0765394Z Hosted Compute Agent
+2026-12-24T11:06:31.0766272Z Version: 20261207.648
+2026-12-24T11:06:31.0767101Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-24T11:06:31.0768121Z Build Date: 2026-12-07T12:11:09Z
+2026-12-24T11:06:31.0769084Z Worker ID: {21b9aa1a-9462-4947-9869-e6a00860f75f}
+2026-12-24T11:06:31.0770048Z Region: eastus
+2026-12-24T11:06:31.0770754Z Cloud: Azure
+2026-12-24T11:06:31.0771477Z ##[endgroup]
+2026-12-24T11:06:31.0773545Z ##[group]Operating System
+2026-12-24T11:06:31.0774512Z Microsoft Windows Server 2025
+2026-12-24T11:06:31.0775331Z 10.0.26100
+2026-12-24T11:06:31.0776010Z Datacenter
+2026-12-24T11:06:31.0776709Z ##[endgroup]
+2026-12-24T11:06:31.0777430Z ##[group]Runner Image
+2026-12-24T11:06:31.0778227Z Image: windows-2025-vs2026
+2026-12-24T11:06:31.0779040Z Version: 20261213.340.1
+2026-12-24T11:06:31.0781227Z Included Software: https://github.com/actions/runner-images/blob/win25-vs2026/20261213.340/images/windows/Windows2025-VS2026-Readme.md
+2026-12-24T11:06:31.0785022Z Image Release: https://github.com/actions/runner-images/releases/tag/win25-vs2026%2F20261213.340
+2026-12-24T11:06:31.0786433Z ##[endgroup]
+2026-12-24T11:06:31.0787943Z ##[group]GITHUB_TOKEN Permissions
+2026-12-24T11:06:31.0790337Z Contents: read
+2026-12-24T11:06:31.0791095Z Metadata: read
+2026-12-24T11:06:31.0791902Z ##[endgroup]
+2026-12-24T11:06:31.0794591Z Secret source: Actions
+2026-12-24T11:06:31.0795854Z Cache mode: write
+2026-12-24T11:06:31.0796866Z Prepare workflow directory
+2026-12-24T11:06:31.1307238Z Prepare all required actions
+2026-12-24T11:06:31.1414076Z Getting action download info
+2026-12-24T11:06:31.4296709Z Download action repository 'actions/checkout@v6' (SHA:d23441a48e516b6c34aea4fa41551a30e30af803)
+2026-12-24T11:06:31.5705042Z Download action repository 'actions/setup-node@v6' (SHA:249970729cb0ef3589644e2896645e5dc5ba9c38)
+2026-12-24T11:06:31.7617691Z Download action repository 'actions/upload-artifact@v6' (SHA:b7c566a772e6b6bfb58ed0dc250532a479d7789f)
+2026-12-24T11:06:32.1967115Z Complete job name: build-windows-packages
+2026-12-24T11:06:32.3619196Z ##[group]Run actions/checkout@v6
+2026-12-24T11:06:32.3621246Z with:
+2026-12-24T11:06:32.3621734Z   repository: mic-ra/ScoreBridge-OMR
+2026-12-24T11:06:32.3628965Z   token: ***
+2026-12-24T11:06:32.3629401Z   ssh-strict: true
+2026-12-24T11:06:32.3629844Z   ssh-user: git
+2026-12-24T11:06:32.3630300Z   persist-credentials: true
+2026-12-24T11:06:32.3630822Z   clean: true
+2026-12-24T11:06:32.3631300Z   sparse-checkout-cone-mode: true
+2026-12-24T11:06:32.3631884Z   fetch-depth: 1
+2026-12-24T11:06:32.3632345Z   fetch-tags: false
+2026-12-24T11:06:32.3632855Z   show-progress: true
+2026-12-24T11:06:32.3633356Z   lfs: false
+2026-12-24T11:06:32.3633780Z   submodules: false
+2026-12-24T11:06:32.3634246Z   set-safe-directory: true
+2026-12-24T11:06:32.3634795Z   allow-unsafe-pr-checkout: false
+2026-12-24T11:06:32.3635741Z ##[endgroup]
+2026-12-24T11:06:32.5178720Z Syncing repository: mic-ra/ScoreBridge-OMR
+2026-12-24T11:06:32.5180886Z ##[group]Getting Git version info
+2026-12-24T11:06:32.5181830Z Working directory is 'D:\a\ScoreBridge-OMR\ScoreBridge-OMR'
+2026-12-24T11:06:32.6013328Z [command]"C:\Program Files\Git\bin\git.exe" version
+2026-12-24T11:06:32.9895915Z git version 2.56.1.windows.2
+2026-12-24T11:06:32.9956702Z ##[endgroup]
+2026-12-24T11:06:32.9981926Z Temporarily overriding HOME='D:\a\_temp\e1ff2f5b-3b3e-490b-9822-6a04e4e03a2e' before making global git config changes
+2026-12-24T11:06:32.9985825Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-24T11:06:32.9995881Z [command]"C:\Program Files\Git\bin\git.exe" config --global --add safe.directory D:\a\ScoreBridge-OMR\ScoreBridge-OMR
+2026-12-24T11:06:33.1053288Z Deleting the contents of 'D:\a\ScoreBridge-OMR\ScoreBridge-OMR'
+2026-12-24T11:06:33.1064676Z ##[group]Determining repository object format
+2026-12-24T11:06:33.1071477Z ##[endgroup]
+2026-12-24T11:06:33.1074072Z ##[group]Initializing the repository
+2026-12-24T11:06:33.1080044Z [command]"C:\Program Files\Git\bin\git.exe" init D:\a\ScoreBridge-OMR\ScoreBridge-OMR
+2026-12-24T11:06:33.2011689Z Initialized empty Git repository in D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git/
+2026-12-24T11:06:33.2067113Z [command]"C:\Program Files\Git\bin\git.exe" remote add origin https://github.com/mic-ra/ScoreBridge-OMR
+2026-12-24T11:06:33.2875437Z ##[endgroup]
+2026-12-24T11:06:33.2877229Z ##[group]Disabling automatic garbage collection
+2026-12-24T11:06:33.2878869Z [command]"C:\Program Files\Git\bin\git.exe" config --local gc.auto 0
+2026-12-24T11:06:33.3312206Z ##[endgroup]
+2026-12-24T11:06:33.3314565Z ##[group]Setting up auth
+2026-12-24T11:06:33.3316484Z Removing SSH command configuration
+2026-12-24T11:06:33.3340294Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp core\.sshCommand
+2026-12-24T11:06:33.3801840Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""
+2026-12-24T11:06:35.0760645Z Removing HTTP extra header
+2026-12-24T11:06:35.0776552Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-24T11:06:35.1185109Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""
+2026-12-24T11:06:35.7601136Z Removing includeIf entries pointing to credentials config files
+2026-12-24T11:06:35.7613130Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-24T11:06:35.8039003Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "git config --local --show-origin --name-only --get-regexp remote.origin.url"
+2026-12-24T11:06:36.3905047Z [command]"C:\Program Files\Git\bin\git.exe" config --file D:\a\_temp\git-credentials-7a15a3f7-2751-49ab-8403-cd8cd1e7726b.config http.https://github.com/.extraheader "AUTHORIZATION: basic ***"
+2026-12-24T11:06:36.4311612Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git.path D:\a\_temp\git-credentials-7a15a3f7-2751-49ab-8403-cd8cd1e7726b.config
+2026-12-24T11:06:36.4684541Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git/worktrees/*.path D:\a\_temp\git-credentials-7a15a3f7-2751-49ab-8403-cd8cd1e7726b.config
+2026-12-24T11:06:36.5145836Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-7a15a3f7-2751-49ab-8403-cd8cd1e7726b.config
+2026-12-24T11:06:36.5537304Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-7a15a3f7-2751-49ab-8403-cd8cd1e7726b.config
+2026-12-24T11:06:36.5925400Z ##[endgroup]
+2026-12-24T11:06:36.5926710Z ##[group]Fetching the repository
+2026-12-24T11:06:36.5940995Z [command]"C:\Program Files\Git\bin\git.exe" -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +f7e7a09b9c76ceac446b4f009f071ee13b7c4468:refs/remotes/origin/main
+2026-12-24T11:06:38.1043421Z From https://github.com/mic-ra/ScoreBridge-OMR
+2026-12-24T11:06:38.1044252Z  * [new ref]         f7e7a09b9c76ceac446b4f009f071ee13b7c4468 -> origin/main
+2026-12-24T11:06:38.1112867Z [command]"C:\Program Files\Git\bin\git.exe" branch --list --remote origin/main
+2026-12-24T11:06:38.1607386Z   origin/main
+2026-12-24T11:06:38.1665415Z [command]"C:\Program Files\Git\bin\git.exe" rev-parse refs/remotes/origin/main
+2026-12-24T11:06:38.2077467Z f7e7a09b9c76ceac446b4f009f071ee13b7c4468
+2026-12-24T11:06:38.2118627Z ##[endgroup]
+2026-12-24T11:06:38.2119057Z ##[group]Determining the checkout info
+2026-12-24T11:06:38.2120256Z ##[endgroup]
+2026-12-24T11:06:38.2130101Z [command]"C:\Program Files\Git\bin\git.exe" sparse-checkout disable
+2026-12-24T11:06:38.2703811Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset-all extensions.worktreeConfig
+2026-12-24T11:06:38.3080882Z ##[group]Checking out the ref
+2026-12-24T11:06:38.3089751Z [command]"C:\Program Files\Git\bin\git.exe" checkout --progress --force -B main refs/remotes/origin/main
+2026-12-24T11:06:38.4288810Z Switched to a new branch 'main'
+2026-12-24T11:06:38.4352342Z branch 'main' set up to track 'origin/main'.
+2026-12-24T11:06:38.4408541Z ##[endgroup]
+2026-12-24T11:06:38.4933603Z [command]"C:\Program Files\Git\bin\git.exe" log -1 --format=%H
+2026-12-24T11:06:38.5276465Z f7e7a09b9c76ceac446b4f009f071ee13b7c4468
+2026-12-24T11:06:38.5833436Z ##[group]Run actions/setup-node@v6
+2026-12-24T11:06:38.5833783Z with:
+2026-12-24T11:06:38.5834021Z   node-version: 22
+2026-12-24T11:06:38.5834246Z   package-manager-cache: false
+2026-12-24T11:06:38.5834489Z   check-latest: false
+2026-12-24T11:06:38.5837125Z   token: ***
+2026-12-24T11:06:38.5837324Z ##[endgroup]
+2026-12-24T11:06:38.7924930Z Found in cache @ C:\hostedtoolcache\windows\node\22.24.0\x64
+2026-12-24T11:06:38.7934428Z ##[group]Environment details
+2026-12-24T11:06:44.4221267Z node: v22.24.0
+2026-12-24T11:06:44.4221531Z npm: 10.9.9
+2026-12-24T11:06:44.4221706Z yarn: 1.22.22
+2026-12-24T11:06:44.4222191Z ##[endgroup]
+2026-12-24T11:06:44.4521092Z ##[group]Run npm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+2026-12-24T11:06:44.4521737Z [36;1mnpm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund[0m
+2026-12-24T11:06:44.5474169Z shell: C:\Program Files\PowerShell\7\pwsh.EXE -command ". '{0}'"
+2026-12-24T11:06:44.5474533Z ##[endgroup]
+2026-12-24T11:07:14.9992028Z npm warn deprecated inflight@1.0.6: This module is not supported, and leaks memory. Do not use it. Check out lru-cache if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and powerful.
+2026-12-24T11:07:16.6863268Z npm warn deprecated glob@7.2.3: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+2026-12-24T11:07:18.3127313Z npm warn deprecated boolean@3.2.0: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
+2026-12-24T11:07:19.4140424Z npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead
+2026-12-24T11:07:28.9881400Z 
+2026-12-24T11:07:28.9882201Z added 454 packages in 44s
+2026-12-24T11:07:30.7618651Z ##[group]Run npm run build:desktop
+2026-12-24T11:07:30.7619059Z [36;1mnpm run build:desktop[0m
+2026-12-24T11:07:30.7755659Z shell: C:\Program Files\PowerShell\7\pwsh.EXE -command ". '{0}'"
+2026-12-24T11:07:30.7756041Z ##[endgroup]
+2026-12-24T11:07:31.5271969Z 
+2026-12-24T11:07:31.5273124Z > react-example@2.3.2 build:desktop
+2026-12-24T11:07:31.5278210Z > vite build && esbuild server.ts --bundle --platform=node --format=esm --target=node22 --external:vite --external:tesseract.js --banner:js="import { createRequire as __sbCreateRequire } from 'node:module'; const require = __sbCreateRequire(import.meta.url);" --outfile=dist-desktop/scorebridge-desktop.mjs && esbuild electron/main.ts --bundle --platform=node --format=cjs --target=node22 --external:electron --outfile=dist-desktop/electron-main.cjs && esbuild electron/preload.ts --bundle --platform=node --format=cjs --target=node22 --external:electron --outfile=dist-desktop/electron-preload.cjs && node scripts/generate-icon.mjs && node scripts/prepare-electron-app.mjs
+2026-12-24T11:07:31.5281093Z 
+2026-12-24T11:07:32.0357985Z [36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+2026-12-24T11:07:32.0504672Z transforming...
+2026-12-24T11:07:32.4108093Z ✓ 1679 modules transformed.
+2026-12-24T11:07:32.5019736Z rendering chunks...
+2026-12-24T11:07:32.6979658Z computing gzip size...
+2026-12-24T11:07:32.7170919Z dist/index.html                              1.01 kB │ gzip:   0.55 kB
+2026-12-24T11:07:32.7171637Z dist/assets/pdf.worker.min-CIqJB0yW.mjs  1,271.91 kB
+2026-12-24T11:07:32.7172484Z dist/assets/index-CicNZXR8.css              42.79 kB │ gzip:   8.44 kB
+2026-12-24T11:07:32.7173638Z dist/assets/index-B03m0m8w.js            1,110.34 kB │ gzip: 319.00 kB
+2026-12-24T11:07:32.7174046Z 
+2026-12-24T11:07:32.7181147Z [33m[plugin builtin:vite-reporter] 
+2026-12-24T11:07:32.7181874Z (!) Some chunks are larger than 500 kB after minification. Consider:
+2026-12-24T11:07:32.7182852Z - Using dynamic import() to code-split the application
+2026-12-24T11:07:32.7184097Z - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+2026-12-24T11:07:32.7185540Z - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+2026-12-24T11:07:32.7189265Z [32m✓ built in 681ms[39m
+2026-12-24T11:07:33.4095094Z 
+2026-12-24T11:07:33.4096445Z   dist-desktop\scorebridge-desktop.mjs  1.7mb
+2026-12-24T11:07:33.4096855Z 
+2026-12-24T11:07:33.4096984Z Done in 79ms
+2026-12-24T11:07:33.4941319Z 
+2026-12-24T11:07:33.4942476Z   dist-desktop\electron-main.cjs  12.1kb
+2026-12-24T11:07:33.4942877Z 
+2026-12-24T11:07:33.4943013Z Done in 4ms
+2026-12-24T11:07:33.5728375Z 
+2026-12-24T11:07:33.5729461Z   dist-desktop\electron-preload.cjs  191b 
+2026-12-24T11:07:33.5729831Z 
+2026-12-24T11:07:33.5729969Z Done in 3ms
+2026-12-24T11:07:33.6991221Z Generated electron-resources/icon.png and electron-resources/icon.ico
+2026-12-24T11:07:33.9915486Z Prepared Electron app staging directory dist-electron-app/ (v2.3.2, 15 runtime packages).
+2026-12-24T11:07:34.0865186Z ##[group]Run $env:SCOREBRIDGE_APP_DIR = (Resolve-Path 'dist-electron-app').Path
+2026-12-24T11:07:34.0865876Z [36;1m$env:SCOREBRIDGE_APP_DIR = (Resolve-Path 'dist-electron-app').Path[0m
+2026-12-24T11:07:34.0866404Z [36;1m$env:SCOREBRIDGE_TESSDATA_DIR = (Resolve-Path 'dist-electron-app\tessdata').Path[0m
+2026-12-24T11:07:34.0867048Z [36;1m$checkRaw = (& node 'dist-electron-app\scorebridge-desktop.mjs' '--check' | Out-String).Trim()[0m
+2026-12-24T11:07:34.0867518Z [36;1mWrite-Host "  [--check] $checkRaw"[0m
+2026-12-24T11:07:34.0867806Z [36;1mif ($LASTEXITCODE -ne 0) {[0m
+2026-12-24T11:07:34.0868224Z [36;1m  throw "Desktop self-test (--check) failed with exit code $LASTEXITCODE."[0m
+2026-12-24T11:07:34.0868594Z [36;1m}[0m
+2026-12-24T11:07:34.0868815Z [36;1m$checkJson = $checkRaw | ConvertFrom-Json[0m
+2026-12-24T11:07:34.0869481Z [36;1mif (-not ($checkJson.ok -and $checkJson.distReady -and $checkJson.tessdata.deu -and $checkJson.tessdata.eng -and $checkJson.integrity.ok)) {[0m
+2026-12-24T11:07:34.0870231Z [36;1m  throw 'Desktop self-test (--check) reported missing components or integrity mismatch.'[0m
+2026-12-24T11:07:34.0870634Z [36;1m}[0m
+2026-12-24T11:07:34.0943804Z shell: C:\Program Files\PowerShell\7\pwsh.EXE -command ". '{0}'"
+2026-12-24T11:07:34.0944158Z ##[endgroup]
+2026-12-24T11:07:34.6076388Z   [--check] {"ok":true,"mode":"desktop-check","nodeVersion":"v22.24.0","appDir":"D:\\a\\ScoreBridge-OMR\\ScoreBridge-OMR\\dist-electron-app","dataDir":"C:\\Users\\runneradmin\\AppData\\Local\\ScoreBridgeOMR\\data","distReady":true,"uiLanguage":"en","musescorePath":null,"tessdata":{"deu":true,"eng":true},"integrity":{"checked":true,"ok":true,"files":4,"mismatches":[]}}
+2026-12-24T11:07:34.6863151Z ##[group]Run npm run build:win
+2026-12-24T11:07:34.6863521Z [36;1mnpm run build:win[0m
+2026-12-24T11:07:34.6934732Z shell: C:\Program Files\PowerShell\7\pwsh.EXE -command ". '{0}'"
+2026-12-24T11:07:34.6935112Z ##[endgroup]
+2026-12-24T11:07:35.4321748Z 
+2026-12-24T11:07:35.4322362Z > react-example@2.3.2 build:win
+2026-12-24T11:07:35.4323192Z > npm run build:desktop && node scripts/build-electron-win.mjs
+2026-12-24T11:07:35.4323456Z 
+2026-12-24T11:07:35.7355441Z 
+2026-12-24T11:07:35.7356139Z > react-example@2.3.2 build:desktop
+2026-12-24T11:07:35.7359338Z > vite build && esbuild server.ts --bundle --platform=node --format=esm --target=node22 --external:vite --external:tesseract.js --banner:js="import { createRequire as __sbCreateRequire } from 'node:module'; const require = __sbCreateRequire(import.meta.url);" --outfile=dist-desktop/scorebridge-desktop.mjs && esbuild electron/main.ts --bundle --platform=node --format=cjs --target=node22 --external:electron --outfile=dist-desktop/electron-main.cjs && esbuild electron/preload.ts --bundle --platform=node --format=cjs --target=node22 --external:electron --outfile=dist-desktop/electron-preload.cjs && node scripts/generate-icon.mjs && node scripts/prepare-electron-app.mjs
+2026-12-24T11:07:35.7362441Z 
+2026-12-24T11:07:36.1282709Z [36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+2026-12-24T11:07:36.1414935Z transforming...
+2026-12-24T11:07:36.4466063Z ✓ 1679 modules transformed.
+2026-12-24T11:07:36.5279119Z rendering chunks...
+2026-12-24T11:07:36.7312132Z computing gzip size...
+2026-12-24T11:07:36.7497029Z dist/index.html                              1.01 kB │ gzip:   0.55 kB
+2026-12-24T11:07:36.7497745Z dist/assets/pdf.worker.min-CIqJB0yW.mjs  1,271.91 kB
+2026-12-24T11:07:36.7498554Z dist/assets/index-CicNZXR8.css              42.79 kB │ gzip:   8.44 kB
+2026-12-24T11:07:36.7528054Z dist/assets/index-B03m0m8w.js            1,110.34 kB │ gzip: 319.00 kB
+2026-12-24T11:07:36.7528567Z 
+2026-12-24T11:07:36.7529018Z [33m[plugin builtin:vite-reporter] 
+2026-12-24T11:07:36.7529539Z [32m✓ built in 621ms[39m
+2026-12-24T11:07:36.7530093Z (!) Some chunks are larger than 500 kB after minification. Consider:
+2026-12-24T11:07:36.7530727Z - Using dynamic import() to code-split the application
+2026-12-24T11:07:36.7531802Z - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+2026-12-24T11:07:36.7533111Z - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+2026-12-24T11:07:36.9339218Z 
+2026-12-24T11:07:36.9340202Z   dist-desktop\scorebridge-desktop.mjs  1.7mb
+2026-12-24T11:07:36.9340563Z 
+2026-12-24T11:07:36.9340693Z Done in 76ms
+2026-12-24T11:07:37.0151621Z 
+2026-12-24T11:07:37.0152598Z   dist-desktop\electron-main.cjs  12.1kb
+2026-12-24T11:07:37.0153010Z 
+2026-12-24T11:07:37.0153172Z Done in 3ms
+2026-12-24T11:07:37.0941528Z 
+2026-12-24T11:07:37.0942502Z   dist-desktop\electron-preload.cjs  191b 
+2026-12-24T11:07:37.0942851Z 
+2026-12-24T11:07:37.0942979Z Done in 3ms
+2026-12-24T11:07:37.2226112Z Generated electron-resources/icon.png and electron-resources/icon.ico
+2026-12-24T11:07:37.4784078Z Prepared Electron app staging directory dist-electron-app/ (v2.3.2, 15 runtime packages).
+2026-12-24T11:07:37.5441129Z Packaging ScoreBridge OMR v2.3.2 for Windows x64 (Electron 45.8.2)...
+2026-12-24T11:07:38.3094433Z   • electron-builder  version=26.18.0 os=10.0.26100
+2026-12-24T11:07:38.3099598Z   • Implicit publishing triggered by CI detection. This behavior will be disabled in electron-builder v27. Please use --publish explicitly.
+2026-12-24T11:07:38.3195688Z   • loaded configuration  file=D:\a\ScoreBridge-OMR\ScoreBridge-OMR\electron-builder.yml
+2026-12-24T11:07:39.0011683Z   • packageManager not detected by file, falling back to environment detection  resolvedPackageManager=npm detected=D:\a\ScoreBridge-OMR\ScoreBridge-OMR
+2026-12-24T11:07:39.3143643Z   • skipped dependencies rebuild  reason=npmRebuild is set to false
+2026-12-24T11:07:39.3144995Z   • packaging       platform=win32 arch=x64 electron=45.8.2 appOutDir=dist-installer\win-unpacked
+2026-12-24T11:07:39.4628384Z   • downloaded      label=electron progress=100%
+2026-12-24T11:07:44.8506997Z   • downloaded electron zip extracted successfully  output=D:\a\ScoreBridge-OMR\ScoreBridge-OMR\dist-installer\win-unpacked
+2026-12-24T11:07:44.8530195Z   • asar usage is disabled — this is strongly not recommended  solution=enable asar and use asarUnpack to unpack files that must be externally available
+2026-12-24T11:07:44.8698342Z   • searching for node modules  pm=npm searchDir=D:\a\ScoreBridge-OMR\ScoreBridge-OMR\dist-electron-app
+2026-12-24T11:07:49.3277622Z   • duplicate dependency references  dependencies=["whatwg-url@5.0.0"]
+2026-12-24T11:07:49.4292716Z   • asar usage is disabled — this is strongly not recommended  solution=enable asar and use asarUnpack to unpack files that must be externally available
+2026-12-24T11:07:49.7428591Z   • no code signing certificate configured, signing is skipped  path=dist-installer\win-unpacked\ScoreBridge OMR.exe
+2026-12-24T11:07:49.7440175Z   • building        target=portable file=dist-installer\ScoreBridgeOMR-Portable-v2.3.2-x64.exe archs=x64
+2026-12-24T11:07:49.8926212Z   • downloaded      label=7zip-win-x64.tar.gz progress=100%
+2026-12-24T11:10:58.8722800Z   • downloaded      label=nsis-3.0.4.1.7z progress=100%
+2026-12-24T11:10:59.4750349Z   • no code signing certificate configured, signing is skipped  path=C:\Users\RUNNER~1\AppData\Local\Temp\t-TRVvhQ\elevate-staging-1\resources\elevate.exe
+2026-12-24T11:11:00.1329155Z   • downloaded      label=nsis-resources-3.4.1.7z progress=100%
+2026-12-24T11:11:02.1084840Z   • no code signing certificate configured, signing is skipped  path=dist-installer\ScoreBridgeOMR-Portable-v2.3.2-x64.exe
+2026-12-24T11:11:02.1094608Z   • building        target=nsis file=dist-installer\ScoreBridgeOMR-Setup-v2.3.2-x64.exe archs=x64 oneClick=false perMachine=false
+2026-12-24T11:11:54.4471873Z   • no code signing certificate configured, signing is skipped  path=C:\Users\RUNNER~1\AppData\Local\Temp\t-TRVvhQ\elevate-staging-3\resources\elevate.exe
+2026-12-24T11:11:56.0990254Z   • no code signing certificate configured, signing is skipped  path=dist-installer\ScoreBridgeOMR-Setup-v2.3.2-x64.__uninstaller.exe
+2026-12-24T11:11:57.8204296Z   • no code signing certificate configured, signing is skipped  path=dist-installer\ScoreBridgeOMR-Setup-v2.3.2-x64.exe
+2026-12-24T11:11:57.8207635Z   • building block map  blockMapFile=dist-installer\ScoreBridgeOMR-Setup-v2.3.2-x64.exe.blockmap
+2026-12-24T11:12:04.4936781Z   ⨯ GitHub Personal Access Token is not set, neither programmatically, nor using env "GH_TOKEN"
+2026-12-24T11:12:04.5115418Z file:///D:/a/ScoreBridge-OMR/ScoreBridge-OMR/scripts/build-electron-win.mjs:56
+2026-12-24T11:12:04.5116771Z   throw new Error(`electron-builder exited with code ${result.status ?? 'unknown'}.`);
+2026-12-24T11:12:04.5117667Z         ^
+2026-12-24T11:12:04.5118161Z 
+2026-12-24T11:12:04.5118512Z Error: electron-builder exited with code 1.
+2026-12-24T11:12:04.5119475Z     at file:///D:/a/ScoreBridge-OMR/ScoreBridge-OMR/scripts/build-electron-win.mjs:56:9
+2026-12-24T11:12:04.5120475Z     at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+2026-12-24T11:12:04.5121459Z     at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)
+2026-12-24T11:12:04.5122619Z     at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)
+2026-12-24T11:12:04.5123211Z 
+2026-12-24T11:12:04.5123415Z Node.js v22.24.0
+2026-12-24T11:12:04.5657770Z ##[error]Process completed with exit code 1.
+2026-12-24T11:12:04.5979952Z Post job cleanup.
+2026-12-24T11:12:04.7706572Z [command]"C:\Program Files\Git\bin\git.exe" version
+2026-12-24T11:12:04.8066419Z git version 2.56.1.windows.2
+2026-12-24T11:12:04.8151370Z Temporarily overriding HOME='D:\a\_temp\8a503a5e-0466-4252-994a-9c7629084d07' before making global git config changes
+2026-12-24T11:12:04.8152671Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-24T11:12:04.8166469Z [command]"C:\Program Files\Git\bin\git.exe" config --global --add safe.directory D:\a\ScoreBridge-OMR\ScoreBridge-OMR
+2026-12-24T11:12:04.8679128Z Removing SSH command configuration
+2026-12-24T11:12:04.8692526Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp core\.sshCommand
+2026-12-24T11:12:04.9123141Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""
+2026-12-24T11:12:05.4896997Z Removing HTTP extra header
+2026-12-24T11:12:05.4907300Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-24T11:12:05.5281964Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""
+2026-12-24T11:12:06.0886627Z Removing includeIf entries pointing to credentials config files
+2026-12-24T11:12:06.0898873Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-24T11:12:06.1228823Z includeif.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git.path
+2026-12-24T11:12:06.1230028Z includeif.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git/worktrees/*.path
+2026-12-24T11:12:06.1230569Z includeif.gitdir:/github/workspace/.git.path
+2026-12-24T11:12:06.1231134Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-24T11:12:06.1276671Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git.path
+2026-12-24T11:12:06.1664436Z D:\a\_temp\git-credentials-7a15a3f7-2751-49ab-8403-cd8cd1e7726b.config
+2026-12-24T11:12:06.1711864Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git.path D:\a\_temp\git-credentials-7a15a3f7-2751-49ab-8403-cd8cd1e7726b.config
+2026-12-24T11:12:06.2102948Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git/worktrees/*.path
+2026-12-24T11:12:06.2435243Z D:\a\_temp\git-credentials-7a15a3f7-2751-49ab-8403-cd8cd1e7726b.config
+2026-12-24T11:12:06.2478409Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git/worktrees/*.path D:\a\_temp\git-credentials-7a15a3f7-2751-49ab-8403-cd8cd1e7726b.config
+2026-12-24T11:12:06.2852753Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-24T11:12:06.3183918Z /github/runner_temp/git-credentials-7a15a3f7-2751-49ab-8403-cd8cd1e7726b.config
+2026-12-24T11:12:06.3225353Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-7a15a3f7-2751-49ab-8403-cd8cd1e7726b.config
+2026-12-24T11:12:06.3600341Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-24T11:12:06.3924202Z /github/runner_temp/git-credentials-7a15a3f7-2751-49ab-8403-cd8cd1e7726b.config
+2026-12-24T11:12:06.3968729Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-7a15a3f7-2751-49ab-8403-cd8cd1e7726b.config
+2026-12-24T11:12:06.4333199Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "git config --local --show-origin --name-only --get-regexp remote.origin.url"
+2026-12-24T11:12:07.0089867Z Removing credentials config 'D:\a\_temp\git-credentials-7a15a3f7-2751-49ab-8403-cd8cd1e7726b.config'
+2026-12-24T11:12:07.0312693Z Cleaning up orphan processes

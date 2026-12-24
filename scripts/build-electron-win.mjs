@@ -42,6 +42,8 @@ const result = spawnSync(
     'portable',
     'nsis',
     '--x64',
+    '--publish',
+    'never',
     `--config.electronVersion=${electronVersion}`,
     `--config.extraMetadata.version=${appVersion}`,
   ],

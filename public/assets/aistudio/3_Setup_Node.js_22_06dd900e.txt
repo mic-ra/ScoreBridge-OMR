@@ -1,0 +1,13 @@
+﻿2026-12-24T11:06:38.5833413Z ##[group]Run actions/setup-node@v6
+2026-12-24T11:06:38.5833780Z with:
+2026-12-24T11:06:38.5834018Z   node-version: 22
+2026-12-24T11:06:38.5834244Z   package-manager-cache: false
+2026-12-24T11:06:38.5834486Z   check-latest: false
+2026-12-24T11:06:38.5837122Z   token: ***
+2026-12-24T11:06:38.5837322Z ##[endgroup]
+2026-12-24T11:06:38.7924874Z Found in cache @ C:\hostedtoolcache\windows\node\22.24.0\x64
+2026-12-24T11:06:38.7934390Z ##[group]Environment details
+2026-12-24T11:06:44.4221221Z node: v22.24.0
+2026-12-24T11:06:44.4221527Z npm: 10.9.9
+2026-12-24T11:06:44.4221703Z yarn: 1.22.22
+2026-12-24T11:06:44.4222188Z ##[endgroup]

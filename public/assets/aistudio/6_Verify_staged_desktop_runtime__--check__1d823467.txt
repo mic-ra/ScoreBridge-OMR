@@ -1,0 +1,15 @@
+﻿2026-12-24T11:07:34.0865156Z ##[group]Run $env:SCOREBRIDGE_APP_DIR = (Resolve-Path 'dist-electron-app').Path
+2026-12-24T11:07:34.0865872Z [36;1m$env:SCOREBRIDGE_APP_DIR = (Resolve-Path 'dist-electron-app').Path[0m
+2026-12-24T11:07:34.0866401Z [36;1m$env:SCOREBRIDGE_TESSDATA_DIR = (Resolve-Path 'dist-electron-app\tessdata').Path[0m
+2026-12-24T11:07:34.0867045Z [36;1m$checkRaw = (& node 'dist-electron-app\scorebridge-desktop.mjs' '--check' | Out-String).Trim()[0m
+2026-12-24T11:07:34.0867516Z [36;1mWrite-Host "  [--check] $checkRaw"[0m
+2026-12-24T11:07:34.0867804Z [36;1mif ($LASTEXITCODE -ne 0) {[0m
+2026-12-24T11:07:34.0868220Z [36;1m  throw "Desktop self-test (--check) failed with exit code $LASTEXITCODE."[0m
+2026-12-24T11:07:34.0868591Z [36;1m}[0m
+2026-12-24T11:07:34.0868812Z [36;1m$checkJson = $checkRaw | ConvertFrom-Json[0m
+2026-12-24T11:07:34.0869440Z [36;1mif (-not ($checkJson.ok -and $checkJson.distReady -and $checkJson.tessdata.deu -and $checkJson.tessdata.eng -and $checkJson.integrity.ok)) {[0m
+2026-12-24T11:07:34.0870229Z [36;1m  throw 'Desktop self-test (--check) reported missing components or integrity mismatch.'[0m
+2026-12-24T11:07:34.0870631Z [36;1m}[0m
+2026-12-24T11:07:34.0943791Z shell: C:\Program Files\PowerShell\7\pwsh.EXE -command ". '{0}'"
+2026-12-24T11:07:34.0944155Z ##[endgroup]
+2026-12-24T11:07:34.6076329Z   [--check] {"ok":true,"mode":"desktop-check","nodeVersion":"v22.24.0","appDir":"D:\\a\\ScoreBridge-OMR\\ScoreBridge-OMR\\dist-electron-app","dataDir":"C:\\Users\\runneradmin\\AppData\\Local\\ScoreBridgeOMR\\data","distReady":true,"uiLanguage":"en","musescorePath":null,"tessdata":{"deu":true,"eng":true},"integrity":{"checked":true,"ok":true,"files":4,"mismatches":[]}}

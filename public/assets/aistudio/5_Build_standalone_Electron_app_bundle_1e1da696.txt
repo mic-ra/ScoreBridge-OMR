@@ -1,0 +1,38 @@
+﻿2026-12-24T11:07:30.7618603Z ##[group]Run npm run build:desktop
+2026-12-24T11:07:30.7619056Z [36;1mnpm run build:desktop[0m
+2026-12-24T11:07:30.7755636Z shell: C:\Program Files\PowerShell\7\pwsh.EXE -command ". '{0}'"
+2026-12-24T11:07:30.7756038Z ##[endgroup]
+2026-12-24T11:07:31.5271901Z 
+2026-12-24T11:07:31.5273115Z > react-example@2.3.2 build:desktop
+2026-12-24T11:07:31.5278060Z > vite build && esbuild server.ts --bundle --platform=node --format=esm --target=node22 --external:vite --external:tesseract.js --banner:js="import { createRequire as __sbCreateRequire } from 'node:module'; const require = __sbCreateRequire(import.meta.url);" --outfile=dist-desktop/scorebridge-desktop.mjs && esbuild electron/main.ts --bundle --platform=node --format=cjs --target=node22 --external:electron --outfile=dist-desktop/electron-main.cjs && esbuild electron/preload.ts --bundle --platform=node --format=cjs --target=node22 --external:electron --outfile=dist-desktop/electron-preload.cjs && node scripts/generate-icon.mjs && node scripts/prepare-electron-app.mjs
+2026-12-24T11:07:31.5281086Z 
+2026-12-24T11:07:32.0357938Z [36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+2026-12-24T11:07:32.0504626Z transforming...
+2026-12-24T11:07:32.4108044Z ✓ 1679 modules transformed.
+2026-12-24T11:07:32.5019688Z rendering chunks...
+2026-12-24T11:07:32.6979605Z computing gzip size...
+2026-12-24T11:07:32.7170864Z dist/index.html                              1.01 kB │ gzip:   0.55 kB
+2026-12-24T11:07:32.7171632Z dist/assets/pdf.worker.min-CIqJB0yW.mjs  1,271.91 kB
+2026-12-24T11:07:32.7172479Z dist/assets/index-CicNZXR8.css              42.79 kB │ gzip:   8.44 kB
+2026-12-24T11:07:32.7173630Z dist/assets/index-B03m0m8w.js            1,110.34 kB │ gzip: 319.00 kB
+2026-12-24T11:07:32.7174041Z 
+2026-12-24T11:07:32.7181132Z [33m[plugin builtin:vite-reporter] 
+2026-12-24T11:07:32.7181870Z (!) Some chunks are larger than 500 kB after minification. Consider:
+2026-12-24T11:07:32.7182802Z - Using dynamic import() to code-split the application
+2026-12-24T11:07:32.7184089Z - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+2026-12-24T11:07:32.7185530Z - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+2026-12-24T11:07:32.7189249Z [32m✓ built in 681ms[39m
+2026-12-24T11:07:33.4095040Z 
+2026-12-24T11:07:33.4096427Z   dist-desktop\scorebridge-desktop.mjs  1.7mb
+2026-12-24T11:07:33.4096851Z 
+2026-12-24T11:07:33.4096980Z Done in 79ms
+2026-12-24T11:07:33.4941260Z 
+2026-12-24T11:07:33.4942457Z   dist-desktop\electron-main.cjs  12.1kb
+2026-12-24T11:07:33.4942872Z 
+2026-12-24T11:07:33.4943009Z Done in 4ms
+2026-12-24T11:07:33.5728322Z 
+2026-12-24T11:07:33.5729454Z   dist-desktop\electron-preload.cjs  191b 
+2026-12-24T11:07:33.5729828Z 
+2026-12-24T11:07:33.5729965Z Done in 3ms
+2026-12-24T11:07:33.6991166Z Generated electron-resources/icon.png and electron-resources/icon.ico
+2026-12-24T11:07:33.9915391Z Prepared Electron app staging directory dist-electron-app/ (v2.3.2, 15 runtime packages).

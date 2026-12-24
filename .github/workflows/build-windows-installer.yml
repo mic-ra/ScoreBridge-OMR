@@ -9,18 +9,48 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
 jobs:
   build-windows-packages:
     runs-on: windows-latest
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22'
           package-manager-cache: false
+
+      - name: Verify release tag matches package.json version
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          $tagVersion = $env:RELEASE_TAG -replace '^[vV]', ''
+          $pkgVersion = ((Get-Content 'package.json' -Raw | ConvertFrom-Json).version) -replace '^[vV]', ''
+          if ($tagVersion -ne $pkgVersion) {
+            throw "Release tag ($env:RELEASE_TAG) does not match package.json version ($pkgVersion)."
+          }
+          Write-Host "Verified tag version: $tagVersion"
+
+      - name: Cache Electron and electron-builder downloads
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+          key: ${{ runner.os }}-electron-builder-${{ hashFiles('package.json', 'electron-builder.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-electron-builder-
 
       - name: Install build dependencies
         run: npm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund
@@ -44,20 +74,44 @@ jobs:
           }
 
       - name: Build Portable EXE and Windows Setup EXE (Electron)
-        run: npm run build:win
+        run: node scripts/build-electron-win.mjs
+
+      - name: Verify packaged Windows artifacts and SHA-256 checksums
+        shell: pwsh
+        run: |
+          $version = ((Get-Content 'package.json' -Raw | ConvertFrom-Json).version) -replace '^[vV]', ''
+          $expectedFiles = @(
+            "ScoreBridgeOMR-Portable-v$version-x64.exe",
+            "ScoreBridgeOMR-Setup-v$version-x64.exe"
+          )
+          foreach ($name in $expectedFiles) {
+            $exePath = Join-Path 'dist-installer' $name
+            $shaPath = "$exePath.sha256"
+            if (-not (Test-Path $exePath)) { throw "Missing artifact: $exePath" }
+            if (-not (Test-Path $shaPath)) { throw "Missing checksum file: $shaPath" }
+            $recorded = ((Get-Content $shaPath -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
+            $actual = (Get-FileHash -Path $exePath -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($recorded -ne $actual) {
+              throw "SHA-256 mismatch for $name (recorded=$recorded, actual=$actual)."
+            }
+            $sizeMb = [math]::Round((Get-Item $exePath).Length / 1MB, 1)
+            Write-Host "  [OK] $name ($sizeMb MB, SHA-256 verified)"
+          }
 
       - name: Upload portable EXE artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ScoreBridgeOMR-Windows-Portable
+          if-no-files-found: error
           path: |
             dist-installer/*-Portable-*.exe
             dist-installer/*-Portable-*.exe.sha256
 
       - name: Upload installer EXE artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ScoreBridgeOMR-Windows-Installer
+          if-no-files-found: error
           path: |
             dist-installer/*-Setup-*.exe
             dist-installer/*-Setup-*.exe.sha256

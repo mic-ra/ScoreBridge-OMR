@@ -1,0 +1,80 @@
+﻿2026-12-24T11:07:34.6863123Z ##[group]Run npm run build:win
+2026-12-24T11:07:34.6863518Z [36;1mnpm run build:win[0m
+2026-12-24T11:07:34.6934720Z shell: C:\Program Files\PowerShell\7\pwsh.EXE -command ". '{0}'"
+2026-12-24T11:07:34.6935109Z ##[endgroup]
+2026-12-24T11:07:35.4321695Z 
+2026-12-24T11:07:35.4322359Z > react-example@2.3.2 build:win
+2026-12-24T11:07:35.4323186Z > npm run build:desktop && node scripts/build-electron-win.mjs
+2026-12-24T11:07:35.4323453Z 
+2026-12-24T11:07:35.7355390Z 
+2026-12-24T11:07:35.7356135Z > react-example@2.3.2 build:desktop
+2026-12-24T11:07:35.7359064Z > vite build && esbuild server.ts --bundle --platform=node --format=esm --target=node22 --external:vite --external:tesseract.js --banner:js="import { createRequire as __sbCreateRequire } from 'node:module'; const require = __sbCreateRequire(import.meta.url);" --outfile=dist-desktop/scorebridge-desktop.mjs && esbuild electron/main.ts --bundle --platform=node --format=cjs --target=node22 --external:electron --outfile=dist-desktop/electron-main.cjs && esbuild electron/preload.ts --bundle --platform=node --format=cjs --target=node22 --external:electron --outfile=dist-desktop/electron-preload.cjs && node scripts/generate-icon.mjs && node scripts/prepare-electron-app.mjs
+2026-12-24T11:07:35.7362435Z 
+2026-12-24T11:07:36.1282658Z [36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+2026-12-24T11:07:36.1414889Z transforming...
+2026-12-24T11:07:36.4466016Z ✓ 1679 modules transformed.
+2026-12-24T11:07:36.5279065Z rendering chunks...
+2026-12-24T11:07:36.7312079Z computing gzip size...
+2026-12-24T11:07:36.7496989Z dist/index.html                              1.01 kB │ gzip:   0.55 kB
+2026-12-24T11:07:36.7497740Z dist/assets/pdf.worker.min-CIqJB0yW.mjs  1,271.91 kB
+2026-12-24T11:07:36.7498550Z dist/assets/index-CicNZXR8.css              42.79 kB │ gzip:   8.44 kB
+2026-12-24T11:07:36.7528037Z dist/assets/index-B03m0m8w.js            1,110.34 kB │ gzip: 319.00 kB
+2026-12-24T11:07:36.7528562Z 
+2026-12-24T11:07:36.7528982Z [33m[plugin builtin:vite-reporter] 
+2026-12-24T11:07:36.7529527Z [32m✓ built in 621ms[39m
+2026-12-24T11:07:36.7530089Z (!) Some chunks are larger than 500 kB after minification. Consider:
+2026-12-24T11:07:36.7530723Z - Using dynamic import() to code-split the application
+2026-12-24T11:07:36.7531797Z - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+2026-12-24T11:07:36.7533106Z - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+2026-12-24T11:07:36.9339159Z 
+2026-12-24T11:07:36.9340195Z   dist-desktop\scorebridge-desktop.mjs  1.7mb
+2026-12-24T11:07:36.9340558Z 
+2026-12-24T11:07:36.9340690Z Done in 76ms
+2026-12-24T11:07:37.0151567Z 
+2026-12-24T11:07:37.0152574Z   dist-desktop\electron-main.cjs  12.1kb
+2026-12-24T11:07:37.0153004Z 
+2026-12-24T11:07:37.0153169Z Done in 3ms
+2026-12-24T11:07:37.0941289Z 
+2026-12-24T11:07:37.0942450Z   dist-desktop\electron-preload.cjs  191b 
+2026-12-24T11:07:37.0942848Z 
+2026-12-24T11:07:37.0942976Z Done in 3ms
+2026-12-24T11:07:37.2226067Z Generated electron-resources/icon.png and electron-resources/icon.ico
+2026-12-24T11:07:37.4784032Z Prepared Electron app staging directory dist-electron-app/ (v2.3.2, 15 runtime packages).
+2026-12-24T11:07:37.5441087Z Packaging ScoreBridge OMR v2.3.2 for Windows x64 (Electron 45.8.2)...
+2026-12-24T11:07:38.3094386Z   • electron-builder  version=26.18.0 os=10.0.26100
+2026-12-24T11:07:38.3099579Z   • Implicit publishing triggered by CI detection. This behavior will be disabled in electron-builder v27. Please use --publish explicitly.
+2026-12-24T11:07:38.3195654Z   • loaded configuration  file=D:\a\ScoreBridge-OMR\ScoreBridge-OMR\electron-builder.yml
+2026-12-24T11:07:39.0011636Z   • packageManager not detected by file, falling back to environment detection  resolvedPackageManager=npm detected=D:\a\ScoreBridge-OMR\ScoreBridge-OMR
+2026-12-24T11:07:39.3140283Z   • skipped dependencies rebuild  reason=npmRebuild is set to false
+2026-12-24T11:07:39.3144988Z   • packaging       platform=win32 arch=x64 electron=45.8.2 appOutDir=dist-installer\win-unpacked
+2026-12-24T11:07:39.4628335Z   • downloaded      label=electron progress=100%
+2026-12-24T11:07:44.8506943Z   • downloaded electron zip extracted successfully  output=D:\a\ScoreBridge-OMR\ScoreBridge-OMR\dist-installer\win-unpacked
+2026-12-24T11:07:44.8530175Z   • asar usage is disabled — this is strongly not recommended  solution=enable asar and use asarUnpack to unpack files that must be externally available
+2026-12-24T11:07:44.8698302Z   • searching for node modules  pm=npm searchDir=D:\a\ScoreBridge-OMR\ScoreBridge-OMR\dist-electron-app
+2026-12-24T11:07:49.3277566Z   • duplicate dependency references  dependencies=["whatwg-url@5.0.0"]
+2026-12-24T11:07:49.4292664Z   • asar usage is disabled — this is strongly not recommended  solution=enable asar and use asarUnpack to unpack files that must be externally available
+2026-12-24T11:07:49.7428505Z   • no code signing certificate configured, signing is skipped  path=dist-installer\win-unpacked\ScoreBridge OMR.exe
+2026-12-24T11:07:49.7440163Z   • building        target=portable file=dist-installer\ScoreBridgeOMR-Portable-v2.3.2-x64.exe archs=x64
+2026-12-24T11:07:49.8926164Z   • downloaded      label=7zip-win-x64.tar.gz progress=100%
+2026-12-24T11:10:58.8722742Z   • downloaded      label=nsis-3.0.4.1.7z progress=100%
+2026-12-24T11:10:59.4750296Z   • no code signing certificate configured, signing is skipped  path=C:\Users\RUNNER~1\AppData\Local\Temp\t-TRVvhQ\elevate-staging-1\resources\elevate.exe
+2026-12-24T11:11:00.1329058Z   • downloaded      label=nsis-resources-3.4.1.7z progress=100%
+2026-12-24T11:11:02.1084790Z   • no code signing certificate configured, signing is skipped  path=dist-installer\ScoreBridgeOMR-Portable-v2.3.2-x64.exe
+2026-12-24T11:11:02.1094591Z   • building        target=nsis file=dist-installer\ScoreBridgeOMR-Setup-v2.3.2-x64.exe archs=x64 oneClick=false perMachine=false
+2026-12-24T11:11:54.4471784Z   • no code signing certificate configured, signing is skipped  path=C:\Users\RUNNER~1\AppData\Local\Temp\t-TRVvhQ\elevate-staging-3\resources\elevate.exe
+2026-12-24T11:11:56.0990204Z   • no code signing certificate configured, signing is skipped  path=dist-installer\ScoreBridgeOMR-Setup-v2.3.2-x64.__uninstaller.exe
+2026-12-24T11:11:57.8204240Z   • no code signing certificate configured, signing is skipped  path=dist-installer\ScoreBridgeOMR-Setup-v2.3.2-x64.exe
+2026-12-24T11:11:57.8207620Z   • building block map  blockMapFile=dist-installer\ScoreBridgeOMR-Setup-v2.3.2-x64.exe.blockmap
+2026-12-24T11:12:04.4936721Z   ⨯ GitHub Personal Access Token is not set, neither programmatically, nor using env "GH_TOKEN"
+2026-12-24T11:12:04.5115367Z file:///D:/a/ScoreBridge-OMR/ScoreBridge-OMR/scripts/build-electron-win.mjs:56
+2026-12-24T11:12:04.5116766Z   throw new Error(`electron-builder exited with code ${result.status ?? 'unknown'}.`);
+2026-12-24T11:12:04.5117603Z         ^
+2026-12-24T11:12:04.5118109Z 
+2026-12-24T11:12:04.5118508Z Error: electron-builder exited with code 1.
+2026-12-24T11:12:04.5119471Z     at file:///D:/a/ScoreBridge-OMR/ScoreBridge-OMR/scripts/build-electron-win.mjs:56:9
+2026-12-24T11:12:04.5120472Z     at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+2026-12-24T11:12:04.5121456Z     at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)
+2026-12-24T11:12:04.5122615Z     at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)
+2026-12-24T11:12:04.5123207Z 
+2026-12-24T11:12:04.5123412Z Node.js v22.24.0
+2026-12-24T11:12:04.5657737Z ##[error]Process completed with exit code 1.
