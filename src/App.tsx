@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Check,
-  Code2,
-  Download,
   FileText,
   Globe,
   Menu,
@@ -13,29 +11,25 @@ import {
 } from 'lucide-react';
 import type {
   OmrScoreResult,
-  PluginConfig,
   ProjectState,
   UiLanguage,
 } from './types/omr.ts';
 import { DEFAULT_PROJECT_STATE, generatePrdMarkdown } from './data/projectDefaults.ts';
-import { generateMuseScoreQml } from './utils/pluginTemplates.ts';
 import {
   STORAGE_UI_LANG_KEY,
   getAppShellStrings,
   normalizeUiLanguage,
 } from './utils/i18n.ts';
 import { OmrScannerView } from './components/OmrScannerView.tsx';
-import { PluginStudioView } from './components/PluginStudioView.tsx';
 import { PrdDocumentView } from './components/PrdDocumentView.tsx';
 
-type ActiveView = 'omr' | 'plugin' | 'prd';
+type ActiveView = 'omr' | 'prd';
 
 const STORAGE_PROJECT_KEY = 'scorebridge_project_state_v1';
 const STORAGE_PRD_KEY = 'scorebridge_prd_markdown_v1';
 
 const NAV_ITEMS: { id: ActiveView; icon: typeof ScanLine }[] = [
   { id: 'omr', icon: ScanLine },
-  { id: 'plugin', icon: Code2 },
   { id: 'prd', icon: FileText },
 ];
 
@@ -43,6 +37,22 @@ function nowTimestamp(): string {
   const d = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function normalizeLoadedProject(raw: unknown): ProjectState {
+  if (!raw || typeof raw !== 'object') return DEFAULT_PROJECT_STATE;
+  const candidate = raw as ProjectState & { pluginConfig?: Partial<ProjectState['desktopConfig']> };
+  if (!candidate.desktopConfig) {
+    return {
+      ...DEFAULT_PROJECT_STATE,
+      ...candidate,
+      desktopConfig: {
+        ...DEFAULT_PROJECT_STATE.desktopConfig,
+        ...(candidate.pluginConfig ?? {}),
+      },
+    };
+  }
+  return candidate;
 }
 
 export default function App() {
@@ -59,6 +69,13 @@ export default function App() {
     }
   });
   const t = getAppShellStrings(uiLanguage);
+
+  const [isStandaloneDesktop, setIsStandaloneDesktop] = useState(false);
+  const [musescorePathInput, setMusescorePathInput] = useState('');
+  const [musescoreDetectedPath, setMusescoreDetectedPath] = useState<string | null>(null);
+  const [isSavingDesktopSettings, setIsSavingDesktopSettings] = useState(false);
+  const [desktopSettingsError, setDesktopSettingsError] = useState<string | null>(null);
+  const [desktopSettingsSaved, setDesktopSettingsSaved] = useState(false);
 
   useEffect(() => {
     document.documentElement.lang = uiLanguage;
@@ -85,7 +102,7 @@ export default function App() {
   const [project, setProject] = useState<ProjectState>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_PROJECT_KEY);
-      if (saved) return JSON.parse(saved) as ProjectState;
+      if (saved) return normalizeLoadedProject(JSON.parse(saved));
     } catch {
       // Fallback to default
     }
@@ -111,13 +128,18 @@ export default function App() {
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (cancelled || !data?.state) return;
-        setProject(data.state);
+        const normalized = normalizeLoadedProject(data.state);
+        setProject(normalized);
         if (typeof data.prdMarkdown === 'string') {
           setPrdMarkdown(data.prdMarkdown);
         }
-        localStorage.setItem(STORAGE_PROJECT_KEY, JSON.stringify(data.state));
-        if (typeof data.prdMarkdown === 'string') {
-          localStorage.setItem(STORAGE_PRD_KEY, data.prdMarkdown);
+        try {
+          localStorage.setItem(STORAGE_PROJECT_KEY, JSON.stringify(normalized));
+          if (typeof data.prdMarkdown === 'string') {
+            localStorage.setItem(STORAGE_PRD_KEY, data.prdMarkdown);
+          }
+        } catch {
+          // Ignore storage quota issues
         }
       })
       .catch(() => {
@@ -127,6 +149,47 @@ export default function App() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/desktop/status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((status) => {
+        if (cancelled || !status) return;
+        setIsStandaloneDesktop(Boolean(status.standalone));
+        setMusescoreDetectedPath(status.musescoreDetectedPath ?? null);
+        if (typeof status.configuredMuseScorePath === 'string') {
+          setMusescorePathInput(status.configuredMuseScorePath);
+        }
+        if (status.standalone && (status.uiLanguage === 'de' || status.uiLanguage === 'en')) {
+          try {
+            if (!localStorage.getItem(STORAGE_UI_LANG_KEY)) {
+              setUiLanguage(status.uiLanguage);
+            }
+          } catch {
+            setUiLanguage(status.uiLanguage);
+          }
+        }
+      })
+      .catch(() => {
+        // Ignore if status endpoint is unavailable
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isStandaloneDesktop) return;
+    const sendHeartbeat = () => {
+      fetch('/api/desktop/heartbeat', { method: 'POST' }).catch(() => {
+        // Ignore transient disconnect
+      });
+    };
+    sendHeartbeat();
+    const timer = window.setInterval(sendHeartbeat, 15_000);
+    return () => window.clearInterval(timer);
+  }, [isStandaloneDesktop]);
 
   const persistProjectAndPrd = useCallback(
     async (nextProject: ProjectState, customMarkdown?: string) => {
@@ -169,13 +232,13 @@ export default function App() {
   ): ProjectState => {
     const parts = base.prdVersion.split('.').map((p) => parseInt(p, 10));
     const nextPatch = Number.isFinite(parts[2]) ? parts[2] + 1 : 1;
-    const nextVersion = `${parts[0] || 1}.${parts[1] || 4}.${nextPatch}-guided-offline`;
+    const nextVersion = `${parts[0] || 2}.${parts[1] || 0}.${nextPatch}`;
     const entry = {
       id: `chg-${Date.now()}`,
       timestamp: nowTimestamp(),
       version: nextVersion,
       summary,
-      author: 'Studio-Nutzer',
+      author: 'Desktop-Nutzer',
     };
     return {
       ...base,
@@ -183,23 +246,6 @@ export default function App() {
       lastUpdated: new Date().toISOString().slice(0, 10),
       changelog: [entry, ...base.changelog.slice(0, 24)],
     };
-  };
-
-  const handleUpdatePluginConfig = (nextConfig: PluginConfig) => {
-    const normalizedLang = normalizeUiLanguage(nextConfig.uiLanguage ?? uiLanguage);
-    if (normalizedLang !== uiLanguage) {
-      setUiLanguage(normalizedLang);
-      try {
-        localStorage.setItem(STORAGE_UI_LANG_KEY, normalizedLang);
-      } catch {
-        // Ignore storage quota issues
-      }
-    }
-    const updated = appendChangelog(
-      { ...project, pluginConfig: { ...nextConfig, uiLanguage: normalizedLang } },
-      `Plugin-Konfiguration aktualisiert (MuseScore ${nextConfig.targetMuseScore}, ${nextConfig.dpiTarget} DPI, Sprache: ${normalizedLang === 'de' ? 'Deutsch' : 'English'}).`
-    );
-    persistProjectAndPrd(updated);
   };
 
   const handleSelectUiLanguage = (nextLang: UiLanguage) => {
@@ -210,9 +256,17 @@ export default function App() {
     } catch {
       // Ignore storage quota issues
     }
-    if ((project.pluginConfig.uiLanguage ?? 'en') !== normalized) {
+    fetch('/api/desktop/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ uiLanguage: normalized }),
+    }).catch(() => {
+      // Non-fatal in preview without desktop config write
+    });
+
+    if ((project.desktopConfig.uiLanguage ?? 'en') !== normalized) {
       const updated = appendChangelog(
-        { ...project, pluginConfig: { ...project.pluginConfig, uiLanguage: normalized } },
+        { ...project, desktopConfig: { ...project.desktopConfig, uiLanguage: normalized } },
         `Sprache über Einstellungsmenü auf „${normalized === 'de' ? 'Deutsch' : 'English'}“ umgestellt.`
       );
       persistProjectAndPrd(updated);
@@ -220,23 +274,56 @@ export default function App() {
     setSettingsMenuOpen(false);
   };
 
+  const handleSaveMuseScorePath = async () => {
+    if (isSavingDesktopSettings) return;
+    setIsSavingDesktopSettings(true);
+    setDesktopSettingsError(null);
+    setDesktopSettingsSaved(false);
+    try {
+      const trimmed = musescorePathInput.trim();
+      const res = await fetch('/api/desktop/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          uiLanguage,
+          musescorePath: trimmed || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || 'MuseScore-Pfad konnte nicht gespeichert werden.');
+      }
+      setMusescoreDetectedPath(data.musescoreDetectedPath ?? null);
+      setDesktopSettingsSaved(true);
+      const updated = appendChangelog(
+        {
+          ...project,
+          desktopConfig: {
+            ...project.desktopConfig,
+            musescorePath: trimmed || undefined,
+          },
+        },
+        trimmed
+          ? `MuseScore-Programmpfad aktualisiert.`
+          : `MuseScore-Programmpfad auf automatische Erkennung zurückgesetzt.`
+      );
+      persistProjectAndPrd(updated);
+      window.setTimeout(() => setDesktopSettingsSaved(false), 2000);
+    } catch (err) {
+      setDesktopSettingsError(
+        err instanceof Error ? err.message : 'MuseScore-Pfad konnte nicht gespeichert werden.'
+      );
+    } finally {
+      setIsSavingDesktopSettings(false);
+    }
+  };
+
   const handleScoreRecognized = (score: OmrScoreResult) => {
     const updated = appendChangelog(
       project,
-      `OMR-Testlauf abgeschlossen: „${score.title}“ (${score.measures.length} Takte, ${score.timeBeats}/${score.timeBeatType}).`
+      `OMR-Workflow abgeschlossen: „${score.title}“ (${score.measures.length} Takte, ${score.timeBeats}/${score.timeBeatType}).`
     );
     persistProjectAndPrd(updated);
-  };
-
-  const handleDownloadQml = () => {
-    const qml = generateMuseScoreQml({ ...project.pluginConfig, uiLanguage });
-    const blob = new Blob([qml], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'ScoreBridgeOMR.qml';
-    a.click();
-    URL.revokeObjectURL(url);
   };
 
   const activeNavLabel = t.nav[activeView];
@@ -282,7 +369,7 @@ export default function App() {
         <div className="p-4 border-t border-slate-200 text-xs text-slate-500 space-y-1">
           <p className="font-medium text-slate-700">{t.sidebarFooterTitle}</p>
           <p className="tabular-nums">
-            MuseScore {project.pluginConfig.targetMuseScore} · PRD v{project.prdVersion}
+            v{project.prdVersion} · 15-Schritte OMR
           </p>
         </div>
       </aside>
@@ -358,7 +445,7 @@ export default function App() {
 
       {/* Main Content Area */}
       <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
-        {/* Top Bar Contract: Breadcrumb on left, Settings + primary action on right */}
+        {/* Top Bar Contract: Breadcrumb on left, Settings on right */}
         <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 sticky top-0 z-20">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -386,21 +473,21 @@ export default function App() {
                 aria-haspopup="menu"
                 aria-expanded={settingsMenuOpen}
                 aria-label={t.settings}
-                className={`px-3 py-2 text-xs font-medium rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-3.5 py-2 text-xs font-medium rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   settingsMenuOpen
                     ? 'bg-slate-100 border-slate-300 text-slate-900'
                     : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900'
                 }`}
               >
                 <Settings className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
-                <span className="hidden sm:inline">{t.settings}</span>
+                <span>{t.settings}</span>
               </button>
 
               {settingsMenuOpen && (
                 <div
                   role="menu"
                   aria-label={t.settingsTitle}
-                  className="absolute right-0 mt-2 w-72 bg-white border border-slate-200 rounded-xl shadow-lg p-3.5 z-50 space-y-3"
+                  className="absolute right-0 mt-2 w-80 bg-white border border-slate-200 rounded-xl shadow-lg p-4 z-50 space-y-4"
                 >
                   <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                     <span className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
@@ -462,32 +549,62 @@ export default function App() {
                       {t.languageHint}
                     </p>
                   </div>
+
+                  <div className="pt-3 border-t border-slate-100 space-y-2">
+                    <label
+                      htmlFor="musescore-path-input"
+                      className="block text-xs font-medium text-slate-700"
+                    >
+                      {t.musescorePathLabel}
+                    </label>
+                    <input
+                      id="musescore-path-input"
+                      type="text"
+                      value={musescorePathInput}
+                      onChange={(e) => {
+                        setMusescorePathInput(e.target.value);
+                        setDesktopSettingsError(null);
+                      }}
+                      placeholder={t.musescorePathPlaceholder}
+                      className="w-full text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900 font-mono"
+                    />
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className="text-[11px] text-slate-500 truncate"
+                        title={musescoreDetectedPath ?? undefined}
+                      >
+                        {musescoreDetectedPath
+                          ? `${t.musescoreAutoDetected} ${musescoreDetectedPath}`
+                          : t.musescoreNotDetected}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isSavingDesktopSettings}
+                        onClick={handleSaveMuseScorePath}
+                        className="px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-900 hover:bg-slate-800 disabled:bg-slate-400 text-white whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        {isSavingDesktopSettings
+                          ? t.musescoreSaving
+                          : desktopSettingsSaved
+                            ? t.musescoreSaved
+                            : t.musescoreSave}
+                      </button>
+                    </div>
+                    {desktopSettingsError && (
+                      <p className="text-[11px] text-red-700 leading-snug">
+                        {desktopSettingsError}
+                      </p>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
-
-            <button
-              type="button"
-              onClick={handleDownloadQml}
-              className="px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{t.downloadQml}</span>
-            </button>
           </div>
         </header>
 
         <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-[1280px] w-full mx-auto">
           {activeView === 'omr' && (
             <OmrScannerView onScoreRecognized={handleScoreRecognized} />
-          )}
-
-          {activeView === 'plugin' && (
-            <PluginStudioView
-              config={{ ...project.pluginConfig, uiLanguage }}
-              musescoreRepoUrl={project.musescoreRepoUrl}
-              onUpdateConfig={handleUpdatePluginConfig}
-            />
           )}
 
           {activeView === 'prd' && (

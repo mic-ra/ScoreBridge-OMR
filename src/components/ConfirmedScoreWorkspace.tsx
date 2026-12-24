@@ -4,6 +4,7 @@ import {
   Check,
   Copy,
   Download,
+  ExternalLink,
   Loader2,
   Maximize2,
   Minimize2,
@@ -106,6 +107,11 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
   const [soloPartIds, setSoloPartIds] = useState<string[]>([]);
   const [copiedXml, setCopiedXml] = useState(false);
   const [showXmlDrawer, setShowXmlDrawer] = useState(false);
+  const [isOpeningMuseScore, setIsOpeningMuseScore] = useState(false);
+  const [museScoreNotice, setMuseScoreNotice] = useState<{
+    kind: 'success' | 'info' | 'error';
+    text: string;
+  } | null>(null);
   const audioRef = useRef<ScoreAudioPlayer | null>(null);
 
   // Multi-page PDF "Nächste Seite auswählen" picker state
@@ -271,6 +277,49 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
     URL.revokeObjectURL(url);
   };
 
+  const openInMuseScore = async () => {
+    if (isOpeningMuseScore) return;
+    setIsOpeningMuseScore(true);
+    setMuseScoreNotice(null);
+    try {
+      const res = await fetch('/api/desktop/open-in-musescore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: score.title,
+          musicXml: score.musicXml,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || 'Konnte nicht an MuseScore übergeben werden.');
+      }
+      if (data.openedInMuseScore) {
+        setMuseScoreNotice({
+          kind: 'success',
+          text: `In MuseScore geöffnet (${data.filePath}).`,
+        });
+      } else {
+        setMuseScoreNotice({
+          kind: 'info',
+          text:
+            data.message ||
+            `MusicXML gespeichert (${data.filePath}). Bitte über „.musicxml exportieren“ öffnen oder den MuseScore-Pfad in den Einstellungen angeben.`,
+        });
+      }
+    } catch (err) {
+      setMuseScoreNotice({
+        kind: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Übergabe an MuseScore fehlgeschlagen. Bitte „.musicxml exportieren“ verwenden.',
+      });
+    } finally {
+      setIsOpeningMuseScore(false);
+    }
+  };
+
   const copyMusicXml = async () => {
     await navigator.clipboard.writeText(score.musicXml);
     setCopiedXml(true);
@@ -410,7 +459,7 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
           >
             <div className="flex items-center justify-between">
               <h4 className="text-sm font-semibold text-slate-900">
-                Erkannte Noten (Vorschau vor MuseScore-Import)
+                Erkannte Noten (Partitur-Vorschau & Export)
               </h4>
               <span className="text-xs text-slate-500">Klicken für optionale Feinkorrektur</span>
             </div>
@@ -673,11 +722,44 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
               <button
                 type="button"
                 onClick={downloadMusicXml}
-                className="w-full px-4 py-2.5 text-xs font-semibold rounded-lg bg-blue-700 hover:bg-blue-800 text-white flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                className="w-full px-4 py-2 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>.musicxml exportieren</span>
               </button>
+
+              <button
+                type="button"
+                disabled={isOpeningMuseScore}
+                onClick={openInMuseScore}
+                className="w-full px-4 py-2.5 text-xs font-semibold rounded-lg bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 text-white flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed"
+              >
+                {isOpeningMuseScore ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                    <span>Öffne MuseScore…</span>
+                  </>
+                ) : (
+                  <>
+                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>In MuseScore öffnen</span>
+                  </>
+                )}
+              </button>
+
+              {museScoreNotice && (
+                <p
+                  className={`text-[11px] leading-snug rounded-lg border p-2.5 break-all ${
+                    museScoreNotice.kind === 'success'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                      : museScoreNotice.kind === 'error'
+                        ? 'bg-red-50 border-red-200 text-red-900'
+                        : 'bg-amber-50 border-amber-200 text-amber-900'
+                  }`}
+                >
+                  {museScoreNotice.text}
+                </p>
+              )}
             </div>
 
             {/* Selected Note Fine-Tuning Inspector */}

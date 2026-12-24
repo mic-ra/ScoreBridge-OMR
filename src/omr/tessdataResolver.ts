@@ -26,8 +26,8 @@ function getBaseSearchDirs(customDir?: string): string[] {
   pushUnique(customDir);
   pushUnique(process.env.SCOREBRIDGE_TESSDATA_DIR);
 
-  if (process.env.SCOREBRIDGE_PLUGIN_DIR) {
-    pushUnique(path.join(process.env.SCOREBRIDGE_PLUGIN_DIR, 'tessdata'));
+  if (process.env.SCOREBRIDGE_APP_DIR) {
+    pushUnique(path.join(process.env.SCOREBRIDGE_APP_DIR, 'tessdata'));
   }
   if (process.argv[1]) {
     try {
@@ -50,7 +50,7 @@ function getModuleRoots(): string[] {
     if (!roots.includes(resolved)) roots.push(resolved);
   };
 
-  pushUnique(process.env.SCOREBRIDGE_PLUGIN_DIR);
+  pushUnique(process.env.SCOREBRIDGE_APP_DIR);
   if (process.argv[1]) {
     try {
       pushUnique(path.dirname(path.resolve(process.argv[1])));

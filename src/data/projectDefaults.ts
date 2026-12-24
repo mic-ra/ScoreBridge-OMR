@@ -1,21 +1,21 @@
 import type { ProjectState } from '../types/omr.ts';
 
 export const DEFAULT_PROJECT_STATE: ProjectState = {
-  prdVersion: '1.0.1',
-  lastUpdated: '2026-12-23',
-  productName: 'ScoreBridge OMR (Geführter Offline-Workflow) — MuseScore Plugin',
+  prdVersion: '2.0.0',
+  lastUpdated: '2026-12-24',
+  productName: 'ScoreBridge OMR — Standalone Offline Desktop App',
   vision:
-    'Ein vollständig offline lauffähiges Plugin für MuseScore (4.x & 3.6), das gedruckte oder fotografierte Notenblätter (PNG, JPG, WEBP) sowie PDF-Partituren ohne KI-Modelle und ohne Internetverbindung mittels klassischer Bildverarbeitung erkennt, in valides MusicXML 4.0 überführt und direkt in MuseScore öffnet. Die Veröffentlichung erfolgt ausschließlich als lokales Desktop-Plugin in MuseScore; es ist keine öffentlich zugängliche Webanwendung vorgesehen.',
+    'Eine vollständig offline lauffähige Standalone-Desktop-App (Windows, macOS, Linux), die gedruckte oder fotografierte Notenblätter (PNG, JPG, WEBP) sowie PDF-Partituren ohne KI-Modelle und ohne Internetverbindung in einem semiautomatischen, geführten 15-Schritte-Workflow erkennt, nach jedem Schritt interaktive Korrekturen direkt auf dem Notenblatt erlaubt (sodass jeder Folgeschritt auf den korrigierten Daten des vorherigen aufbaut), valides MusicXML 4.0 exportiert und fertige Partituren per Klick direkt in MuseScore öffnet.',
   musescoreRepoUrl: 'https://github.com/musescore/musescore',
   architectureSummary:
-    'Das Produkt wird ausschließlich als lokales MuseScore-Plugin (`ScoreBridgeOMR.qml` + `omr-bridge-cli.mjs`) ohne offenen Netzwerkport und ohne öffentliche Webanwendung ausgeliefert; die Web-Studio-Oberfläche dient nur der lokalen Entwicklung, Prüfung und Plugin-Konfiguration. Auf dem Major-Branch feature/lyrics-v5 (v5.0.0–v5.0.4, aufbauend auf feature/chord-symbols-v4 v4.0.0–v4.0.5) arbeitet ScoreBridge OMR vollständig ohne Cloud-APIs oder neuronale Netze in einem geführten 15-Schritte-Workflow mit durchgängiger, automatisch zum aktiven Tab scrollender Breadcrumb-Navigation, ein-/ausklappbarem rechtem Schritt-Menü (auch außerhalb von Fullscreen, inkl. fixierter ← zurück / weiter → Fußzeile) und `← Vorherige` / `Nächste →`-Elementwahl (im Fullscreen oben über die gesamte Seitenbreite inkl. Seiten-Sprungfeld bei mehrseitigen PDFs) sowie einer zoombaren, horizontal und vertikal scrollbaren Git-Graph-Ansicht: (1) Upload (Bild/PDF/Beispiel & Seitenwahl), (2) Notenlinien inkl. Akkoladen, Spuren, Instrumentennamen-OCR, Abkürzung & Transposition, (3) Taktstriche/Wiederholungen/Endzeichen (inkl. Akkoladen-Kopplung), (4) Notenschlüssel, (5) Tonart, (6) Taktangabe, (7) Notenköpfe, (8) Notenwert & Punktierungen (CV-Füllungsprüfung, 1/1–1/64, Punktierungen, Balken, Fähnchen +70 %, 4 Stimmen, Taktkontrollfelder), (9) Pausen (inkl. Pausen-Punktierungen), (10) Bögen (Stimmen 1–4), (11) Vorzeichen (lokale Einzelnoten-Vorzeichen), (12) Akkorde (offline 2D-OCR in DE/EN inkl. geklammerter Akkordsymbole, anpassbarem Suchbereich, X/Y-Verschiebung & Inline-Eingabe), (13) Kontrolle (Spur-gebündelte Takt-Matrix, Stimmen-Filter/Highlight-Switch, direkte Kopfdaten- & Akkord-Korrektur), (14) Liedtext (Noten-Slot-Tabelle mit Inline-Silben-Eingabe, `-`-Auto-Sprung & kontextueller Silbentrennung/Extender, Zeilen für Strophen/Wiederholungen per Menü, bearbeitbarem Strophentext-Fenster mit Zahlen-Tabs sowie zeilenunterteiltem, mehrfachauswählbarem Suchbereich) sowie (15) Partitur (mehrspurige Partitur-Vorschau mit Strophen-Liedtexten & Akkordsymbolen, Mute/Solo-Mixer, Konzertstimmungs-AudioPlayer & MusicXML-4.0-Export mit `<lyric>` und `<harmony>`).',
+    'ScoreBridge OMR läuft vollständig lokal als eigenständige Desktop-Anwendung (`dist-desktop/scorebridge-desktop.mjs` auf `127.0.0.1` + gebaute React-/Canvas-Oberfläche in `dist/`, gestartet im rahmenlosen Edge-/Chrome-App-Fenster ohne Konsole und ohne Plugin-Sandbox). Auf dem Major-Branch feature/lyrics-v5 (v5.0.0–v5.0.4, aufbauend auf feature/chord-symbols-v4 v4.0.0–v4.0.5) arbeitet ScoreBridge OMR vollständig ohne Cloud-APIs oder neuronale Netze in einem geführten 15-Schritte-Workflow mit durchgängiger, automatisch zum aktiven Tab scrollender Breadcrumb-Navigation, ein-/ausklappbarem rechtem Schritt-Menü (auch außerhalb von Fullscreen, inkl. fixierter ← zurück / weiter → Fußzeile) und `← Vorherige` / `Nächste →`-Elementwahl (im Fullscreen oben über die gesamte Seitenbreite inkl. Seiten-Sprungfeld bei mehrseitigen PDFs): (1) Upload (Bild/PDF/Beispiel & Seitenwahl), (2) Notenlinien inkl. Akkoladen, Spuren, Instrumentennamen-OCR, Abkürzung & Transposition, (3) Taktstriche/Wiederholungen/Endzeichen (inkl. Akkoladen-Kopplung), (4) Notenschlüssel, (5) Tonart, (6) Taktangabe, (7) Notenköpfe, (8) Notenwert & Punktierungen (CV-Füllungsprüfung, 1/1–1/64, Punktierungen, Balken, Fähnchen +70 %, 4 Stimmen, Taktkontrollfelder), (9) Pausen (inkl. Pausen-Punktierungen), (10) Bögen (Stimmen 1–4), (11) Vorzeichen (lokale Einzelnoten-Vorzeichen), (12) Akkorde (offline 2D-OCR in DE/EN inkl. geklammerter Akkordsymbole, anpassbarem Suchbereich, X/Y-Verschiebung & Inline-Eingabe), (13) Kontrolle (Spur-gebündelte Takt-Matrix, Stimmen-Filter/Highlight-Switch, direkte Kopfdaten- & Akkord-Korrektur), (14) Liedtext (Noten-Slot-Tabelle mit Inline-Silben-Eingabe, `-`-Auto-Sprung & kontextueller Silbentrennung/Extender, Zeilen für Strophen/Wiederholungen per Menü, bearbeitbarem Strophentext-Fenster mit Zahlen-Tabs sowie zeilenunterteiltem, mehrfachauswählbarem Suchbereich) sowie (15) Partitur (mehrspurige Partitur-Vorschau mit Strophen-Liedtexten & Akkordsymbolen, Mute/Solo-Mixer, Konzertstimmungs-AudioPlayer, `.musicxml`-Export und direktem Start in MuseScore).',
   nonFunctionalReqs: [
     'Verarbeitungszeit pro einzelner Notenseite unter 8 Sekunden bei Standard-Auflösung (150–300 DPI).',
     '100 % valides MusicXML 4.0 (score-partwise) kompatibel mit src/importexport/musicxml/ im MuseScore-Repository.',
     'Fehlertolerante Taktprüfung: Takte mit abweichender Schlagzahl werden markiert statt still verworfen.',
-    'Vollständige Kompatibilität mit MuseScore 4.4+ (Qt 6 QML) und abwärtskompatible Vorlage für MuseScore 3.6.',
-    'Datenschutz & Transparenz: Keine dauerhafte Speicherung hochgeladener Partituren auf Inferenz-Servern (store: false).',
-    'Veröffentlichungs- und Betriebsmodell: Ausschließlich als lokales Offline-Plugin für MuseScore; es ist keine öffentlich zugängliche Webanwendung vorgesehen.',
+    'Semiautomatischer 15-Schritte-Workflow mit sofortiger manueller Korrektur vor jedem Folgeschritt und direkter Öffnung der fertigen Partitur in MuseScore (4.x & 3.6).',
+    'Datenschutz & Transparenz: Rein lokale Verarbeitung auf 127.0.0.1 ohne Cloud-Server und ohne Telemetrie.',
+    'Veröffentlichungs- und Betriebsmodell: Ausschließlich als lokale Standalone-Desktop-App (Windows-Installer `.exe`, portables Windows-ZIP ohne Installation sowie lokales Desktop-Bundle); das frühere MuseScore-QML-Plugin wurde verworfen.',
   ],
   milestones: [
     {
@@ -32,9 +32,9 @@ export const DEFAULT_PROJECT_STATE: ProjectState = {
     },
     {
       id: 'ms-3',
-      title: 'M3: MuseScore 4 QML-Plugin & Lokale Bridge',
+      title: 'M3: Standalone-Desktop-App & MuseScore-Start (v2.0.0)',
       target: 'Sprint 3',
-      status: 'Aktiv',
+      status: 'Abgeschlossen',
     },
     {
       id: 'ms-4',
@@ -109,16 +109,16 @@ export const DEFAULT_PROJECT_STATE: ProjectState = {
     {
       id: 'req-5',
       code: 'REQ-005',
-      title: 'Natives MuseScore 4 QML-Plugin mit direktem CLI-Aufruf',
-      category: 'MuseScore-Plugin',
+      title: 'Lokale Standalone-Desktop-App mit 15-Schritte-Workbench & MuseScore-Start',
+      category: 'Desktop-App',
       priority: 'Muss',
-      status: 'Implementiert',
+      status: 'Verifiziert',
       description:
-        'Generierung eines installierbaren QML-Plugins (`ScoreBridgeOMR.qml`, `v2.2.0-offline-cli`), das `omr-bridge-cli.mjs` bei Bedarf einmalig über `QProcess` mit den Rechten des ausführenden Benutzers startet (ohne HTTP-Server, ohne offenen Port, ohne Token in der Prozessliste), optionale `runtime-config.json`-Pfade (`nodePath`, `tempRoot`, `defaultLyricLang`) streng gegen erlaubte Installationspfade prüft (`Downloads`/`Temp` gesperrt), OCR-Optionen (`OCR (Akkorde/Text)` + Liedtext-Sprache `Auto (Deutsch + Englisch)` / `Deutsch` / `Englisch`) bietet, Ausgabepfade strikt gegen den privaten Temp-Ordner prüft und temporäre Ausgaben per `cleanupTimer` (`--cleanup=`) direkt nach dem `readScore()`-Import löscht.',
+        'Ausführung der kompletten interaktiven 15-Schritte-Oberfläche als eigenständige Offline-Desktop-App auf `127.0.0.1` (ohne MuseScore-QML-Plugin) mit integrierter PDF-Rasterung (`pdfjs-dist`), schrittweiser CV-/OCR-Korrektur und direkter Aktion „In MuseScore öffnen“ (`POST /api/desktop/open-in-musescore`), die valides MusicXML 4.0 atomar nach `%LOCALAPPDATA%\\ScoreBridgeOMR\\exports` schreibt und das lokal erkannte oder konfigurierte MuseScore-Programm sicher (`shell: false`) startet.',
       acceptanceCriteria:
-        'Das Plugin erscheint im MuseScore-Menü „Plugins“, öffnet keinen Netzwerkport, findet `node.exe` auch ohne Neustart über `runtime-config.json`, löscht temporäre MusicXML-Dateien sofort nach dem Import und läuft strikt im Benutzerkontext.',
-      museScoreRef: 'src/plugins/internal/qmlpluginapi.cpp (readScore)',
-      updatedAt: '2026-12-21',
+        'Alle 15 Schritte laufen interaktiv lokal im Desktop-Fenster; in Schritt 15 lassen sich Partituren als `.musicxml` herunterladen oder per Klick direkt in MuseScore öffnen.',
+      museScoreRef: 'server.ts (/api/desktop/*) & src/components/ConfirmedScoreWorkspace.tsx',
+      updatedAt: '2026-12-23',
     },
     {
       id: 'req-6',
@@ -137,16 +137,16 @@ export const DEFAULT_PROJECT_STATE: ProjectState = {
     {
       id: 'req-7',
       code: 'REQ-007',
-      title: 'Lokales Einmal-CLI (omr-bridge-cli.mjs) für Desktop-MuseScore',
-      category: 'MuseScore-Plugin',
+      title: 'Eigenständiges Desktop-Bundle (scorebridge-desktop.mjs) & Windows-Starter',
+      category: 'Desktop-App',
       priority: 'Soll',
       status: 'Implementiert',
       description:
-        'Eigenständiges, per `npm run build:plugin` (`esbuild`) aus `src/plugin/omrBridgeCli.ts` nach JavaScript gebündeltes Einmal-CLI (`dist-plugin/omr-bridge-cli.mjs`) ohne HTTP-Server, ohne offenen TCP-Port und ohne TypeScript-Abhängigkeit zur Laufzeit. Bindet die vollständige geführte Offline-OMR-Pipeline inkl. DE/EN-OCR (Instrumentennamen, Akkordsymbole, Liedtext mit `--ocr=` und `--lyric-lang=`) über `src/omr/tessdataResolver.ts` ein, prüft Eingabedateien per Magic-Bytes (`%PDF-`, PNG, JPEG) sowie Raster-Abmessungen (max. 12 000 px / 40 MP), startet Poppler mit minimalem `env` und `windowsHide: true`, nutzt einen privaten Temp-Ordner (`%LOCALAPPDATA%\\ScoreBridgeOMR\\tmp`), unterstützt `--cleanup=` für sofortiges Aufräumen und prüft im `--check`-Modus optional `manifest.sha256`.',
+        'Per `npm run build:desktop` (`vite build` + `esbuild`) erzeugtes Standalone-Paket (`dist/` + `dist-desktop/scorebridge-desktop.mjs`) ohne TypeScript-Abhängigkeit zur Laufzeit. Bindet im `--desktop`-Modus strikt an `127.0.0.1` mit dynamisch freiem Port (`--port=0`), prüft `Host`-/`Origin`-Header, schreibt `desktop-session.json`, öffnet über `Launch-ScoreBridgeOMR.vbs` / `.ps1` ein rahmenloses Edge-/Chrome-App-Fenster ohne Konsole, beendet sich mit `--auto-exit` nach Schließen des Fensters automatisch und prüft im `--check`-Modus Node.js, `dist/index.html`, `deu`/`eng`-Sprachdaten, MuseScore-Erkennung sowie `manifest.sha256`.',
       acceptanceCriteria:
-        'Läuft direkt mit normalem Node.js auf Windows ohne TypeScript-Loader; gefälschte Dateierweiterungen werden abgewiesen; `--check` meldet Node.js, Poppler, `deu`/`eng`-Sprachdaten und Integritätsstatus (`manifest.sha256`).',
-      museScoreRef: 'src/plugins/api/qmlplugin.h (QProcess)',
-      updatedAt: '2026-12-21',
+        'Startet per Desktop-/Startmenü-Verknüpfung ohne schwarzes Konsolenfenster auf `127.0.0.1`; `--check` meldet `ok: true`, `distReady: true`, `deu`/`eng` und gültige SHA-256-Integrität.',
+      museScoreRef: 'server.ts & installer/windows/Launch-ScoreBridgeOMR.ps1',
+      updatedAt: '2026-12-23',
     },
     {
       id: 'req-8',
@@ -186,9 +186,9 @@ export const DEFAULT_PROJECT_STATE: ProjectState = {
       description:
         'Vollständiger Ersatz externer KI-APIs durch deterministische klassische Bildverarbeitung (Sauvola-Lokaladaptiv, Schräglagen-Korrektur, Cluster-Header-Segmentierung, bidirektionale Balken-/16tel-Erkennung, Vorzeichen- und Punktierungserkennung, rhythmische Auto-Quantisierung) sowie mehrseitige lokale PDF-Rasterung.',
       acceptanceCriteria:
-        'Die Anwendung und die MuseScore-Bridge arbeiten ohne Internetverbindung, erkennen auch leicht gedrehte/schattierte Notenblätter zuverlässig und erlauben Seitenwahl bei PDFs.',
+        'Die Desktop-App arbeitet vollständig ohne Internetverbindung, erkennt auch leicht gedrehte/schattierte Notenblätter zuverlässig und erlaubt Seitenwahl sowie Rasterung von PDFs lokal im Client.',
       museScoreRef: 'src/omr/classicalOmr.ts & src/utils/pdfRasterizer.ts',
-      updatedAt: '2026-12-15',
+      updatedAt: '2026-12-23',
     },
     {
       id: 'req-11',
@@ -263,47 +263,71 @@ export const DEFAULT_PROJECT_STATE: ProjectState = {
     {
       id: 'req-16',
       code: 'REQ-016',
-      title: 'Ausschließliche Veröffentlichung als lokales MuseScore-Plugin (keine öffentliche Webanwendung)',
-      category: 'MuseScore-Plugin',
+      title: 'Veröffentlichung ausschließlich als lokale Standalone-Desktop-App',
+      category: 'Desktop-App',
       priority: 'Muss',
       status: 'Verifiziert',
       description:
-        'ScoreBridge OMR wird ausschließlich als lokales Offline-Plugin für MuseScore (4.x & 3.6) auf Basis von ScoreBridgeOMR.qml und omr-bridge-cli.mjs im Kontext des ausführenden Benutzers veröffentlicht. Eine öffentlich zugängliche Webanwendung, Multi-User-Hosting oder ein öffentlicher Cloud-Betrieb sind ausdrücklich nicht vorgesehen; die Studio-Oberfläche dient ausschließlich der lokalen Entwicklung, Prüfung und Plugin-Konfiguration.',
+        'ScoreBridge OMR wird ausschließlich als lokale Offline-Desktop-App für den jeweiligen Benutzer veröffentlicht (keine öffentliche Cloud-Webanwendung und kein MuseScore-QML-Plugin mehr), sodass die semiautomatische 15-Schritte-Korrektur jederzeit direkt verfügbar ist.',
       acceptanceCriteria:
-        'PRD und Anforderungsprojekt halten das reine Desktop-Plugin-Veröffentlichungsmodell eindeutig fest; Produktivbetrieb setzt weder einen öffentlichen Webserver noch Benutzerkonten oder offene Netzwerkports voraus.',
-      museScoreRef: 'src/utils/pluginTemplates.ts (ScoreBridgeOMR.qml & omr-bridge-cli.mjs)',
-      updatedAt: '2026-12-21',
+        'PRD, Anwendung und Windows-Installer bilden das reine Standalone-Desktop-Modell ab; alle Legacy-Plugin-Dateien (`ScoreBridgeOMR.qml`, `omr-bridge-cli.mjs`, `PluginStudioView`) sind entfernt.',
+      museScoreRef: 'server.ts & src/App.tsx',
+      updatedAt: '2026-12-23',
     },
     {
       id: 'req-17',
       code: 'REQ-017',
-      title: 'Gehärteter Windows-Installer (.exe / Inno Setup) inkl. SHA-256 & Benutzer-ACLs',
-      category: 'MuseScore-Plugin',
+      title: 'Gehärteter Windows-Installer (.exe) & portables Windows-ZIP ohne Installation',
+      category: 'Desktop-App',
       priority: 'Soll',
       status: 'Implementiert',
       description:
-        'Bereitstellung von installer/windows/install-scorebridge.ps1, uninstall-cleanup.ps1, ScoreBridgeOMR.iss (Inno Setup, PrivilegesRequired=lowest) und .github/workflows/build-windows-installer.yml. Lädt portables Node.js und Poppler ausschließlich über HTTPS mit zwingender SHA-256-Prüfung, installiert tesseract.js + deu/eng per npm --ignore-scripts, setzt benutzerexklusive Windows-ACLs per icacls, schreibt runtime-config.json und manifest.sha256 und führt abschließend --check aus.',
+        'Bereitstellung von installer/windows/install-scorebridge.ps1, build-portable.ps1, Launch-ScoreBridgeOMR.ps1/.vbs, uninstall-cleanup.ps1, ScoreBridgeOMR.iss (Inno Setup, PrivilegesRequired=lowest nach %LOCALAPPDATA%\\ScoreBridgeOMR\\app) und .github/workflows/build-windows-installer.yml. Erzeugt sowohl den Benutzer-Installer (ScoreBridgeOMR-Setup-v2.0.0-x64.exe) als auch ein direkt startbares portables ZIP-Paket (ScoreBridgeOMR-Portable-v2.0.0-win-x64.zip mit gebündeltem Node.js 22, Offline-OCR deu/eng, ScoreBridgeOMR.vbs / Start-ScoreBridgeOMR.cmd und lokalem data/-Ordner ohne Systemänderungen). Beide Varianten laden Node.js ausschließlich über HTTPS mit zwingender SHA-256-Prüfung, installieren Pakete mit npm --ignore-scripts und prüfen manifest.sha256 sowie --check.',
       acceptanceCriteria:
-        'Downloads ohne passende SHA-256-Prüfsumme brechen ab; Plugin-, Laufzeit- und Temp-Ordner erlauben nur dem aktuellen Windows-Benutzer und SYSTEM Zugriff; GitHub Actions erzeugt ScoreBridgeOMR-Setup.exe samt .sha256.',
+        'Downloads ohne passende SHA-256-Prüfsumme brechen ab; alle Verzeichnisse unter %LOCALAPPDATA%\\ScoreBridgeOMR erlauben nur dem aktuellen Windows-Benutzer und SYSTEM Zugriff; GitHub Actions erzeugt sowohl ScoreBridgeOMR-Windows-Installer (Setup .exe + .sha256) als auch ScoreBridgeOMR-Windows-Portable (Portable .zip + .sha256).',
       museScoreRef: 'installer/windows/ & .github/workflows/build-windows-installer.yml',
-      updatedAt: '2026-12-21',
+      updatedAt: '2026-12-24',
     },
     {
       id: 'req-18',
       code: 'REQ-018',
-      title: 'Einstellungsmenü & Sprachauswahl (English / Deutsch, Standard: English)',
+      title: 'Einstellungsmenü, Sprachauswahl (English / Deutsch) & MuseScore-Programmpfad',
       category: 'Qualität & UX',
       priority: 'Soll',
       status: 'Implementiert',
       description:
-        'Durchgängiges Einstellungsmenü zur Umschaltung der Benutzeroberflächen-Sprache zwischen English (Standard) und Deutsch sowohl im MuseScore-Plugin (ScoreBridgeOMR.qml v1.0.0-offline-cli, gespeichert über omr-bridge-cli.mjs --set-ui-lang=en|de in runtime-config.json) als auch in der Entwicklungs-/Konfigurations-App (App.tsx & PluginStudioView.tsx, gespeichert in localStorage) sowie wählbar während der Windows-Installation (ScoreBridgeOMR.iss mit ShowLanguageDialog=yes, English zuerst, Übergabe von -UiLanguage an install-scorebridge.ps1).',
+        'Durchgängiges Einstellungsmenü in der Desktop-App (App.tsx, gespeichert über POST /api/desktop/settings in runtime-config.json sowie localStorage) zur Umschaltung der UI-Sprache zwischen English (Standard) und Deutsch sowie zur optionalen Konfiguration des lokalen MuseScore-Programmpfads (`musescorePath`, inkl. automatischer Erkennung), ergänzt durch den Sprachdialog im Windows-Installer (ScoreBridgeOMR.iss mit ShowLanguageDialog=yes).',
       acceptanceCriteria:
-        'Standardmäßig startet die App, das Plugin und der Installer auf English; im Einstellungsmenü lässt sich jederzeit zwischen English und Deutsch umschalten; die Wahl im Installer wird in runtime-config.json gespeichert, ohne die SHA-256-Integritätsprüfung (--check) der unveränderlichen Programmdateien zu verletzen.',
-      museScoreRef: 'src/utils/pluginTemplates.ts, src/plugin/omrBridgeCli.ts, installer/windows/ & src/App.tsx',
+        'Standardmäßig starten Desktop-App und Installer auf English; Sprache und optionaler MuseScore-Pfad werden validiert und atomar in runtime-config.json gespeichert, ohne manifest.sha256 zu verletzen.',
+      museScoreRef: 'server.ts (/api/desktop/settings), installer/windows/ & src/App.tsx',
       updatedAt: '2026-12-23',
     },
   ],
   changelog: [
+    {
+      id: 'chg-79',
+      timestamp: '2026-12-24 00:25',
+      version: '2.0.0',
+      summary:
+        'GitHub-Actions-Workflow und Windows-Starter um ein portables, installationsfreies Windows-x64-ZIP-Paket ergänzt (zusätzlich zum Inno-Setup-Installer): (1) `installer/windows/Launch-ScoreBridgeOMR.ps1` erkennt anhand von `app\\node\\node.exe` automatisch den portablen Betrieb, speichert `runtime-config.json`, Exporte und Browser-App-Profil direkt im lokalen `data/`-Ordner des entpackten Ordners und fällt bei schreibgeschütztem Speicherort sauber auf `%LOCALAPPDATA%\\ScoreBridgeOMR\\data` zurück. (2) Neues Skript `installer/windows/build-portable.ps1` lädt portables Node.js 22 über HTTPS mit `SHASUMS256.txt`-Prüfung, installiert `tesseract.js` + `deu`/`eng` mit `--ignore-scripts`, kopiert `dist/`, `scorebridge-desktop.mjs`, `tessdata/` und Starter (`ScoreBridgeOMR.vbs` + `Start-ScoreBridgeOMR.cmd`), schreibt `manifest.sha256` und saubere `data/runtime-config.json` ohne CI-Pfade, prüft `--check` und packt `ScoreBridgeOMR-Portable-v2.0.0-win-x64.zip` samt `.sha256`. (3) `.github/workflows/build-windows-installer.yml` erstellt nun in einem Lauf beide Artifacts (`ScoreBridgeOMR-Windows-Installer` und `ScoreBridgeOMR-Windows-Portable`); `README.md`, `project-state.json` und `PRD.md` wurden synchronisiert.',
+      author: 'ScoreBridge Studio',
+    },
+    {
+      id: 'chg-78',
+      timestamp: '2026-12-23 14:16',
+      version: '2.0.0',
+      summary:
+        'Vollständige Umstellung vom MuseScore-QML-Plugin auf eine lokale Standalone-Desktop-App (v2.0.0): (1) Alle Legacy-Plugin-Dateien entfernt (`ScoreBridgeOMR.qml`, `omrBridgeCli.ts`, `pluginTemplates.ts`, `PluginStudioView.tsx`, `generate-qml.ts`, `dist-plugin/`). (2) `server.ts` um Standalone-Desktop-Betrieb (`--desktop`, `--port=0`, `--auto-exit`, `--check`, `127.0.0.1`-Host-/Origin-Prüfung), automatische MuseScore-Erkennung, `GET /api/desktop/status`, `POST /api/desktop/settings` (`uiLanguage` & `musescorePath`) und `POST /api/desktop/open-in-musescore` (atomare XML-Validierung & sicherer Start ohne Shell) erweitert; `vite` wird nur noch im Entwicklungsmodus dynamisch geladen. (3) `App.tsx`, `i18n.ts`, `PrdDocumentView.tsx` und `ConfirmedScoreWorkspace.tsx` auf die 15-Schritte-Desktop-Workbench inkl. MuseScore-Pfad-Einstellungen und direktem „In MuseScore öffnen“-Button in Schritt 15 umgestellt. (4) `npm run build:desktop`, Windows-Starter (`Launch-ScoreBridgeOMR.ps1`/`.vbs`), Inno-Setup-Desktop-Installer (`ScoreBridgeOMR-Setup-v2.0.0-x64.exe` nach `%LOCALAPPDATA%\\ScoreBridgeOMR\\app`, ohne Poppler-Download) und `.github/workflows/build-windows-installer.yml` angepasst.',
+      author: 'ScoreBridge Studio',
+    },
+    {
+      id: 'chg-77',
+      timestamp: '2026-12-23 14:03',
+      version: '1.0.1',
+      summary:
+        'MuseScore-4-`QProcess`-Fehler (#20920/#27665) behoben, durch den `ScoreBridgeOMR.qml` trotz erfolgreichem PowerShell-Lauf (`oh-tannenbaum.pdf` in 4,1 s) fälschlich „Zeitüberschreitung: Erkennung dauerte länger als 120 Sekunden“ meldete: (1) Unter Windows schreibt `ScoreBridgeOMR.qml` (`runCliJob`) nun einen privaten JSON-Auftrag (`scorebridge-job.json`) sowie einen argumentlosen CRLF-Starter (`scorebridge-run.cmd`, `isSafeBatchPath` sperrt `%`, `^`, `!`, `<NUL` schließt stdin, stdout/stderr werden in Logdateien umgeleitet) und ruft `omrProcess.start(launcherPath)` ohne Kommandozeilen-Argumente auf; sämtliche Aufrufe (`recognize`, `set-ui-lang`, `cleanup`) laufen über `runCliJob`. (2) `omrBridgeCli.ts` unterstützt `--job=<pfad>` mit strenger Pfad-Allowlist im privaten Temp-Ordner, Symlink- und 16-KB-Prüfung, sofortigem Löschen von `scorebridge-job.json` nach dem Lesen und atomarem Schreiben von `resultPath` (`scorebridge-result.json`, `0600`). (3) `ScoreBridgeOMR.qml` liest `scorebridge-result.json` selbst bei `waitForFinished() === false`, räumt IPC-Dateien direkt nach dem Lesen auf und trennt einen sofortigen Startfehler (`startFailed`, `< 2 s`) klar von einer echten Zeitüberschreitung (`timeout`).',
+      author: 'ScoreBridge Studio',
+    },
     {
       id: 'chg-76',
       timestamp: '2026-12-23 13:32',
@@ -912,13 +936,8 @@ export const DEFAULT_PROJECT_STATE: ProjectState = {
       author: 'ScoreBridge Studio',
     },
   ],
-  pluginConfig: {
+  desktopConfig: {
     targetMuseScore: '4.4+',
-    engineMode: 'classical-cv-offline',
-    importBehavior: 'new-score',
-    autoQuantize: true,
-    includeDynamics: true,
-    bridgeEndpoint: 'http://127.0.0.1:4789/api/omr/recognize',
     dpiTarget: 300,
     uiLanguage: 'en',
   },
@@ -945,7 +964,7 @@ export function generatePrdMarkdown(state: ProjectState): string {
 - **Kategorie:** ${r.category} · **Priorität:** ${r.priority} · **Status:** ${r.status} · **Aktualisiert:** ${r.updatedAt}
 - **Beschreibung:** ${r.description}
 - **Akzeptanzkriterien:** ${r.acceptanceCriteria}
-- **MuseScore-Codebase-Referenz:** \`${r.museScoreRef || 'N/A'}\``
+- **Codebase-Referenz:** \`${r.museScoreRef || 'N/A'}\``
     )
     .join('\n\n');
 
@@ -971,27 +990,22 @@ export function generatePrdMarkdown(state: ProjectState): string {
 ## 1. Produktvision & Zielsetzung
 ${state.vision}
 
-## 2. Systemarchitektur & MuseScore-Anbindung
+## 2. Systemarchitektur & Desktop-Betrieb
 ${state.architectureSummary}
 
-### Aktive Plugin-Konfiguration
-- **Ziel-Version MuseScore:** ${state.pluginConfig.targetMuseScore}
-- **OMR-Engine:** ${state.pluginConfig.engineMode === 'classical-cv-offline' ? 'Klassische Offline Computer Vision (Otsu + Projektion)' : 'Lokale Audiveris CLI-Bridge'}
-- **Import-Verhalten:** ${state.pluginConfig.importBehavior === 'new-score' ? 'Als neue Partitur in MuseScore öffnen (readScore)' : 'Takte an aktuelle Partitur anfügen'}
-- **Auto-Quantisierung:** ${state.pluginConfig.autoQuantize ? 'Aktiviert' : 'Deaktiviert'}
-- **Dynamik & Artikulation:** ${state.pluginConfig.includeDynamics ? 'Erkennen & exportieren' : 'Nur Tonhöhen/Rhythmus'}
-- **Ausführungsmodus:** Direkter CLI-Aufruf (\`omr-bridge-cli.mjs\`, kein offener Port, nur aktueller Benutzer)
-- **Ziel-Auflösung:** ${state.pluginConfig.dpiTarget} DPI
-- **Oberflächensprache (Standard):** ${state.pluginConfig.uiLanguage === 'de' ? 'Deutsch' : 'English'}
+### Aktive Desktop-Konfiguration
+- **Betriebsmodell:** Lokale Standalone-Desktop-App (\`scorebridge-desktop.mjs\` auf \`127.0.0.1\`, rahmenloses App-Fenster)
+- **MuseScore-Ziel:** MusicXML 4.0 Export & direkter Start für MuseScore ${state.desktopConfig.targetMuseScore}
+- **Ziel-Auflösung:** ${state.desktopConfig.dpiTarget} DPI
+- **Oberflächensprache (Standard):** ${state.desktopConfig.uiLanguage === 'de' ? 'Deutsch' : 'English'}
 
-### Relevante Pfade im MuseScore-Repository
-- \`src/plugins/\` — QML Plugin Runtime, \`PluginAPI\`, \`readScore()\`, \`FileIO\`, \`QProcess\`
+### Relevante Pfade im MuseScore-Referenz-Repository
 - \`src/importexport/musicxml/\` — Zweistufiger MusicXML-Importer (\`importmxmlpass1.cpp\`, \`importmxmlpass2.cpp\`)
 - \`src/engraving/\` — Interne Partitur-DOM-Repräsentation (\`Score\`, \`Measure\`, \`Chord\`, \`Note\`)
 
 ## 3. Funktionale Anforderungen (Übersicht)
 
-| ID | Anforderung | Kategorie | Priorität | Status | MuseScore-Referenz |
+| ID | Anforderung | Kategorie | Priorität | Status | Codebase-Referenz |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 ${reqRows}
 

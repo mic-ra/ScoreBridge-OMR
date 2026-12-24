@@ -9,7 +9,6 @@ export function normalizeUiLanguage(raw: unknown): UiLanguage {
 export interface AppShellStrings {
   nav: {
     omr: string;
-    plugin: string;
     prd: string;
   };
   breadcrumbPrefix: string;
@@ -17,7 +16,6 @@ export interface AppShellStrings {
   openNavAria: string;
   closeMenuAria: string;
   sidebarFooterTitle: string;
-  downloadQml: string;
   settings: string;
   settingsTitle: string;
   languageLabel: string;
@@ -25,48 +23,65 @@ export interface AppShellStrings {
   languageEnglish: string;
   languageGerman: string;
   defaultBadge: string;
+  musescorePathLabel: string;
+  musescorePathPlaceholder: string;
+  musescoreSave: string;
+  musescoreSaving: string;
+  musescoreSaved: string;
+  musescoreAutoDetected: string;
+  musescoreNotDetected: string;
 }
 
 const STRINGS: Record<UiLanguage, AppShellStrings> = {
   en: {
     nav: {
-      omr: 'OMR Scanner',
-      plugin: 'Plugin Code',
+      omr: 'OMR Workbench',
       prd: 'PRD Document',
     },
-    breadcrumbPrefix: 'MuseScore OMR Plugin',
+    breadcrumbPrefix: 'ScoreBridge OMR',
     mainNavAria: 'Main navigation',
     openNavAria: 'Open navigation',
     closeMenuAria: 'Close menu',
-    sidebarFooterTitle: 'MuseScore Target',
-    downloadQml: 'Download plugin (.qml)',
+    sidebarFooterTitle: 'Offline Desktop App',
     settings: 'Settings',
     settingsTitle: 'Settings',
     languageLabel: 'Language',
-    languageHint: 'English is the default. Applies to the menu and exported plugin defaults.',
+    languageHint: 'English is the default. Saved locally for the desktop app.',
     languageEnglish: 'English',
     languageGerman: 'Deutsch',
     defaultBadge: 'Default',
+    musescorePathLabel: 'MuseScore Executable (optional)',
+    musescorePathPlaceholder: 'Auto-detected or full path to MuseScore4.exe',
+    musescoreSave: 'Save path',
+    musescoreSaving: 'Saving…',
+    musescoreSaved: 'Saved',
+    musescoreAutoDetected: 'Detected:',
+    musescoreNotDetected: 'Not found automatically — .musicxml download remains available.',
   },
   de: {
     nav: {
-      omr: 'OMR-Scanner',
-      plugin: 'Plugin-Code',
+      omr: 'OMR-Workbench',
       prd: 'PRD-Dokument',
     },
-    breadcrumbPrefix: 'MuseScore OMR Plugin',
+    breadcrumbPrefix: 'ScoreBridge OMR',
     mainNavAria: 'Hauptnavigation',
     openNavAria: 'Navigation öffnen',
     closeMenuAria: 'Menü schließen',
-    sidebarFooterTitle: 'MuseScore-Ziel',
-    downloadQml: 'Plugin (.qml) laden',
+    sidebarFooterTitle: 'Lokale Desktop-App',
     settings: 'Einstellungen',
     settingsTitle: 'Einstellungen',
     languageLabel: 'Sprache',
-    languageHint: 'Standard ist English. Gilt für das Menü und die Plugin-Standardwerte.',
+    languageHint: 'Standard ist English. Wird lokal für die Desktop-App gespeichert.',
     languageEnglish: 'English',
     languageGerman: 'Deutsch',
     defaultBadge: 'Standard',
+    musescorePathLabel: 'MuseScore-Programm (optional)',
+    musescorePathPlaceholder: 'Automatisch erkannt oder Pfad zu MuseScore4.exe',
+    musescoreSave: 'Pfad speichern',
+    musescoreSaving: 'Speichert…',
+    musescoreSaved: 'Gespeichert',
+    musescoreAutoDetected: 'Erkannt:',
+    musescoreNotDetected: 'Nicht automatisch gefunden — .musicxml-Download bleibt verfügbar.',
   },
 };
 

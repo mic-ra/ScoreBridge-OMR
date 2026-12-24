@@ -348,20 +348,16 @@ export type LyricOcrLanguage = 'deu+eng' | 'deu' | 'eng';
 
 export type UiLanguage = 'en' | 'de';
 
-export interface PluginConfig {
+export interface DesktopAppConfig {
   targetMuseScore: '4.4+' | '4.0-4.3' | '3.6';
-  engineMode: 'classical-cv-offline' | 'audiveris-cli';
-  importBehavior: 'new-score' | 'current-score-append';
-  autoQuantize: boolean;
-  includeDynamics: boolean;
-  bridgeEndpoint: string;
   dpiTarget: number;
   uiLanguage?: UiLanguage;
+  musescorePath?: string;
 }
 
 export type RequirementCategory =
   | 'OMR-Pipeline'
-  | 'MuseScore-Plugin'
+  | 'Desktop-App'
   | 'Import-Export'
   | 'Qualität & UX';
 
@@ -408,5 +404,5 @@ export interface ProjectState {
   milestones: PrdMilestone[];
   requirements: RequirementItem[];
   changelog: ChangelogEntry[];
-  pluginConfig: PluginConfig;
+  desktopConfig: DesktopAppConfig;
 }

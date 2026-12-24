@@ -1,17 +1,17 @@
 {
-  "prdVersion": "1.0.1",
-  "lastUpdated": "2026-12-23",
-  "productName": "ScoreBridge OMR (Geführter Offline-Workflow) — MuseScore Plugin",
-  "vision": "Ein vollständig offline lauffähiges Plugin für MuseScore (4.x & 3.6), das gedruckte oder fotografierte Notenblätter (PNG, JPG, WEBP) sowie PDF-Partituren ohne KI-Modelle und ohne Internetverbindung mittels klassischer Bildverarbeitung erkennt, in valides MusicXML 4.0 überführt und direkt in MuseScore öffnet. Die Veröffentlichung erfolgt ausschließlich als lokales Desktop-Plugin in MuseScore; es ist keine öffentlich zugängliche Webanwendung vorgesehen.",
+  "prdVersion": "2.0.0",
+  "lastUpdated": "2026-12-24",
+  "productName": "ScoreBridge OMR — Standalone Offline Desktop App",
+  "vision": "Eine vollständig offline lauffähige Standalone-Desktop-App (Windows, macOS, Linux), die gedruckte oder fotografierte Notenblätter (PNG, JPG, WEBP) sowie PDF-Partituren ohne KI-Modelle und ohne Internetverbindung in einem semiautomatischen, geführten 15-Schritte-Workflow erkennt, nach jedem Schritt interaktive Korrekturen direkt auf dem Notenblatt erlaubt (sodass jeder Folgeschritt auf den korrigierten Daten des vorherigen aufbaut), valides MusicXML 4.0 exportiert und fertige Partituren per Klick direkt in MuseScore öffnet.",
   "musescoreRepoUrl": "https://github.com/musescore/musescore",
-  "architectureSummary": "Das Produkt wird ausschließlich als lokales MuseScore-Plugin (`ScoreBridgeOMR.qml` + `omr-bridge-cli.mjs`) ohne offenen Netzwerkport und ohne öffentliche Webanwendung ausgeliefert; die Web-Studio-Oberfläche dient nur der lokalen Entwicklung, Prüfung und Plugin-Konfiguration. Auf dem Major-Branch feature/lyrics-v5 (v5.0.0–v5.0.4, aufbauend auf feature/chord-symbols-v4 v4.0.0–v4.0.5) arbeitet ScoreBridge OMR vollständig ohne Cloud-APIs oder neuronale Netze in einem geführten 15-Schritte-Workflow mit durchgängiger, automatisch zum aktiven Tab scrollender Breadcrumb-Navigation, ein-/ausklappbarem rechtem Schritt-Menü (auch außerhalb von Fullscreen, inkl. fixierter ← zurück / weiter → Fußzeile) und `← Vorherige` / `Nächste →`-Elementwahl (im Fullscreen oben über die gesamte Seitenbreite inkl. Seiten-Sprungfeld bei mehrseitigen PDFs) sowie einer zoombaren, horizontal und vertikal scrollbaren Git-Graph-Ansicht: (1) Upload (Bild/PDF/Beispiel & Seitenwahl), (2) Notenlinien inkl. Akkoladen, Spuren, Instrumentennamen-OCR, Abkürzung & Transposition, (3) Taktstriche/Wiederholungen/Endzeichen (inkl. Akkoladen-Kopplung), (4) Notenschlüssel, (5) Tonart, (6) Taktangabe, (7) Notenköpfe, (8) Notenwert & Punktierungen (CV-Füllungsprüfung, 1/1–1/64, Punktierungen, Balken, Fähnchen +70 %, 4 Stimmen, Taktkontrollfelder), (9) Pausen (inkl. Pausen-Punktierungen), (10) Bögen (Stimmen 1–4), (11) Vorzeichen (lokale Einzelnoten-Vorzeichen), (12) Akkorde (offline 2D-OCR in DE/EN inkl. geklammerter Akkordsymbole, anpassbarem Suchbereich, X/Y-Verschiebung & Inline-Eingabe), (13) Kontrolle (Spur-gebündelte Takt-Matrix, Stimmen-Filter/Highlight-Switch, direkte Kopfdaten- & Akkord-Korrektur), (14) Liedtext (Noten-Slot-Tabelle mit Inline-Silben-Eingabe, `-`-Auto-Sprung & kontextueller Silbentrennung/Extender, Zeilen für Strophen/Wiederholungen per Menü, bearbeitbarem Strophentext-Fenster mit Zahlen-Tabs sowie zeilenunterteiltem, mehrfachauswählbarem Suchbereich) sowie (15) Partitur (mehrspurige Partitur-Vorschau mit Strophen-Liedtexten & Akkordsymbolen, Mute/Solo-Mixer, Konzertstimmungs-AudioPlayer & MusicXML-4.0-Export mit `<lyric>` und `<harmony>`).",
+  "architectureSummary": "ScoreBridge OMR läuft vollständig lokal als eigenständige Desktop-Anwendung (`dist-desktop/scorebridge-desktop.mjs` auf `127.0.0.1` + gebaute React-/Canvas-Oberfläche in `dist/`, gestartet im rahmenlosen Edge-/Chrome-App-Fenster ohne Konsole und ohne Plugin-Sandbox). Auf dem Major-Branch feature/lyrics-v5 (v5.0.0–v5.0.4, aufbauend auf feature/chord-symbols-v4 v4.0.0–v4.0.5) arbeitet ScoreBridge OMR vollständig ohne Cloud-APIs oder neuronale Netze in einem geführten 15-Schritte-Workflow mit durchgängiger, automatisch zum aktiven Tab scrollender Breadcrumb-Navigation, ein-/ausklappbarem rechtem Schritt-Menü (auch außerhalb von Fullscreen, inkl. fixierter ← zurück / weiter → Fußzeile) und `← Vorherige` / `Nächste →`-Elementwahl (im Fullscreen oben über die gesamte Seitenbreite inkl. Seiten-Sprungfeld bei mehrseitigen PDFs): (1) Upload (Bild/PDF/Beispiel & Seitenwahl), (2) Notenlinien inkl. Akkoladen, Spuren, Instrumentennamen-OCR, Abkürzung & Transposition, (3) Taktstriche/Wiederholungen/Endzeichen (inkl. Akkoladen-Kopplung), (4) Notenschlüssel, (5) Tonart, (6) Taktangabe, (7) Notenköpfe, (8) Notenwert & Punktierungen (CV-Füllungsprüfung, 1/1–1/64, Punktierungen, Balken, Fähnchen +70 %, 4 Stimmen, Taktkontrollfelder), (9) Pausen (inkl. Pausen-Punktierungen), (10) Bögen (Stimmen 1–4), (11) Vorzeichen (lokale Einzelnoten-Vorzeichen), (12) Akkorde (offline 2D-OCR in DE/EN inkl. geklammerter Akkordsymbole, anpassbarem Suchbereich, X/Y-Verschiebung & Inline-Eingabe), (13) Kontrolle (Spur-gebündelte Takt-Matrix, Stimmen-Filter/Highlight-Switch, direkte Kopfdaten- & Akkord-Korrektur), (14) Liedtext (Noten-Slot-Tabelle mit Inline-Silben-Eingabe, `-`-Auto-Sprung & kontextueller Silbentrennung/Extender, Zeilen für Strophen/Wiederholungen per Menü, bearbeitbarem Strophentext-Fenster mit Zahlen-Tabs sowie zeilenunterteiltem, mehrfachauswählbarem Suchbereich) sowie (15) Partitur (mehrspurige Partitur-Vorschau mit Strophen-Liedtexten & Akkordsymbolen, Mute/Solo-Mixer, Konzertstimmungs-AudioPlayer, `.musicxml`-Export und direktem Start in MuseScore).",
   "nonFunctionalReqs": [
     "Verarbeitungszeit pro einzelner Notenseite unter 8 Sekunden bei Standard-Auflösung (150–300 DPI).",
     "100 % valides MusicXML 4.0 (score-partwise) kompatibel mit src/importexport/musicxml/ im MuseScore-Repository.",
     "Fehlertolerante Taktprüfung: Takte mit abweichender Schlagzahl werden markiert statt still verworfen.",
-    "Vollständige Kompatibilität mit MuseScore 4.4+ (Qt 6 QML) und abwärtskompatible Vorlage für MuseScore 3.6.",
-    "Datenschutz & Transparenz: Keine dauerhafte Speicherung hochgeladener Partituren auf Inferenz-Servern (store: false).",
-    "Veröffentlichungs- und Betriebsmodell: Ausschließlich als lokales Offline-Plugin für MuseScore; es ist keine öffentlich zugängliche Webanwendung vorgesehen."
+    "Semiautomatischer 15-Schritte-Workflow mit sofortiger manueller Korrektur vor jedem Folgeschritt und direkter Öffnung der fertigen Partitur in MuseScore (4.x & 3.6).",
+    "Datenschutz & Transparenz: Rein lokale Verarbeitung auf 127.0.0.1 ohne Cloud-Server und ohne Telemetrie.",
+    "Veröffentlichungs- und Betriebsmodell: Ausschließlich als lokale Standalone-Desktop-App (Windows-Installer `.exe`, portables Windows-ZIP ohne Installation sowie lokales Desktop-Bundle); das frühere MuseScore-QML-Plugin wurde verworfen."
   ],
   "milestones": [
     {
@@ -28,9 +28,9 @@
     },
     {
       "id": "ms-3",
-      "title": "M3: MuseScore 4 QML-Plugin & Lokale Bridge",
+      "title": "M3: Standalone-Desktop-App & MuseScore-Start (v2.0.0)",
       "target": "Sprint 3",
-      "status": "Aktiv"
+      "status": "Abgeschlossen"
     },
     {
       "id": "ms-4",
@@ -97,14 +97,14 @@
     {
       "id": "req-5",
       "code": "REQ-005",
-      "title": "Natives MuseScore 4 QML-Plugin mit direktem CLI-Aufruf",
-      "category": "MuseScore-Plugin",
+      "title": "Lokale Standalone-Desktop-App mit 15-Schritte-Workbench & MuseScore-Start",
+      "category": "Desktop-App",
       "priority": "Muss",
-      "status": "Implementiert",
-      "description": "Generierung eines installierbaren QML-Plugins (`ScoreBridgeOMR.qml`, `v2.2.0-offline-cli`), das `omr-bridge-cli.mjs` bei Bedarf einmalig über `QProcess` mit den Rechten des ausführenden Benutzers startet (ohne HTTP-Server, ohne offenen Port, ohne Token in der Prozessliste), optionale `runtime-config.json`-Pfade (`nodePath`, `tempRoot`, `defaultLyricLang`) streng gegen erlaubte Installationspfade prüft (`Downloads`/`Temp` gesperrt), OCR-Optionen (`OCR (Akkorde/Text)` + Liedtext-Sprache `Auto (Deutsch + Englisch)` / `Deutsch` / `Englisch`) bietet, Ausgabepfade strikt gegen den privaten Temp-Ordner prüft und temporäre Ausgaben per `cleanupTimer` (`--cleanup=`) direkt nach dem `readScore()`-Import löscht.",
-      "acceptanceCriteria": "Das Plugin erscheint im MuseScore-Menü „Plugins“, öffnet keinen Netzwerkport, findet `node.exe` auch ohne Neustart über `runtime-config.json`, löscht temporäre MusicXML-Dateien sofort nach dem Import und läuft strikt im Benutzerkontext.",
-      "museScoreRef": "src/plugins/internal/qmlpluginapi.cpp (readScore)",
-      "updatedAt": "2026-12-21"
+      "status": "Verifiziert",
+      "description": "Ausführung der kompletten interaktiven 15-Schritte-Oberfläche als eigenständige Offline-Desktop-App auf `127.0.0.1` (ohne MuseScore-QML-Plugin) mit integrierter PDF-Rasterung (`pdfjs-dist`), schrittweiser CV-/OCR-Korrektur und direkter Aktion „In MuseScore öffnen“ (`POST /api/desktop/open-in-musescore`), die valides MusicXML 4.0 atomar nach `%LOCALAPPDATA%\\ScoreBridgeOMR\\exports` schreibt und das lokal erkannte oder konfigurierte MuseScore-Programm sicher (`shell: false`) startet.",
+      "acceptanceCriteria": "Alle 15 Schritte laufen interaktiv lokal im Desktop-Fenster; in Schritt 15 lassen sich Partituren als `.musicxml` herunterladen oder per Klick direkt in MuseScore öffnen.",
+      "museScoreRef": "server.ts (/api/desktop/*) & src/components/ConfirmedScoreWorkspace.tsx",
+      "updatedAt": "2026-12-23"
     },
     {
       "id": "req-6",
@@ -121,14 +121,14 @@
     {
       "id": "req-7",
       "code": "REQ-007",
-      "title": "Lokales Einmal-CLI (omr-bridge-cli.mjs) für Desktop-MuseScore",
-      "category": "MuseScore-Plugin",
+      "title": "Eigenständiges Desktop-Bundle (scorebridge-desktop.mjs) & Windows-Starter",
+      "category": "Desktop-App",
       "priority": "Soll",
       "status": "Implementiert",
-      "description": "Eigenständiges, per `npm run build:plugin` (`esbuild`) aus `src/plugin/omrBridgeCli.ts` nach JavaScript gebündeltes Einmal-CLI (`dist-plugin/omr-bridge-cli.mjs`) ohne HTTP-Server, ohne offenen TCP-Port und ohne TypeScript-Abhängigkeit zur Laufzeit. Bindet die vollständige geführte Offline-OMR-Pipeline inkl. DE/EN-OCR (Instrumentennamen, Akkordsymbole, Liedtext mit `--ocr=` und `--lyric-lang=`) über `src/omr/tessdataResolver.ts` ein, prüft Eingabedateien per Magic-Bytes (`%PDF-`, PNG, JPEG) sowie Raster-Abmessungen (max. 12 000 px / 40 MP), startet Poppler mit minimalem `env` und `windowsHide: true`, nutzt einen privaten Temp-Ordner (`%LOCALAPPDATA%\\ScoreBridgeOMR\\tmp`), unterstützt `--cleanup=` für sofortiges Aufräumen und prüft im `--check`-Modus optional `manifest.sha256`.",
-      "acceptanceCriteria": "Läuft direkt mit normalem Node.js auf Windows ohne TypeScript-Loader; gefälschte Dateierweiterungen werden abgewiesen; `--check` meldet Node.js, Poppler, `deu`/`eng`-Sprachdaten und Integritätsstatus (`manifest.sha256`).",
-      "museScoreRef": "src/plugins/api/qmlplugin.h (QProcess)",
-      "updatedAt": "2026-12-21"
+      "description": "Per `npm run build:desktop` (`vite build` + `esbuild`) erzeugtes Standalone-Paket (`dist/` + `dist-desktop/scorebridge-desktop.mjs`) ohne TypeScript-Abhängigkeit zur Laufzeit. Bindet im `--desktop`-Modus strikt an `127.0.0.1` mit dynamisch freiem Port (`--port=0`), prüft `Host`-/`Origin`-Header, schreibt `desktop-session.json`, öffnet über `Launch-ScoreBridgeOMR.vbs` / `.ps1` ein rahmenloses Edge-/Chrome-App-Fenster ohne Konsole, beendet sich mit `--auto-exit` nach Schließen des Fensters automatisch und prüft im `--check`-Modus Node.js, `dist/index.html`, `deu`/`eng`-Sprachdaten, MuseScore-Erkennung sowie `manifest.sha256`.",
+      "acceptanceCriteria": "Startet per Desktop-/Startmenü-Verknüpfung ohne schwarzes Konsolenfenster auf `127.0.0.1`; `--check` meldet `ok: true`, `distReady: true`, `deu`/`eng` und gültige SHA-256-Integrität.",
+      "museScoreRef": "server.ts & installer/windows/Launch-ScoreBridgeOMR.ps1",
+      "updatedAt": "2026-12-23"
     },
     {
       "id": "req-8",
@@ -162,9 +162,9 @@
       "priority": "Muss",
       "status": "Verifiziert",
       "description": "Vollständiger Ersatz externer KI-APIs durch deterministische klassische Bildverarbeitung (Sauvola-Lokaladaptiv, Schräglagen-Korrektur, Cluster-Header-Segmentierung, bidirektionale Balken-/16tel-Erkennung, Vorzeichen- und Punktierungserkennung, rhythmische Auto-Quantisierung) sowie mehrseitige lokale PDF-Rasterung.",
-      "acceptanceCriteria": "Die Anwendung und die MuseScore-Bridge arbeiten ohne Internetverbindung, erkennen auch leicht gedrehte/schattierte Notenblätter zuverlässig und erlauben Seitenwahl bei PDFs.",
+      "acceptanceCriteria": "Die Desktop-App arbeitet vollständig ohne Internetverbindung, erkennt auch leicht gedrehte/schattierte Notenblätter zuverlässig und erlaubt Seitenwahl sowie Rasterung von PDFs lokal im Client.",
       "museScoreRef": "src/omr/classicalOmr.ts & src/utils/pdfRasterizer.ts",
-      "updatedAt": "2026-12-15"
+      "updatedAt": "2026-12-23"
     },
     {
       "id": "req-11",
@@ -229,41 +229,62 @@
     {
       "id": "req-16",
       "code": "REQ-016",
-      "title": "Ausschließliche Veröffentlichung als lokales MuseScore-Plugin (keine öffentliche Webanwendung)",
-      "category": "MuseScore-Plugin",
+      "title": "Veröffentlichung ausschließlich als lokale Standalone-Desktop-App",
+      "category": "Desktop-App",
       "priority": "Muss",
       "status": "Verifiziert",
-      "description": "ScoreBridge OMR wird ausschließlich als lokales Offline-Plugin für MuseScore (4.x & 3.6) auf Basis von ScoreBridgeOMR.qml und omr-bridge-cli.mjs im Kontext des ausführenden Benutzers veröffentlicht. Eine öffentlich zugängliche Webanwendung, Multi-User-Hosting oder ein öffentlicher Cloud-Betrieb sind ausdrücklich nicht vorgesehen; die Studio-Oberfläche dient ausschließlich der lokalen Entwicklung, Prüfung und Plugin-Konfiguration.",
-      "acceptanceCriteria": "PRD und Anforderungsprojekt halten das reine Desktop-Plugin-Veröffentlichungsmodell eindeutig fest; Produktivbetrieb setzt weder einen öffentlichen Webserver noch Benutzerkonten oder offene Netzwerkports voraus.",
-      "museScoreRef": "src/utils/pluginTemplates.ts (ScoreBridgeOMR.qml & omr-bridge-cli.mjs)",
-      "updatedAt": "2026-12-21"
+      "description": "ScoreBridge OMR wird ausschließlich als lokale Offline-Desktop-App für den jeweiligen Benutzer veröffentlicht (keine öffentliche Cloud-Webanwendung und kein MuseScore-QML-Plugin mehr), sodass die semiautomatische 15-Schritte-Korrektur jederzeit direkt verfügbar ist.",
+      "acceptanceCriteria": "PRD, Anwendung und Windows-Installer bilden das reine Standalone-Desktop-Modell ab; alle Legacy-Plugin-Dateien (`ScoreBridgeOMR.qml`, `omr-bridge-cli.mjs`, `PluginStudioView`) sind entfernt.",
+      "museScoreRef": "server.ts & src/App.tsx",
+      "updatedAt": "2026-12-23"
     },
     {
       "id": "req-17",
       "code": "REQ-017",
-      "title": "Gehärteter Windows-Installer (.exe / Inno Setup) inkl. SHA-256 & Benutzer-ACLs",
-      "category": "MuseScore-Plugin",
+      "title": "Gehärteter Windows-Installer (.exe) & portables Windows-ZIP ohne Installation",
+      "category": "Desktop-App",
       "priority": "Soll",
       "status": "Implementiert",
-      "description": "Bereitstellung von installer/windows/install-scorebridge.ps1, uninstall-cleanup.ps1, ScoreBridgeOMR.iss (Inno Setup, PrivilegesRequired=lowest) und .github/workflows/build-windows-installer.yml. Lädt portables Node.js und Poppler ausschließlich über HTTPS mit zwingender SHA-256-Prüfung, installiert tesseract.js + deu/eng per npm --ignore-scripts, setzt benutzerexklusive Windows-ACLs per icacls, schreibt runtime-config.json und manifest.sha256 und führt abschließend --check aus.",
-      "acceptanceCriteria": "Downloads ohne passende SHA-256-Prüfsumme brechen ab; Plugin-, Laufzeit- und Temp-Ordner erlauben nur dem aktuellen Windows-Benutzer und SYSTEM Zugriff; GitHub Actions erzeugt ScoreBridgeOMR-Setup.exe samt .sha256.",
+      "description": "Bereitstellung von installer/windows/install-scorebridge.ps1, build-portable.ps1, Launch-ScoreBridgeOMR.ps1/.vbs, uninstall-cleanup.ps1, ScoreBridgeOMR.iss (Inno Setup, PrivilegesRequired=lowest nach %LOCALAPPDATA%\\ScoreBridgeOMR\\app) und .github/workflows/build-windows-installer.yml. Erzeugt sowohl den Benutzer-Installer (ScoreBridgeOMR-Setup-v2.0.0-x64.exe) als auch ein direkt startbares portables ZIP-Paket (ScoreBridgeOMR-Portable-v2.0.0-win-x64.zip mit gebündeltem Node.js 22, Offline-OCR deu/eng, ScoreBridgeOMR.vbs / Start-ScoreBridgeOMR.cmd und lokalem data/-Ordner ohne Systemänderungen). Beide Varianten laden Node.js ausschließlich über HTTPS mit zwingender SHA-256-Prüfung, installieren Pakete mit npm --ignore-scripts und prüfen manifest.sha256 sowie --check.",
+      "acceptanceCriteria": "Downloads ohne passende SHA-256-Prüfsumme brechen ab; alle Verzeichnisse unter %LOCALAPPDATA%\\ScoreBridgeOMR erlauben nur dem aktuellen Windows-Benutzer und SYSTEM Zugriff; GitHub Actions erzeugt sowohl ScoreBridgeOMR-Windows-Installer (Setup .exe + .sha256) als auch ScoreBridgeOMR-Windows-Portable (Portable .zip + .sha256).",
       "museScoreRef": "installer/windows/ & .github/workflows/build-windows-installer.yml",
-      "updatedAt": "2026-12-21"
+      "updatedAt": "2026-12-24"
     },
     {
       "id": "req-18",
       "code": "REQ-018",
-      "title": "Einstellungsmenü & Sprachauswahl (English / Deutsch, Standard: English)",
+      "title": "Einstellungsmenü, Sprachauswahl (English / Deutsch) & MuseScore-Programmpfad",
       "category": "Qualität & UX",
       "priority": "Soll",
       "status": "Implementiert",
-      "description": "Durchgängiges Einstellungsmenü zur Umschaltung der Benutzeroberflächen-Sprache zwischen English (Standard) und Deutsch sowohl im MuseScore-Plugin (ScoreBridgeOMR.qml v1.0.0-offline-cli, gespeichert über omr-bridge-cli.mjs --set-ui-lang=en|de in runtime-config.json) als auch in der Entwicklungs-/Konfigurations-App (App.tsx & PluginStudioView.tsx, gespeichert in localStorage) sowie wählbar während der Windows-Installation (ScoreBridgeOMR.iss mit ShowLanguageDialog=yes, English zuerst, Übergabe von -UiLanguage an install-scorebridge.ps1).",
-      "acceptanceCriteria": "Standardmäßig startet die App, das Plugin und der Installer auf English; im Einstellungsmenü lässt sich jederzeit zwischen English und Deutsch umschalten; die Wahl im Installer wird in runtime-config.json gespeichert, ohne die SHA-256-Integritätsprüfung (--check) der unveränderlichen Programmdateien zu verletzen.",
-      "museScoreRef": "src/utils/pluginTemplates.ts, src/plugin/omrBridgeCli.ts, installer/windows/ & src/App.tsx",
+      "description": "Durchgängiges Einstellungsmenü in der Desktop-App (App.tsx, gespeichert über POST /api/desktop/settings in runtime-config.json sowie localStorage) zur Umschaltung der UI-Sprache zwischen English (Standard) und Deutsch sowie zur optionalen Konfiguration des lokalen MuseScore-Programmpfads (`musescorePath`, inkl. automatischer Erkennung), ergänzt durch den Sprachdialog im Windows-Installer (ScoreBridgeOMR.iss mit ShowLanguageDialog=yes).",
+      "acceptanceCriteria": "Standardmäßig starten Desktop-App und Installer auf English; Sprache und optionaler MuseScore-Pfad werden validiert und atomar in runtime-config.json gespeichert, ohne manifest.sha256 zu verletzen.",
+      "museScoreRef": "server.ts (/api/desktop/settings), installer/windows/ & src/App.tsx",
       "updatedAt": "2026-12-23"
     }
   ],
   "changelog": [
+    {
+      "id": "chg-79",
+      "timestamp": "2026-12-24 00:25",
+      "version": "2.0.0",
+      "summary": "GitHub-Actions-Workflow und Windows-Starter um ein portables, installationsfreies Windows-x64-ZIP-Paket ergänzt (zusätzlich zum Inno-Setup-Installer): (1) `installer/windows/Launch-ScoreBridgeOMR.ps1` erkennt anhand von `app\\node\\node.exe` automatisch den portablen Betrieb, speichert `runtime-config.json`, Exporte und Browser-App-Profil direkt im lokalen `data/`-Ordner des entpackten Ordners und fällt bei schreibgeschütztem Speicherort sauber auf `%LOCALAPPDATA%\\ScoreBridgeOMR\\data` zurück. (2) Neues Skript `installer/windows/build-portable.ps1` lädt portables Node.js 22 über HTTPS mit `SHASUMS256.txt`-Prüfung, installiert `tesseract.js` + `deu`/`eng` mit `--ignore-scripts`, kopiert `dist/`, `scorebridge-desktop.mjs`, `tessdata/` und Starter (`ScoreBridgeOMR.vbs` + `Start-ScoreBridgeOMR.cmd`), schreibt `manifest.sha256` und saubere `data/runtime-config.json` ohne CI-Pfade, prüft `--check` und packt `ScoreBridgeOMR-Portable-v2.0.0-win-x64.zip` samt `.sha256`. (3) `.github/workflows/build-windows-installer.yml` erstellt nun in einem Lauf beide Artifacts (`ScoreBridgeOMR-Windows-Installer` und `ScoreBridgeOMR-Windows-Portable`); `README.md`, `project-state.json` und `PRD.md` wurden synchronisiert.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-78",
+      "timestamp": "2026-12-23 14:16",
+      "version": "2.0.0",
+      "summary": "Vollständige Umstellung vom MuseScore-QML-Plugin auf eine lokale Standalone-Desktop-App (v2.0.0): (1) Alle Legacy-Plugin-Dateien entfernt (`ScoreBridgeOMR.qml`, `omrBridgeCli.ts`, `pluginTemplates.ts`, `PluginStudioView.tsx`, `generate-qml.ts`, `dist-plugin/`). (2) `server.ts` um Standalone-Desktop-Betrieb (`--desktop`, `--port=0`, `--auto-exit`, `--check`, `127.0.0.1`-Host-/Origin-Prüfung), automatische MuseScore-Erkennung, `GET /api/desktop/status`, `POST /api/desktop/settings` (`uiLanguage` & `musescorePath`) und `POST /api/desktop/open-in-musescore` (atomare XML-Validierung & sicherer Start ohne Shell) erweitert; `vite` wird nur noch im Entwicklungsmodus dynamisch geladen. (3) `App.tsx`, `i18n.ts`, `PrdDocumentView.tsx` und `ConfirmedScoreWorkspace.tsx` auf die 15-Schritte-Desktop-Workbench inkl. MuseScore-Pfad-Einstellungen und direktem „In MuseScore öffnen“-Button in Schritt 15 umgestellt. (4) `npm run build:desktop`, Windows-Starter (`Launch-ScoreBridgeOMR.ps1`/`.vbs`), Inno-Setup-Desktop-Installer (`ScoreBridgeOMR-Setup-v2.0.0-x64.exe` nach `%LOCALAPPDATA%\\ScoreBridgeOMR\\app`, ohne Poppler-Download) und `.github/workflows/build-windows-installer.yml` angepasst.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-77",
+      "timestamp": "2026-12-23 14:03",
+      "version": "1.0.1",
+      "summary": "MuseScore-4-`QProcess`-Fehler (#20920/#27665) behoben, durch den `ScoreBridgeOMR.qml` trotz erfolgreichem PowerShell-Lauf (`oh-tannenbaum.pdf` in 4,1 s) fälschlich „Zeitüberschreitung: Erkennung dauerte länger als 120 Sekunden“ meldete: (1) Unter Windows schreibt `ScoreBridgeOMR.qml` (`runCliJob`) nun einen privaten JSON-Auftrag (`scorebridge-job.json`) sowie einen argumentlosen CRLF-Starter (`scorebridge-run.cmd`, `isSafeBatchPath` sperrt `%`, `^`, `!`, `<NUL` schließt stdin, stdout/stderr werden in Logdateien umgeleitet) und ruft `omrProcess.start(launcherPath)` ohne Kommandozeilen-Argumente auf; sämtliche Aufrufe (`recognize`, `set-ui-lang`, `cleanup`) laufen über `runCliJob`. (2) `omrBridgeCli.ts` unterstützt `--job=<pfad>` mit strenger Pfad-Allowlist im privaten Temp-Ordner, Symlink- und 16-KB-Prüfung, sofortigem Löschen von `scorebridge-job.json` nach dem Lesen und atomarem Schreiben von `resultPath` (`scorebridge-result.json`, `0600`). (3) `ScoreBridgeOMR.qml` liest `scorebridge-result.json` selbst bei `waitForFinished() === false`, räumt IPC-Dateien direkt nach dem Lesen auf und trennt einen sofortigen Startfehler (`startFailed`, `< 2 s`) klar von einer echten Zeitüberschreitung (`timeout`).",
+      "author": "ScoreBridge Studio"
+    },
     {
       "id": "chg-76",
       "timestamp": "2026-12-23 13:32",
@@ -368,34 +389,6 @@
       "version": "5.0.8",
       "summary": "Zweite Sicherheitsprüfung (gesamte Anwendung & Einmal-CLI) und Härtung: (1) Schutz vor überdimensionierten Bild-/Dekomprimierungs-Bomben in `src/omr/classicalOmr.ts` und `src/omr/guidedClassicalOmr.ts` (25 MB Dateilimit, PNG-`IHDR`-Vorabprüfung auf max. 12 000 px / 40 MP, `jpeg-js`-Speicher- und Auflösungslimits). (2) `src/utils/musicXmlBuilder.ts` entfernt unzulässige XML-Steuerzeichen und prüft Dynamiken, Notentypen, Bögen, Hälse, Silbentypen, Tonnamen und Taktnummern gegen feste Allowlists bzw. Grenzen. (3) `src/utils/pluginTemplates.ts` (`ScoreBridgeOMR.qml` `v2.0.1-offline-cli` & `omr-bridge-cli.mjs`) blockiert `<!ENTITY`- und interne `<!DOCTYPE ... [`-Deklarationen vor der Übergabe an MuseScore, begrenzt `--input=` auf 4096 Zeichen, verschärft die Cleanup-RegEx für `scorebridge-out-*` und verifiziert in QML, dass Ausgabepfade tatsächlich im OS-Temp-Ordner (`tempHelper.tempPath()`) ohne `..` liegen. (4) `server.ts` setzt sichere Antwort-Header (`X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, ohne `X-Powered-By`), prüft Bild-MIME/Größe (max. 20 MB), validiert `PUT /api/project` (Schema, max. 2 MB PRD, 200 Anforderungen, 500 Changelog-Einträge, `http`/`https`-Repo-URL), filtert unsichere Objekt-Schlüssel (`__proto__`/`constructor`/`prototype`), ergänzt `timeout: 5000` für `git`-Aufrufe, sperrt Dotfiles im statischen Verzeichnis und gibt bei internen `500`-Fehlern keine Detailpfade mehr aus.",
       "author": "ScoreBridge Studio"
-    },
-    {
-      "id": "chg-1797896077406",
-      "timestamp": "2026-12-22 00:34",
-      "version": "5.4.11-guided-offline",
-      "summary": "Plugin-Konfiguration aktualisiert (MuseScore 4.4+, 372 DPI).",
-      "author": "Studio-Nutzer"
-    },
-    {
-      "id": "chg-1797896076250",
-      "timestamp": "2026-12-22 00:34",
-      "version": "5.4.10-guided-offline",
-      "summary": "Plugin-Konfiguration aktualisiert (MuseScore 4.4+, 322 DPI).",
-      "author": "Studio-Nutzer"
-    },
-    {
-      "id": "chg-1797896071939",
-      "timestamp": "2026-12-22 00:34",
-      "version": "5.4.9-guided-offline",
-      "summary": "Plugin-Konfiguration aktualisiert (MuseScore 4.4+, 272 DPI).",
-      "author": "Studio-Nutzer"
-    },
-    {
-      "id": "chg-1797896067461",
-      "timestamp": "2026-12-22 00:34",
-      "version": "5.4.8-guided-offline",
-      "summary": "Plugin-Konfiguration aktualisiert (MuseScore 4.4+, 322 DPI).",
-      "author": "Studio-Nutzer"
     },
     {
       "id": "chg-61",
@@ -510,13 +503,6 @@
       "author": "ScoreBridge Studio"
     },
     {
-      "id": "chg-1797682664472",
-      "timestamp": "2026-12-19 13:17",
-      "version": "3.4.3-guided-offline",
-      "summary": "OMR-Testlauf abgeschlossen: „es wird scho glei dumpa 4 Akkolade+System+Sektion.pdf (S“ (9 Takte, 3/4).",
-      "author": "Studio-Nutzer"
-    },
-    {
       "id": "chg-45",
       "timestamp": "2026-12-19 05:45",
       "version": "3.0.8",
@@ -543,16 +529,298 @@
       "version": "3.0.5",
       "summary": "Workflow auf 14 Schritte umgestellt (Header-Erkennung direkt nach Taktstrichen & Ausmaskierung vor Noten/Pausen): (1) Notenschlüssel (Schritt 4), Tonart (Schritt 5) und Taktangabe (Schritt 6) folgen jetzt direkt auf die Taktstriche (Schritt 3). (2) Bestätigte Schlüssel, Vorzeichenbereiche und Taktangaben werden vor der Erkennung von Notenköpfen (Schritt 7), Notenwert/Hälsen (Schritt 8) und Pausen (Schritt 10) aus dem Binärbild ausmaskiert, damit Schlüssel, Tonart-Vorzeichen und Taktziffern nicht mehr fälschlich als Noten oder Pausen erkannt werden. (3) Schritt 12 („Vorzeichen“) prüft nach den Bögen gezielt nur noch lokale Einzelnoten-Vorzeichen (♯/♭/♮), ohne bestätigte System-Tonarten zu überschreiben; Kontrolle (Schritt 13) und Partitur (Schritt 14) rücken entsprechend nach.",
       "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-41",
+      "timestamp": "2026-12-19 04:45",
+      "version": "3.0.4",
+      "summary": "Löschkonzept & Reihenfolge Schritt 6/7 überarbeitet: (1) Das Werkzeug „Entfernen“ (`Trash2`) wurde aus den rechten Schritt-Menüs zentral in die Toolbar des Überlagerungs-Editors verschoben (inkl. Zähler bei Mehrfachauswahl; „Alle entfernen“ verbleibt im Header als separater Schritt-Reset). (2) Neues Klick-Löschwerkzeug (`Eraser`) in der Toolbar ergänzt: Anklicken eines Elements löscht es direkt (mit Undo-Unterstützung; in Schritt 5 werden Balken gelöst bzw. Notenhälse entfernt, in Schritt 6 wird die Punktierung entfernt). (3) Schritte 6 & 7 getauscht: Schritt 6 erkennt nun zuerst Punktierungen an Notenköpfen, Schritt 7 erkennt Pausen mit verstärkter Ausmaskierung punktierter Notenköpfe (inkl. gestapelter Punkte zweistimmiger Noten) und sucht im selben Schritt direkt nach Punktierungen an den erkannten Pausen.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-40",
+      "timestamp": "2026-12-19 04:27",
+      "version": "3.0.3",
+      "summary": "Workflow-Bedienung & Schritt 12 verfeinert: (1) `Strg+A` / `Cmd+A` wählt alle Elemente des aktiven Schritts aus (in Schritt 12 stimmengefiltert). (2) Schritt-Sperren samt Sperr-Bannern und Schloss-Icons vollständig entfernt; alle Änderungen werden direkt gespeichert und abgeschlossene Schritte erhalten im Breadcrumb einen grünen Haken (`Check`). (3) Schritt 2 verfügt nun ebenfalls über `← Vorherige` / `Nächste →`-Buttons zum Durchschalten der Notenzeilen. (4) Das Verschieben-Werkzeug nutzt nun ein Mauscursor-Icon (`MousePointer2`). (5) Schritt 12 („Kontrolle“) erlaubt nun ebenfalls das direkte Verschieben sowie das Hinzufügen von Noten und Pausen inkl. `+`-Werkzeugpanel (Note/Pause, Wert, Punktierung & Stimme).",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-39",
+      "timestamp": "2026-12-19 03:55",
+      "version": "3.0.2",
+      "summary": "Schritt 3 erweitert: Neue Option „Taktstriche der Akkolade koppeln“ (Standard: aktiv) mit SSOT-Helper `findAlignedAccoladeBarlines`. Vertikal ausgerichtete Taktstriche innerhalb derselben Akkolade (maximal ein nächster Treffer je Geschwister-Zeile, zeilenhöhen-skalierte Toleranz) werden beim Ziehen synchron verschoben und mit gestrichelter blauer Hilfslinie hervorgehoben; `Alt`-Ziehen löst temporär einzelne Taktstriche. Zusätzlich erlaubt ein Button „Alle N ausgerichteten Taktstriche wählen“ die schnelle Sammel-Bearbeitung (Typ/Löschen) der gesamten Taktstrich-Spalte.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-38",
+      "timestamp": "2026-12-19 03:36",
+      "version": "3.0.1",
+      "summary": "Schritt 2 verfeinert: (1) Das Feld `Abkürzung (MusicXML)` nutzt nun ebenfalls die durchsuchbare, gruppierte `InstrumentCombobox` (neuer Modus `abbreviation` mit deduplizierten Standard-Abkürzungen aus `src/data/instruments.ts`, zugeordneten Instrumentennamen, Tastaturnavigation und freier Texteingabe). (2) Mehrfachauswahl für Instrument-Daten und Gruppierung überarbeitet: Bei mehreren ausgewählten Zeilen werden abweichende Werte ehrlich als `Mehrere Werte…` angezeigt, Änderungen gelten für alle ausgewählten Zeilen, und Katalog-Defaults (Abkürzung, Transposition, GM-Programm) werden je Zeile nur bei passender Katalogauswahl aktualisiert, ohne individuelle Abkürzungen oder bei freiem Text bestehende Transpositionen zu überschreiben.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-37",
+      "timestamp": "2026-12-19 03:22",
+      "version": "3.0.0",
+      "summary": "Neuer Branch feature/orchestral-score-stage3 (Major-Version v3.0.0) gestartet — Stufe 3 vollständig umgesetzt: Transponierende Instrumente (`<transpose>` inkl. Presets wie in B, in A, in F, in Es, ±8va/15ma) und General-MIDI-Instrumentenzuordnung (`<score-instrument>`, `<midi-instrument>` mit Kanal 10 für Schlagwerk) durchgängig in Katalog, Schritt 2, OCR, MusicXML-4.0-Export und Seiten-Zusammenführung. Partitur-Vorschau (`SheetMusicSvg`) zeigt ab Zeile 2 automatisch die Instrumenten-Abkürzung und in Zeile 1 die Transpositionsangabe; der polyphone `ScoreAudioPlayer` spielt transponierende Instrumente in Konzertstimmung mit GM-Klangfamilien-Timbre ab und unterstützt Mute/Solo-Schalter pro Spur in Schritt 13. Zudem Vite-Config-Warnung (`__dirname` → `import.meta.dirname`) in `vite.config.ts` behoben.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-36",
+      "timestamp": "2026-12-19 03:00",
+      "version": "2.4.0",
+      "summary": "Instrumenten-Abkürzungen & Name/Alias-first Part-Matching umgesetzt: Der Instrumentenkatalog führt nun Standard-Abkürzungen und kanonische Synonyme (z. B. `Piano`/`Pno.`/`Klavier`/`Klav.`, `Flöte`/`Fl.`, `Viola`/`Bratsche`, `Cello`/`Violoncello`). Die Part-Zuordnung über Akkoladen (`guidedScoreBuilder.ts`) und mehrseitige PDF-Zusammenführungen (`musicXmlBuilder.ts`) gleicht Spuren jetzt primär über kanonische Namen/Aliase/Abkürzungen ab und nutzt die Position erst als Fallback (inkl. sauberer Tacet-Auffüllung mit Ganzpausen und Anlage neu hinzukommender Instrumente). Schritt 2 und die Offline-OCR pflegen ein separates Feld `Abkürzung (MusicXML)`, das im MusicXML-4.0-Export als `<part-abbreviation>` ausgegeben wird.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-35",
+      "timestamp": "2026-12-19 02:28",
+      "version": "2.3.0",
+      "summary": "Stufe 3 (Punkt 1) umgesetzt: Offline-Instrumentennamen-OCR mit lokal eingebundener deutscher Tesseract-Trainingsdatei (`@tesseract.js-data/deu`, ohne Cloud/CDN) erkennt Instrumentenbezeichnungen links neben Klammern und Grand-Staff-Systemen automatisch in Schritt 2 (inkl. Fuzzy-Abgleich gegen den Instrumentenkatalog sowie manuellem Button „OCR erkennen“ über `/api/omr/guided/detect-instruments`). Die Instrumenteneingabe wurde durch eine durchsuchbare, gruppierte Combobox (`InstrumentCombobox`) mit gängigen Instrumentenbezeichnungen und freier Texteingabe ersetzt.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-34",
+      "timestamp": "2026-12-19 00:50",
+      "version": "2.2.0",
+      "summary": "Schritte 6 & 7 getauscht (Schritt 6: Pausen, Schritt 7: Punktierungen für Noten & Pausen), damit Pausen vor der Punktierung erkannt und ebenfalls punktiert werden können. In Schritt 12 („Kontrolle“) lassen sich Pausen sowie kombinierte Noten+Pausen-Auswahlen nun ebenfalls punktieren (0·, 1·, 2·). In Schritt 9 („Notenschlüssel“) und Schritt 10 („Vorzeichen“) sind Notenschlüssel bzw. Vorzeichenbereiche per Klick, Strg/Shift und Shift-Rahmen auswählbar; bei aktiver Auswahl werden im Seitenmenü gezielt nur die ausgewählten Zeilen/Instrumente zur Einstellung angezeigt (inkl. „Alle Zeilen anzeigen“).",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-33",
+      "timestamp": "2026-12-18 15:32",
+      "version": "2.1.0",
+      "summary": "Stufe 2 der Akkoladen- & Mehrspur-Integration abgeschlossen: Kombinierte `[`- und `{`-Klammern derselben Akkolade werden über eine erweiterte Systemlinien-Analyse zusammen erkannt, normalisiert (`A1·S1..SN` ohne doppelte Spur-Nummern) und über einen gemeinsamen linken Akkoladen-Spine gekoppelt. Gleichzeitig liegende Notensysteme einer Akkolade werden nun als parallele Spuren mit gemeinsamer Taktnummerierung verarbeitet (Takt-Matrix je Takt in Schritt 12), mehrspurig inkl. Klammern/Instrumentennamen in Schritt 13 gerendert, polyphon im AudioPlayer abgespielt, über mehrseitige PDFs zusammengeführt und als valides mehrteiliges MusicXML 4.0 (`<part-list>`, `<part-group type=\"start/stop\">`, `<staves>2</staves>` mit Stimm-/Staff-Trennung und `<backup>`) exportiert.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-32",
+      "timestamp": "2026-12-18 15:18",
+      "version": "2.0.4",
+      "summary": "Akkorde mit Sekunden-Intervall & überlappende Notenhälse korrigiert: GuidedNotehead unterstützt nun explizite Hals-Anheftungsseiten (upStemSide: left/right, downStemSide: left/right), sodass versetzte Notenköpfe (Sekunden) direkt denselben überlappenden Notenhals teilen können — sowohl per automatischer CV-Erkennung in Schritt 5, per horizontalem Ziehen am Hals-Griff und im Schritt-5-/Schritt-12-Menü („Halsseite am Notenkopf: Standard / Links / Rechts“). Zudem gruppiert die Takt-Timeline (buildVoiceTimeline & Auto-Verbalkung) sowohl Noten mit gemeinsamem Hals-X als auch horizontal anliegende Sekunden-Intervalle zuverlässig als einen gleichzeitigen Akkord statt als nachfolgende Note.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-31",
+      "timestamp": "2026-12-18 15:12",
+      "version": "2.0.3",
+      "summary": "Unterschiedliche Vorzeichen / Tonarten je Instrument bzw. Notenzeile in Schritt 10 („Vorzeichen“) umgesetzt: GuidedKeySignatureBox speichert je System ein eigenes `fifths`, die CV-Erkennung ermittelt Vorzeichen je Zeile unabhängig, im Überlagerungs-Editor erhält jedes Vorzeichen-Feld ein eigenes Tonart-Badge (z. B. `2♯`, `3♯`, `1♭`), und das Schritt-10-Menü bietet sowohl eine Sammelauswahl („Für alle Zeilen übernehmen“) als auch einzelne Dropdowns pro Instrument/Zeile inkl. korrekter Tonhöhenberechnung pro System.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-30",
+      "timestamp": "2026-12-18 14:58",
+      "version": "2.0.2",
+      "summary": "Akkoladen- & Klavierklammer-Handling in Schritt 2 präzisiert: Die Notenzeilen-Erkennung verankert den linken Systembeginn (`leftX`) nun über eine durchgehende 5-Linien-Prüfung direkt am echten Noten-/Taktbeginn statt auf vorgelagerten `[`- oder `{`-Klammern. Zudem besitzen eckige Akkoladen- und geschweifte Klavierklammern eigene runde Verschiebepunkte (analog zu den Zeilengriffen), über die alle zugehörigen Zeilen gemeinsam ausgewählt und ihr linker Beginn synchron verschoben werden können.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-29",
+      "timestamp": "2026-12-18 14:49",
+      "version": "2.0.1",
+      "summary": "Shift-Rahmenauswahl (Marquee-Select) im Überlagerungs-Editor ergänzt: Bei gehaltener Shift-Taste lässt sich in allen bearbeitbaren Schritten (2–8, 10 und 12 inkl. Stimmenfilter) per Ziehen ein Auswahlrahmen aufziehen (auch über bestehenden Elementen), mit Live-Trefferzähler und Fadenkreuz-Cursor. Strg/Cmd+Shift ergänzt bestehende Auswahlen additiv; einfacher Shift+Klick behält die Bereichsauswahl bei.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-28",
+      "timestamp": "2026-12-18 14:27",
+      "version": "2.0.0",
+      "summary": "Neuer Branch feature/accolades-multistaff (Major-Version v2.0.0) gestartet — Stufe 1 für Akkoladen & mehrspurige Notensysteme umgesetzt: GuidedStaffSystem erweitert (accoladeIndex, trackIndex, partName, staffGroupType, grandStaffGroupId), automatische Offline-CV-Erkennung verbindender linker Systemlinien und geschweifter Klammern `{` in Schritt 2, visuelle `[`/`{`-Klammern und `A·S`-Labels inkl. Instrumentennamen im Überlagerungs-Editor sowie manuelle Gruppierung (Einzeln / Akkolade / Klavier-Grand-Staff), Mehrfachauswahl-Buttons und klickbare Akkoladen-Übersicht im Schritt-2-Menü.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-27",
+      "timestamp": "2026-12-18 14:18",
+      "version": "1.4.20-guided-offline",
+      "summary": "Bereits abgeschlossene PDF-Seiten werden in der Seitenvorschau (Schritt 1 und Schritt 13 „Nächste Seite auswählen“) nun mit einem großen, transparenten grünen Häkchen überlagert; die Anzeige der zusammengeführten Seiten zählt ausschließlich abgeschlossene Seiten. Zudem wurden die Zahlenfelder für das Seiten-Sprungfeld (Breadcrumb) und BPM ohne störende Spinner-Pfeile sauber zentriert.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-26",
+      "timestamp": "2026-12-18 14:08",
+      "version": "1.4.19-guided-offline",
+      "summary": "Bestätigte Partitur in eigenen Schritt 13 („Partitur“) verschoben: Partitur-Vorschau ersetzt den Überlagerungs-Editor, das Menü „Bestätigte Partitur“ dient als Schritt-13-Seitenpanel (inkl. nahtlosem Fullscreen-Übergang aus Schritt 12 mit ein-/ausklappbarem Seitenpanel rechts). Im Fullscreen-Modus erscheint die Schritt-Breadcrumb-Leiste oben über die gesamte Seitenbreite (inkl. Seiten-Sprungfeld). Mehrseitige PDF-Unterstützung ergänzt: Bedienfeld „Nächste Seite auswählen“ (Seitenauswahl & Vorschau wie in Schritt 1) in Schritt 13 startet nach Bestätigung Schritt 2 für die neue Seite, führt Partituren aller Seiten mit fortlaufender Taktnummerierung zusammen (inkl. gültigem MusicXML) und blendet links neben dem Breadcrumb ein Eingabefeld zum Springen zwischen bearbeiteten Seiten (z. B. 2/2) ein.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-25",
+      "timestamp": "2026-12-18 13:39",
+      "version": "1.4.18-guided-offline",
+      "summary": "Punktierungserkennung (Schritt 6) komplett auf isolierte runde Blob-Erkennung (Connected Components) umgebaut: Hilfslinien, Hälse, Balken, Taktstriche und Notenköpfe werden vorab ausmaskiert, Zwischenraum-Regel und Kollinearitätsprüfung filtern Linien-Stummel zuverlässig heraus, die fehlerhafte Oben/Unten-Sperre entfällt (gestapelte zweistimmige Punkte werden beide erkannt), Doppelpunktierungen werden unterstützt. „Notenwert“ (1/1–1/64) und „Stimme“ (4 Toggle-Buttons 1–4) wurden in allen Schritten (5, 7, 8, 12 inkl. 4-Stimmen-Filter) mit Schritt 5 vereinheitlicht. Alle „+“-Eingabe-Einstellungen (inkl. neuer Voreinstellungen für Taktstriche und Pausen sowie Verbleib im „+“-Modus bei Notenzeilen) bleiben nach dem Hinzufügen unverändert aktiv.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-24",
+      "timestamp": "2026-12-18 13:17",
+      "version": "1.4.17-guided-offline",
+      "summary": "Notenwert (1/1–1/64 inkl. Auto-Verbalkung & Balken-Buttons) und Stimme (4 Toggle-Buttons 1–4 ohne separaten Menüpunkt „Halsrichtung“) in Schritt 12 exakt wie in Schritt 5 vereinheitlicht. Bogen-Eingabe in Schritt 8 vereinfacht: Ein Klick auf eine Note fügt sofort einen Bogen zur nächsten Note ein (inkl. Hover-Vorschau); mit gehaltener Maustaste lassen sich Bindebögen per Ziehen über mehrere Noten erstellen.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-23",
+      "timestamp": "2026-12-18 12:58",
+      "version": "1.4.16-guided-offline",
+      "summary": "Unterscheidung zwischen gefüllten und hohlen Notenköpfen aus Schritt 4 entfernt (einheitliche Anzeige/Ausgabe ohne Kopf-Füllung). Schritt 5 in „Notenwert“ umbenannt: CV-Füllungsprüfung in Schritt 5 verlagert, Bedienfeld „Fähnchen“ durch „Notenwert“ (1/1 bis 1/64) ersetzt, Menüpunkt „Halsrichtung“ entfernt (wird automatisch über die Stimme gesteuert) und „Stimm-Zuordnung“ zu „Stimme“ mit 4 mehrfach aktivierbaren Toggle-Buttons (1 ↑, 2 ↓, 3 ↑, 4 ↓) inkl. 4-Stimmen-MusicXML-Export erweitert.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-22",
+      "timestamp": "2026-12-18 12:46",
+      "version": "1.4.15-guided-offline",
+      "summary": "Schritt 12 um freie Notenlängen-Auswahl „Notenlänge“ (1/1 bis 1/64) anstelle von „Fähnchen / Wert“ erweitert (inkl. Unterstützung für 1/32- und 1/64-Noten in Typen, MusicXML mit DIVISIONS=64, bis zu 4 Fähnchen/Balken im Editor/SVG und automatischer Balken-Auflösung bei Teilauswahl); im Fullscreen-Modus des Überlagerungs-Editors wird das aktuelle Schritt-Menü als ein-/ausklappbares Seitenpanel rechts angezeigt.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-21",
+      "timestamp": "2026-12-18 12:30",
+      "version": "1.4.14-guided-offline",
+      "summary": "Fähnchen-Darstellung in Editor und SVG-Vorschau um ~70 % verlängert; Bögen-Erkennung über/unter Notenbalken (entlang schräger Balken-Masken mit äußeren Hals-/Balken-Ankern) und stimmkorrekte Platzierung bei zweistimmigen Stücken (Stimme 1 oben, Stimme 2 unten) in Schritt 8 und SVG-Export korrigiert; manuelle Balken-Erstellung („+ Balken (Start → Ende)“) sowie automatische Notationsregel-Umwandlung zusammenhängender Fähnchen pro Takt/Schlag in Balken ergänzt.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-20",
+      "timestamp": "2026-12-18 11:39",
+      "version": "1.4.13-guided-offline",
+      "summary": "Notenhals-Erkennung bei Zweistimmigkeit korrigiert: Leerraum-Übersprung in der Hals-Suche behoben (Hals muss direkt am Notenkopf beginnen) und Spalten-Zuordnung für übereinanderstehende Noten ergänzt, sodass obere Noten den Aufwärts-Hals (↑) und untere Noten den Abwärts-Hals (↓) erhalten statt fälschlicher Doppelhälse.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-19",
+      "timestamp": "2026-12-18 11:36",
+      "version": "1.4.12-guided-offline",
+      "summary": "Notenbalken-Erkennung gegen Verwechslung mit Halte-/Bindebögen verbessert: Erhöhte Balken-Mindestdicke, lineare Geradheits- und Krümmungsprüfung (Stichhöhe & Halbspannen-Steigungsvergleich) sowie Prüfung auf echte Hals-Terminierung am Balken.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-18",
+      "timestamp": "2026-12-18 11:10",
+      "version": "1.4.11-guided-offline",
+      "summary": "Taktstrich-Erkennung gegen Verwechslung mit Notenhälsen gehärtet (Variante 2): Prüfung auf durchgängige Abdeckung aller 4 Zwischenräume inkl. oberer/unterer Randanker auf dem notenlinienfreien Bild sowie Ausschluss von Kandidaten mit direkt anliegendem Notenkopf oder angehängtem Notenbalken.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-17",
+      "timestamp": "2026-12-17 15:15",
+      "version": "1.4.10-guided-offline",
+      "summary": "Balken-Notenhals-Konsistenz abgesichert: Parallele 1/16-Balken-Treffer werden zu einem Balken zusammengeführt, verbalkte Notenseiten verbergen den Einzel-Hals-Griff sowie doppelte Fähnchen-/1/4-Eingaben in derselben Richtung (inkl. angepasster „+“-Mouseover-Vorschau, direktem „Balken auswählen“/„Aus Balken lösen“ und exakter Hals-X-Ausrichtung beim Ziehen).",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-16",
+      "timestamp": "2026-12-16 23:15",
+      "version": "1.4.9-guided-offline",
+      "summary": "Automatischer Sprung zum jeweils nächsten Element nach dem Entfernen (Notenzeilen, Taktstriche, Notenköpfe, Notenbalken, Pausen und Bögen) inklusive automatischer Bildausschnitt-Zentrierung ergänzt.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-15",
+      "timestamp": "2026-12-16 13:45",
+      "version": "1.4.8-guided-offline",
+      "summary": "Notenbalken-Erkennung, gemeinsame Halsausrichtung und Notenlängen-Übertragung in Schritt 5 umgesetzt (inkl. interaktivem Balken-Editor ohne doppelte Fähnchen); neuen Workflow-Schritt 8 „Bögen“ nach den Pausen ergänzt (Erkennung & Bezier-Bearbeitung von Halte- und Bindebögen inkl. MusicXML <tie>/<slur>, SVG-Bögen und Web-Audio-Bindung; Workflow erweitert auf Schritte 1–12); neue Navigationsseite „Git Graph“ direkt unter „PRD-Dokument“ mit Zoom-Steuerung und horizontaler/vertikaler Scrollbar integriert.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-14",
+      "timestamp": "2026-12-16 13:30",
+      "version": "1.4.7-guided-offline",
+      "summary": "Zweistimmigkeit in einer Spur (Stimme 1, Stimme 2, Unisono „Beide (1+2)“, Doppelhälse „Beide ↑↓“ in Schritt 5, zweistimmiges MusicXML mit <backup>) und neuen Workflow-Schritt 11 „Kontrolle“ umgesetzt; Überlagerungs-Editor um Fullscreen-Icon, Stempel-Eingabe („+“) inkl. violetter Mouseover-Vorschau für Notenhälse/Punktierungen/Vorzeichen, Vorherige/Nächste für Taktstriche, automatisches Zentrieren bei Navigation und aktualisiertes 5-Farben-Schema (Vorherig Blau, Aktuell Grün, Eingabe Violett, Ausgewählt Rot, Folgeschritte Gelb) erweitert.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-13",
+      "timestamp": "2026-12-16 13:05",
+      "version": "1.4.6-guided-offline",
+      "summary": "„Alle entfernen“-Button in allen 10 Schritten (inkl. Undo/Redo) ergänzt; Notenbezeichnungen direkt am Notenblatt entfernt; Balken-Erkennung und -Maskierung vor der Notenkopfsuche gegen Fehltreffer in Notenbalken implementiert; geschwungene Bezier-Fähnchen in Editor und Vorschau ergänzt; 5-Farben-Konvention (Vorherig Blau, Aktuell Violett, Eingabe & Mouseover-Vorschau Grün, Auswahl Rot, bearbeitete Folgeschritte kontraststarkes Gelb) umgesetzt.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-12",
+      "timestamp": "2026-12-16 12:45",
+      "version": "1.4.5-guided-offline",
+      "summary": "Neuen Workflow-Schritt 7 „Pausen“ (zwischen Punktierungen und Notenschlüssel) inkl. Offline-CV-Erkennung, Balken-Maskierung, Verschieben/Ergänzen/Entfernen und MusicXML-Taktintegration ergänzt; ausgefüllte Notenköpfe klar ausgefüllt dargestellt; Auftakt-Erkennung (implicit=\"yes\") ohne Pausen-Auffüllung sowie Schutz vor leeren Header-Takten vor Eröffnungsstrichen umgesetzt.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-11",
+      "timestamp": "2026-12-16 12:08",
+      "version": "1.4.4-guided-offline",
+      "summary": "Farbkonvention (Vorherige Schritte Blau, aktueller Schritt Grün, Auswahl Rot) umgesetzt; gespeicherte spätere Schritte bleiben beim Breadcrumb-Rücksprung erhalten; Undo/Redo sowie [Vierfachpfeil / + / Bildausschnitt] als einzeilige Icon-Buttons in die Überlagerungs-Toolbar verschoben; Taktstrich-Klickbereich zoom-kompensiert vergrößert; Mehrfachauswahl mit Shift und Strg/Cmd ergänzt.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-10",
+      "timestamp": "2026-12-16 08:48",
+      "version": "1.4.3-guided-offline",
+      "summary": "Upload-Dialog als Schritt 1 direkt in den Breadcrumb vor „2. Notenlinien“ integriert; Workflow umfasst nun Schritte 1 (Upload) bis 9 (Taktangabe) inklusive Sperrung und Breadcrumb-Rücksprung.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-9",
+      "timestamp": "2026-12-16 08:44",
+      "version": "1.4.2-guided-offline",
+      "summary": "Notenkopf-Handling verbessert: Vollflächige, zoom-kompensierte Greifzone (Hitbox) und sprunghaftfreien Versatz-Erhalt beim Verschieben von Notenköpfen ergänzt.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-8",
+      "timestamp": "2026-12-16 08:36",
+      "version": "1.4.1-guided-offline",
+      "summary": "Überlagerungs-Editor erweitert: Seiten-Zoom repariert inkl. Toggle-Icons (Ganze Seite, Seitenbreite, Seitenhöhe), Werkzeug „Bildausschnitt“ zum Verschieben der Ansicht ergänzt sowie Rückgängig-/Wiederholen-Funktion (Buttons & Shortcuts) im geführten Workflow implementiert.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-7",
+      "timestamp": "2026-12-15 09:42",
+      "version": "1.4.0-guided-offline",
+      "summary": "Branch feature/guided-offline-omr erstellt: 8-stufiger geführter Offline-OMR-Workflow mit interaktiver Überlagerung (Notenlinien, Taktstriche/Wiederholungen, Notenköpfe/Füllung, Hälse, Punktierungen, Schlüssel, Vorzeichen, Taktangabe), automatischer Schritt-Sperrung bei Bestätigung und Breadcrumb-Rücksprung.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-6",
+      "timestamp": "2026-12-15 09:05",
+      "version": "1.3.4-offline",
+      "summary": "Classical CV v2 deutlich verbessert: Sauvola-Schwellwert gegen Schatten, automatische Schräglagen-Korrektur (±4°), verbesserte Header-/Taktstrich-Trennung, beidseitige Balken-/Fähnchen-Erkennung, rhythmische Auto-Quantisierung und mehrseitige PDF-Auswahl.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-5",
+      "timestamp": "2026-12-15 08:50",
+      "version": "1.3.0-offline",
+      "summary": "Branch feature/offline-classical-omr erstellt: Gemini/KI vollständig entfernt, klassische lokale Computer-Vision-OMR-Engine (Otsu + Projektion + Notenkopf-Analyse) und lokale PDF-Rasterung implementiert.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-4",
+      "timestamp": "2026-12-15 08:44",
+      "version": "1.2.1",
+      "summary": "Lokales Git-Repository (Branch main) initialisiert, REQ-009 ergänzt und aktuellen Projektstand als Basis-Commit gesichert.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-3",
+      "timestamp": "2026-12-15 08:30",
+      "version": "1.2.0",
+      "summary": "Live-OMR-Scanner (Bild & PDF -> MusicXML 4.0), SVG-Notenrenderer, Web-Audio-Player, MuseScore-4-QML-Generator sowie synchronisiertes Anforderungsprojekt & PRD eingerichtet.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-2",
+      "timestamp": "2026-12-15 08:15",
+      "version": "1.1.0",
+      "summary": "MuseScore-Repository-Analyse (github.com/musescore/musescore) für Plugin-API (readScore) und MusicXML-Importer integriert.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-1",
+      "timestamp": "2026-12-15 08:00",
+      "version": "1.0.0",
+      "summary": "Initiales Anforderungsprojekt und Product Requirement Document (PRD) erstellt.",
+      "author": "ScoreBridge Studio"
     }
   ],
-  "pluginConfig": {
+  "desktopConfig": {
     "targetMuseScore": "4.4+",
-    "engineMode": "classical-cv-offline",
-    "importBehavior": "new-score",
-    "autoQuantize": true,
-    "includeDynamics": true,
-    "bridgeEndpoint": "http://127.0.0.1:4789/api/omr/recognize",
-    "dpiTarget": 372,
+    "dpiTarget": 300,
     "uiLanguage": "en"
   }
 }

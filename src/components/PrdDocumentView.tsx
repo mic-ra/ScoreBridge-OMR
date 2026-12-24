@@ -149,36 +149,34 @@ export const PrdDocumentView: React.FC<PrdDocumentViewProps> = ({
 
             <div className="space-y-2">
               <h3 className="text-base font-semibold text-slate-900">
-                2. Systemarchitektur & MuseScore-Anbindung
+                2. Systemarchitektur & Desktop-Betrieb
               </h3>
               <p className="text-sm text-slate-700 leading-relaxed">
                 {project.architectureSummary}
               </p>
               <div className="mt-3 bg-slate-50 border border-slate-200 rounded-lg p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div>
-                  <span className="text-slate-500">Ziel-Version:</span>{' '}
+                  <span className="text-slate-500">Betriebsmodell:</span>{' '}
                   <span className="font-medium text-slate-900">
-                    MuseScore {project.pluginConfig.targetMuseScore}
+                    Lokale Standalone-Desktop-App (15-Schritte-Workbench)
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-500">Import-Verhalten:</span>{' '}
+                  <span className="text-slate-500">MuseScore-Ziel:</span>{' '}
                   <span className="font-medium text-slate-900">
-                    {project.pluginConfig.importBehavior === 'new-score'
-                      ? 'Neue Partitur (readScore)'
-                      : 'In aktuelle Partitur laden'}
+                    MusicXML 4.0 Export & Direkter Start (MuseScore {project.desktopConfig.targetMuseScore})
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-500">Ausführungsmodus:</span>{' '}
-                  <span className="font-mono text-slate-900">
-                    Direkter CLI-Aufruf (omr-bridge-cli.mjs, kein Port)
+                  <span className="text-slate-500">Oberflächensprache:</span>{' '}
+                  <span className="font-medium text-slate-900">
+                    {project.desktopConfig.uiLanguage === 'de' ? 'Deutsch' : 'English (Standard)'}
                   </span>
                 </div>
                 <div>
                   <span className="text-slate-500">Ziel-DPI:</span>{' '}
                   <span className="font-mono tabular-nums text-slate-900">
-                    {project.pluginConfig.dpiTarget} DPI
+                    {project.desktopConfig.dpiTarget} DPI
                   </span>
                 </div>
               </div>
