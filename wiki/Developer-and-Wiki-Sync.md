@@ -16,7 +16,7 @@
 | `scripts/` | Icon generator, Electron staging (`prepare-electron-app.mjs`), Windows packager (`build-electron-win.mjs`) |
 | `wiki/` | Source Markdown files synced automatically to the GitHub Wiki |
 | `.github/workflows/` | Windows EXE build workflow (`build-windows-installer.yml`) and wiki sync (`sync-wiki.yml`) |
-| `PRD.md`, `project-state.json` | Internal repository documentation (not bundled into the Electron app) |
+| [`PRD.md`](https://github.com/mic-ra/ScoreBridge-OMR/blob/main/PRD.md) | Internal repository specification and changelog (German; single source of truth kept in the repo rather than the wiki and not bundled into the Electron app) |
 
 ## Embedded Local HTTP API (`127.0.0.1`)
 
@@ -55,8 +55,16 @@ GitHub Wikis live in a separate git repository (`<repo>.wiki.git`). The workflow
 3. Under **Settings → Actions → General → Workflow permissions**, ensure workflows have read/write permissions if restricted by account defaults *(the workflow itself already requests `permissions: contents: write`)*.
 4. Push `wiki/` and `.github/workflows/sync-wiki.yml` to `main` (or run **Actions → Sync GitHub Wiki** manually). Every page inside `wiki/*.md` is then published automatically.
 
+## Windows CI Build Guarantees
+
+The workflow **`.github/workflows/build-windows-installer.yml`** enforces:
+
+- **Artifact-only packaging:** `scripts/build-electron-win.mjs` calls `electron-builder` with `--publish never` (no `GH_TOKEN` required; least-privilege `contents: read` permissions), and `nsis.differentialPackage: false` skips unused `.blockmap` files.
+- **Single verified bundle:** Packages the exact `dist-electron-app/` directory that passed `--check` (`manifest.sha256` and `deu`/`eng` OCR checks) without rebuilding twice.
+- **Consistency & safety:** Validates that `v*` Git tags match `package.json`, caches Electron / `electron-builder` downloads (`actions/cache@v6`), pins `checkout`/`setup-node`/`upload-artifact` to exact commit SHAs, disables `persist-credentials`, applies `concurrency` and a 25-minute timeout, verifies both final `.exe` files against their `.sha256` files, and sets `if-no-files-found: error` on artifact uploads.
+
 ## Release Checklist
 
-1. Bump the version consistently across `package.json`, `index.html`, fallback constants (`vite.config.ts`, `server.ts`, `electron/main.ts`, `src/App.tsx`, `src/utils/githubUpdateChecker.ts`, `scripts/*.mjs`), `README.md`, `PRD.md`, `project-state.json`, and `wiki/`.
+1. Bump the version consistently across `package.json`, `index.html`, fallback constants (`vite.config.ts`, `server.ts`, `electron/main.ts`, `src/App.tsx`, `src/utils/githubUpdateChecker.ts`, `scripts/*.mjs`), `README.md`, `PRD.md`, and `wiki/`.
 2. Verify with `npm run lint`, `npm run build:desktop`, and `--check`.
 3. Push to `main` and create a matching Git tag/release (for example `v2.3.2`) attaching the `.exe` and `.sha256` artifacts from **Build Windows Installer & Portable**.

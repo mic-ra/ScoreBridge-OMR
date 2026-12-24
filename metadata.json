@@ -1,6 +1,6 @@
 {
   "name": "ScoreBridge OMR — MuseScore Plugin Studio (Offline Classical CV)",
-  "description": "Vollständig offline lauffähige MuseScore-Plugin-Umgebung mit klassischer lokaler Bilderkennung (ohne KI-Modelle oder Internetverbindung).",
+  "description": "Vollständig offline lauffähige Desktop-App mit geführtem 15-Schritte-Workflow zur Notenerkennung aus Bildern und PDFs samt MusicXML-4.0-Export.",
   "requestFramePermissions": [],
   "majorCapabilities": []
 }
