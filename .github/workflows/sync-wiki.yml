@@ -1,0 +1,68 @@
+name: Sync GitHub Wiki
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'wiki/**'
+      - '.github/workflows/sync-wiki.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-github-wiki
+  cancel-in-progress: false
+
+jobs:
+  sync-wiki:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Mirror wiki/ to GitHub Wiki repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO_SLUG: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          WIKI_URL="https://github.com/${REPO_SLUG}.wiki.git"
+          WIKI_DIR="$(mktemp -d)"
+          trap 'rm -rf "$WIKI_DIR"' EXIT
+
+          # Pass token via Authorization header instead of embedding it in the remote URL
+          AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git config --global "http.https://github.com/.extraheader" "$AUTH_HEADER"
+
+          if ! git clone "$WIKI_URL" "$WIKI_DIR"; then
+            echo "::error::Could not clone ${WIKI_URL}. Enable Wikis in Settings -> Features and create the first Wiki page once in the browser."
+            exit 1
+          fi
+
+          # Remove existing markdown pages so deleted wiki/*.md files stay in sync
+          find "$WIKI_DIR" -maxdepth 1 -type f -name '*.md' -delete
+          cp wiki/*.md "$WIKI_DIR/"
+
+          cd "$WIKI_DIR"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+
+          if git diff --cached --quiet; then
+            echo "Wiki is already up to date. Nothing to commit."
+            exit 0
+          fi
+
+          BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+          if [ "$BRANCH" = "HEAD" ] || [ -z "$BRANCH" ]; then
+            BRANCH="master"
+          fi
+
+          git commit -m "docs(wiki): sync wiki/ from main"
+          git push origin "$BRANCH"

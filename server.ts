@@ -75,7 +75,7 @@ function resolveAppBuildVersion(): string {
       // Fallback below
     }
   }
-  return '2.1.0';
+  return '2.3.2';
 }
 
 const APP_BUILD_VERSION = resolveAppBuildVersion();

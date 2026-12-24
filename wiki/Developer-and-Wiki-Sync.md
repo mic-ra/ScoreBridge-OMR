@@ -1,0 +1,62 @@
+# Developer and Wiki Sync
+
+## Project Structure
+
+| Path | Responsibility |
+| :--- | :--- |
+| `electron/main.ts`, `electron/preload.ts` | Native Electron window lifecycle, `127.0.0.1` backend launch, portable/installed data resolution, external link allowlist |
+| `server.ts` | Express API & desktop runtime (`--desktop`, `--port=0`, `--auto-exit`, `--check`) |
+| `src/App.tsx` | Top-level workbench shell, Settings popover, startup/manual GitHub update checker |
+| `src/components/GuidedOmrWorkspace.tsx` | 15-step workflow orchestration, breadcrumb bar, and right step panel |
+| `src/components/GuidedOverlayCanvas.tsx` | Interactive overlay editor (Steps 2–14) with 5-color convention |
+| `src/components/SidePanelResizeHandle.tsx` | Drag-resizable right panel hook and accessible separator |
+| `src/components/ConfirmedScoreWorkspace.tsx` | Step 15 score preview, playback mixer, MusicXML export, MuseScore launch, and PDF page picker |
+| `src/omr/` | Classical CV engine, offline `tesseract.js` OCR (instruments, chords, lyrics), shared OCR worker |
+| `src/utils/` | MusicXML 4.0 builder, chord/lyric parsers, GitHub update checker, `i18n.ts` |
+| `scripts/` | Icon generator, Electron staging (`prepare-electron-app.mjs`), Windows packager (`build-electron-win.mjs`) |
+| `wiki/` | Source Markdown files synced automatically to the GitHub Wiki |
+| `.github/workflows/` | Windows EXE build workflow (`build-windows-installer.yml`) and wiki sync (`sync-wiki.yml`) |
+| `PRD.md`, `project-state.json` | Internal repository documentation (not bundled into the Electron app) |
+
+## Embedded Local HTTP API (`127.0.0.1`)
+
+| Endpoint | Purpose |
+| :--- | :--- |
+| `GET /api/health` | Health check |
+| `GET /api/desktop/status` | Desktop version, data directory, `uiLanguage`, `musescorePath`, `autoCheckUpdates`, fixed `githubRepo` |
+| `POST /api/desktop/heartbeat` | Keep-alive heartbeat used in desktop mode |
+| `POST /api/desktop/settings` | Persist `uiLanguage`, `musescorePath`, and `autoCheckUpdates` to `runtime-config.json` |
+| `POST /api/desktop/check-updates` | Check `mic-ra/ScoreBridge-OMR` releases/tags on GitHub |
+| `POST /api/desktop/open-in-musescore` | Validate and write `.musicxml`, then launch MuseScore with `shell: false` |
+| `POST /api/omr/recognize` | Single-shot classical OMR endpoint |
+| `POST /api/omr/guided/init` | Initialize guided workflow from uploaded image or rasterized PDF page |
+| `POST /api/omr/guided/step` | Run CV detection for a specific guided workflow step |
+| `POST /api/omr/guided/detect-instruments` | Offline instrument-name OCR (Step 2) |
+| `POST /api/omr/guided/harmonies` | Offline 2D chord-symbol OCR (Step 12) |
+| `POST /api/omr/guided/lyric-bands` | Detect candidate lyric row bands under staves (Step 14) |
+| `POST /api/omr/guided/lyrics` | Offline multi-verse lyrics OCR (Step 14) |
+
+## NPM Scripts
+
+- `npm run dev` — Local development server on port `3000`.
+- `npm run lint` — TypeScript check (`tsc --noEmit`).
+- `npm run build` — Build frontend bundle into `dist/`.
+- `npm run build:desktop` — Build frontend, bundle backend & Electron entrypoints, generate icons, stage `dist-electron-app/` with `manifest.sha256`.
+- `npm run build:win` — Run `build:desktop` and package Portable `.exe` + Setup `.exe` + `.sha256` into `dist-installer/`.
+
+## Automatic GitHub Wiki Sync
+
+GitHub Wikis live in a separate git repository (`<repo>.wiki.git`). The workflow **`.github/workflows/sync-wiki.yml`** automatically mirrors `wiki/*.md` into the GitHub Wiki whenever changes under `wiki/` are pushed to `main` (or when triggered manually under **Actions → Sync GitHub Wiki**).
+
+### One-Time Setup on GitHub
+
+1. Open your repository on GitHub → **Settings → Features** and make sure **Wikis** is enabled.
+2. Open the **Wiki** tab and create the **first page** once (any placeholder text — GitHub only creates the underlying `.wiki.git` repo after the first page exists).
+3. Under **Settings → Actions → General → Workflow permissions**, ensure workflows have read/write permissions if restricted by account defaults *(the workflow itself already requests `permissions: contents: write`)*.
+4. Push `wiki/` and `.github/workflows/sync-wiki.yml` to `main` (or run **Actions → Sync GitHub Wiki** manually). Every page inside `wiki/*.md` is then published automatically.
+
+## Release Checklist
+
+1. Bump the version consistently across `package.json`, `index.html`, fallback constants (`vite.config.ts`, `server.ts`, `electron/main.ts`, `src/App.tsx`, `src/utils/githubUpdateChecker.ts`, `scripts/*.mjs`), `README.md`, `PRD.md`, `project-state.json`, and `wiki/`.
+2. Verify with `npm run lint`, `npm run build:desktop`, and `--check`.
+3. Push to `main` and create a matching Git tag/release (for example `v2.3.2`) attaching the `.exe` and `.sha256` artifacts from **Build Windows Installer & Portable**.
