@@ -546,6 +546,28 @@ export interface WorkbenchStrings {
   preparingPage: (page: number) => string;
   openPage: (page: number) => string;
   confirmStartPage: (page: number) => string;
+  // Full auto-detection
+  autoDetectButton: string;
+  autoDetectButtonTitle: string;
+  autoDetectModalTitle: string;
+  autoDetectModalSubtitle: string;
+  autoDetectProgressLabel: (done: number, total: number) => string;
+  autoDetectCancelling: string;
+  autoDetectCancel: string;
+  autoDetectClose: string;
+  autoDetectOpenLastStep: (step: number) => string;
+  autoDetectDone: string;
+  autoDetectChordWarning: (msg: string) => string;
+  autoDetectFailedAt: (step: number, msg: string) => string;
+  autoDetectCancelledMsg: string;
+  // Next-page upload & append mode
+  nextPageSingleDesc: string;
+  uploadNextPageButton: string;
+  uploadNextPageHint: string;
+  appendModeBanner: (page: number) => string;
+  appendModeCancel: string;
+  mergedPagesLabel: (pages: string) => string;
+  orSelectExistingPdfPage: string;
 }
 
 const WORKBENCH_STRINGS: Record<UiLanguage, WorkbenchStrings> = {
@@ -687,6 +709,27 @@ const WORKBENCH_STRINGS: Record<UiLanguage, WorkbenchStrings> = {
     preparingPage: (p) => `Preparing page ${p}…`,
     openPage: (p) => `Open page ${p}`,
     confirmStartPage: (p) => `Confirm page ${p} & start Step 2`,
+    autoDetectButton: 'Full auto-detection',
+    autoDetectButtonTitle: 'Automatically run Steps 1–12 and open Step 13 for verification',
+    autoDetectModalTitle: 'Full Automatic Detection',
+    autoDetectModalSubtitle: 'Running Steps 1–12 locally. When finished, you will land directly in Step 13.',
+    autoDetectProgressLabel: (done, total) => `${done} / ${total} steps completed`,
+    autoDetectCancelling: 'Cancelling…',
+    autoDetectCancel: 'Cancel',
+    autoDetectClose: 'Close',
+    autoDetectOpenLastStep: (s) => `Open Step ${s}`,
+    autoDetectDone: 'Complete — opening Step 13…',
+    autoDetectChordWarning: (msg) => `Chord OCR skipped: ${msg}`,
+    autoDetectFailedAt: (s, msg) => `Stopped at Step ${s}: ${msg}`,
+    autoDetectCancelledMsg: 'Auto-detection cancelled. Completed steps have been kept.',
+    nextPageSingleDesc:
+      'Upload another sheet music image or PDF file to append its measures to this score.',
+    uploadNextPageButton: 'Upload next page',
+    uploadNextPageHint: 'Opens Step 1 to add another image or PDF page while keeping saved pages.',
+    appendModeBanner: (p) => `Adding page ${p} — previous pages remain saved.`,
+    appendModeCancel: 'Back to score (Step 15)',
+    mergedPagesLabel: (pages) => `Merged pages: ${pages}`,
+    orSelectExistingPdfPage: 'Or upload another file',
   },
   de: {
     workflowAria: 'Geführter Erkennungs-Workflow',
@@ -828,6 +871,30 @@ const WORKBENCH_STRINGS: Record<UiLanguage, WorkbenchStrings> = {
     preparingPage: (p) => `Seite ${p} wird vorbereitet…`,
     openPage: (p) => `Seite ${p} öffnen`,
     confirmStartPage: (p) => `Seite ${p} bestätigen & ab Schritt 2 starten`,
+    autoDetectButton: 'Vollautomatische Erkennung',
+    autoDetectButtonTitle: 'Schritte 1–12 automatisch durchlaufen und direkt in Schritt 13 landen',
+    autoDetectModalTitle: 'Vollautomatische Erkennung',
+    autoDetectModalSubtitle:
+      'Schritte 1–12 werden lokal nacheinander durchlaufen. Danach öffnet sich direkt Schritt 13.',
+    autoDetectProgressLabel: (done, total) => `${done} / ${total} Schritte abgeschlossen`,
+    autoDetectCancelling: 'Bricht ab…',
+    autoDetectCancel: 'Abbrechen',
+    autoDetectClose: 'Schließen',
+    autoDetectOpenLastStep: (s) => `Zu Schritt ${s}`,
+    autoDetectDone: 'Fertig — öffne Schritt 13…',
+    autoDetectChordWarning: (msg) => `Akkord-OCR übersprungen: ${msg}`,
+    autoDetectFailedAt: (s, msg) => `Bei Schritt ${s} abgebrochen: ${msg}`,
+    autoDetectCancelledMsg:
+      'Automatische Erkennung abgebrochen. Bereits abgeschlossene Schritte bleiben erhalten.',
+    nextPageSingleDesc:
+      'Lade ein weiteres Notenblatt-Bild oder PDF hoch, um dessen Takte an diese Partitur anzuhängen.',
+    uploadNextPageButton: 'Nächste Seite hochladen',
+    uploadNextPageHint:
+      'Öffnet Schritt 1 für eine weitere Bild- oder PDF-Seite. Bisherige Seiten bleiben gespeichert.',
+    appendModeBanner: (p) => `Seite ${p} wird hinzugefügt — bisherige Seiten bleiben gespeichert.`,
+    appendModeCancel: 'Zurück zur Partitur (Schritt 15)',
+    mergedPagesLabel: (pages) => `Zusammengeführte Seiten: ${pages}`,
+    orSelectExistingPdfPage: 'Oder weitere Datei hochladen',
   },
 };
 

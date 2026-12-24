@@ -127,7 +127,7 @@ function drawStaffAndBeamedNotes(png, size) {
   drawThickLine(s1x - stemHalfW * 0.4, beamTop1Y, s2x + stemHalfW * 0.4, beamTop2Y, size * 0.036);
 }
 
-function buildPngBuffer(size) {
+function buildFallbackPngBuffer(size) {
   const png = new PNG({ width: size, height: size });
   png.data.fill(0);
   drawRoundedRectBg(png, size);
@@ -167,14 +167,40 @@ function buildMultiPngIco(images) {
 
 const repoRoot = path.resolve(import.meta.dirname, '..');
 const resourcesDir = path.join(repoRoot, 'electron-resources');
+const publicDir = path.join(repoRoot, 'public');
 fs.mkdirSync(resourcesDir, { recursive: true });
+fs.mkdirSync(publicDir, { recursive: true });
 
-const png256 = buildPngBuffer(256);
-const icoSizes = [16, 32, 48, 256].map((size) => ({
+const svgPath = path.join(resourcesDir, 'icon.svg');
+let renderSvgSize = null;
+
+if (fs.existsSync(svgPath)) {
+  try {
+    const { Resvg } = await import('@resvg/resvg-js');
+    const svgContent = fs.readFileSync(svgPath, 'utf-8');
+    renderSvgSize = (size) => {
+      const resvg = new Resvg(svgContent, { fitTo: { mode: 'width', value: size } });
+      return Buffer.from(resvg.render().asPng());
+    };
+  } catch (err) {
+    console.warn('Resvg load failed, using procedural fallback:', err?.message || err);
+  }
+}
+
+const getPng = (size) => (renderSvgSize ? renderSvgSize(size) : buildFallbackPngBuffer(size));
+
+const png256 = getPng(256);
+const icoSizes = [16, 32, 48, 64, 128, 256].map((size) => ({
   size,
-  png: size === 256 ? png256 : buildPngBuffer(size),
+  png: size === 256 ? png256 : getPng(size),
 }));
 
+const icoBuffer = buildMultiPngIco(icoSizes);
+
 fs.writeFileSync(path.join(resourcesDir, 'icon.png'), png256);
-fs.writeFileSync(path.join(resourcesDir, 'icon.ico'), buildMultiPngIco(icoSizes));
-console.log('Generated electron-resources/icon.png and electron-resources/icon.ico');
+fs.writeFileSync(path.join(resourcesDir, 'icon.ico'), icoBuffer);
+fs.writeFileSync(path.join(publicDir, 'icon-256.png'), png256);
+fs.writeFileSync(path.join(publicDir, 'favicon.ico'), icoBuffer);
+
+console.log('Successfully generated electron-resources/icon.png and electron-resources/icon.ico from icon.svg');
+

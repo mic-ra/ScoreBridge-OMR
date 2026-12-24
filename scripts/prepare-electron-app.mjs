@@ -22,7 +22,7 @@ for (const file of requiredFiles) {
 }
 
 const rootPkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf-8'));
-const appVersion = String(rootPkg.version || '2.3.2').replace(/^v/i, '');
+const appVersion = String(rootPkg.version || '2.4.0').replace(/^v/i, '');
 
 fs.rmSync(appStageDir, { recursive: true, force: true });
 fs.mkdirSync(appStageDir, { recursive: true });

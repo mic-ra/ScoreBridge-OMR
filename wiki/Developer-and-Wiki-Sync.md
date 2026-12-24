@@ -67,4 +67,4 @@ The workflow **`.github/workflows/build-windows-installer.yml`** enforces:
 
 1. Bump the version consistently across `package.json`, `index.html`, fallback constants (`vite.config.ts`, `server.ts`, `electron/main.ts`, `src/App.tsx`, `src/utils/githubUpdateChecker.ts`, `scripts/*.mjs`), `README.md`, `PRD.md`, and `wiki/`.
 2. Verify with `npm run lint`, `npm run build:desktop`, and `--check`.
-3. Push to `main` and create a matching Git tag/release (for example `v2.3.2`) attaching the `.exe` and `.sha256` artifacts from **Build Windows Installer & Portable**.
+3. Push to `main` and create a matching Git tag/release (for example `v2.4.0`) attaching the `.exe` and `.sha256` artifacts from **Build Windows Installer & Portable**.

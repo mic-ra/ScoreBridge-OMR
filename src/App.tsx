@@ -25,7 +25,7 @@ import { UiLanguageProvider } from './context/UiLanguageContext.tsx';
 import { OmrScannerView } from './components/OmrScannerView.tsx';
 
 const FALLBACK_APP_VERSION =
-  (import.meta.env.VITE_APP_VERSION || '2.3.2').replace(/^v/i, '');
+  (import.meta.env.VITE_APP_VERSION || '2.4.0').replace(/^v/i, '');
 const STORAGE_AUTO_CHECK_UPDATES_KEY = 'scorebridge_auto_check_updates_v1';
 
 export default function App() {
@@ -275,7 +275,7 @@ export default function App() {
         aria-haspopup="menu"
         aria-expanded={settingsMenuOpen}
         aria-label={t.settings}
-        className={`px-3 py-1.5 text-xs font-medium rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+        className={`h-8 px-3 text-xs font-medium rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
           settingsMenuOpen
             ? 'bg-slate-100 border-slate-300 text-slate-900'
             : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900'
@@ -293,7 +293,7 @@ export default function App() {
         >
           <div className="flex items-center justify-between pb-2 border-b border-slate-100">
             <span className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
-              <Settings className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
+              <img src="/favicon.svg" alt="" className="w-4 h-4 rounded-xs shrink-0" aria-hidden="true" />
               {t.settingsTitle}
             </span>
             <button

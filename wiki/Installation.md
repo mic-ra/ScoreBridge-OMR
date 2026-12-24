@@ -8,20 +8,20 @@ Both packages are built by GitHub Actions (`.github/workflows/build-windows-inst
 
 | Package | File Name | Best For | Where Data Is Stored |
 | :--- | :--- | :--- | :--- |
-| **Portable EXE** | `ScoreBridgeOMR-Portable-v2.3.2-x64.exe` | Running immediately from Desktop, Downloads, or USB drive with zero installation | `ScoreBridgeOMR-data/` next to the `.exe` *(falls back to `%LOCALAPPDATA%\ScoreBridgeOMR\data` if read-only)* |
-| **Setup Installer** | `ScoreBridgeOMR-Setup-v2.3.2-x64.exe` | Start Menu / Desktop shortcuts and standard per-user uninstall | `%LOCALAPPDATA%\ScoreBridgeOMR\data` |
+| **Portable EXE** | `ScoreBridgeOMR-Portable-v2.4.0-x64.exe` | Running immediately from Desktop, Downloads, or USB drive with zero installation | `ScoreBridgeOMR-data/` next to the `.exe` *(falls back to `%LOCALAPPDATA%\ScoreBridgeOMR\data` if read-only)* |
+| **Setup Installer** | `ScoreBridgeOMR-Setup-v2.4.0-x64.exe` | Start Menu / Desktop shortcuts and standard per-user uninstall | `%LOCALAPPDATA%\ScoreBridgeOMR\data` |
 
 Both executables bundle Chromium (via Electron), Node.js, the 15-step workbench UI, the local `127.0.0.1` backend (`scorebridge-desktop.mjs`), and offline Tesseract language data (`deu` and `eng`).
 
 ## Option A: Portable EXE (No Installation)
 
-1. Download **`ScoreBridgeOMR-Portable-v2.3.2-x64.exe`** from [Releases](https://github.com/mic-ra/ScoreBridge-OMR/releases) or from the `ScoreBridgeOMR-Windows-Portable` artifact in [Actions](https://github.com/mic-ra/ScoreBridge-OMR/actions).
+1. Download **`ScoreBridgeOMR-Portable-v2.4.0-x64.exe`** from [Releases](https://github.com/mic-ra/ScoreBridge-OMR/releases) or from the `ScoreBridgeOMR-Windows-Portable` artifact in [Actions](https://github.com/mic-ra/ScoreBridge-OMR/actions).
 2. Double-click the `.exe` file.
-3. ScoreBridge OMR opens directly in its own native window titled **`ScoreBridge OMR - 2.3.2`**.
+3. ScoreBridge OMR opens directly in its own native window titled **`ScoreBridge OMR - 2.4.0`**.
 
 ## Option B: Windows Setup Installer (Per-User)
 
-1. Download **`ScoreBridgeOMR-Setup-v2.3.2-x64.exe`** from [Releases](https://github.com/mic-ra/ScoreBridge-OMR/releases) or from the `ScoreBridgeOMR-Windows-Installer` artifact in [Actions](https://github.com/mic-ra/ScoreBridge-OMR/actions).
+1. Download **`ScoreBridgeOMR-Setup-v2.4.0-x64.exe`** from [Releases](https://github.com/mic-ra/ScoreBridge-OMR/releases) or from the `ScoreBridgeOMR-Windows-Installer` artifact in [Actions](https://github.com/mic-ra/ScoreBridge-OMR/actions).
 2. Run the installer (no admin rights required).
 3. Choose **English** or **Deutsch** in the setup dialog and finish the wizard.
 4. Launch **ScoreBridge OMR** from the Start Menu or Desktop shortcut.
@@ -31,8 +31,8 @@ Both executables bundle Chromium (via Electron), Node.js, the 15-step workbench 
 Each release artifact ships with a matching `.sha256` file. Verify integrity in PowerShell before launching:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\ScoreBridgeOMR-Portable-v2.3.2-x64.exe
-Get-Content .\ScoreBridgeOMR-Portable-v2.3.2-x64.exe.sha256
+Get-FileHash -Algorithm SHA256 .\ScoreBridgeOMR-Portable-v2.4.0-x64.exe
+Get-Content .\ScoreBridgeOMR-Portable-v2.4.0-x64.exe.sha256
 ```
 
 Compare the two hashes; they must match identically.
@@ -57,4 +57,4 @@ To package Windows `.exe` binaries (`dist-installer/`):
 npm run build:win
 ```
 
-On GitHub, push a version tag (for example `v2.3.2`) or manually trigger **Build Windows Installer & Portable** under **Actions**.
+On GitHub, push a version tag (for example `v2.4.0`) or manually trigger **Build Windows Installer & Portable** under **Actions**.

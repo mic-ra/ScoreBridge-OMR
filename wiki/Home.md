@@ -1,6 +1,6 @@
 # ScoreBridge OMR Wiki
 
-Welcome to the documentation for **ScoreBridge OMR** (`v2.3.2`) — a native, 100% offline **Optical Music Recognition (OMR)** desktop application powered by Electron.
+Welcome to the documentation for **ScoreBridge OMR** (`v2.4.0`) — a native, 100% offline **Optical Music Recognition (OMR)** desktop application powered by Electron.
 
 ScoreBridge OMR converts printed or scanned sheet music (`PNG`, `JPG`, `JPEG`, `WEBP`, and multi-page `PDF`) into standard **MusicXML 4.0** using a **semi-automatic, guided 15-step workflow**. Every step lets you verify and correct detections directly on the score before the next step runs, with no cloud APIs, AI model services, or internet connection required.
 
@@ -18,7 +18,7 @@ ScoreBridge OMR converts printed or scanned sheet music (`PNG`, `JPG`, `JPEG`, `
 
 | Property | Value |
 | :--- | :--- |
-| **Current Version** | `2.3.2` |
+| **Current Version** | `2.4.0` |
 | **Runtime** | Native Electron desktop window (no system browser required) |
 | **OMR Engine** | Classical computer vision + bundled offline `tesseract.js` (`deu` & `eng`) |
 | **Input Formats** | `PNG`, `JPG`, `JPEG`, `WEBP`, multi-page `PDF` (via bundled `pdfjs-dist`) |

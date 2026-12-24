@@ -10,6 +10,7 @@ import {
   Plus,
   RefreshCw,
   ScanText,
+  Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -107,6 +108,12 @@ import {
   getWorkbenchStrings,
 } from '../utils/i18n.ts';
 import { ConfirmedScoreWorkspace } from './ConfirmedScoreWorkspace.tsx';
+import {
+  AutoDetectProgressModal,
+  type AutoDetectModalState,
+  type AutoDetectProgressStep,
+  type AutoDetectStepStatus,
+} from './AutoDetectProgressModal.tsx';
 import { InstrumentCombobox } from './InstrumentCombobox.tsx';
 import {
   SidePanelResizeHandle,
@@ -598,22 +605,48 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
   const [pageJumpInput, setPageJumpInput] = useState<string>('1');
   const [isNextPageLoading, setIsNextPageLoading] = useState(false);
   const [nextPageError, setNextPageError] = useState<string | null>(null);
+  const [isAppendingPage, setIsAppendingPage] = useState(false);
+  const isAppendingPageRef = useRef(false);
+  isAppendingPageRef.current = isAppendingPage;
+  const [pendingAppendPageKey, setPendingAppendPageKey] = useState<number | null>(null);
+  const pendingAppendPageKeyRef = useRef<number | null>(null);
+  pendingAppendPageKeyRef.current = pendingAppendPageKey;
   const lastPdfFileRef = useRef<File | null>(null);
+
+  const AUTO_DETECT_STEP_IDS: WorkflowStepId[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  const makeInitialAutoDetectSteps = (): AutoDetectProgressStep[] =>
+    AUTO_DETECT_STEP_IDS.map((stepId) => ({ stepId, status: 'pending' }));
+
+  const [autoDetectState, setAutoDetectState] = useState<AutoDetectModalState>({
+    isOpen: false,
+    isRunning: false,
+    isCancelling: false,
+    isComplete: false,
+    errorMessage: null,
+    warningMessage: null,
+    lastCompletedStep: null,
+    steps: makeInitialAutoDetectSteps(),
+  });
+  const autoDetectRunningRef = useRef(false);
+  const autoDetectCancelRef = useRef(false);
+  const autoDetectAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (lastPdfFileRef.current !== pdfFile) {
       lastPdfFileRef.current = pdfFile;
-      setPageRecords({});
-      pageRecordsRef.current = {};
-      setCombinedScore(null);
-      setActivePdfPageKey(1);
-      setPageJumpInput('1');
-      setNextPageError(null);
+      if (!isAppendingPageRef.current) {
+        setPageRecords({});
+        pageRecordsRef.current = {};
+        setCombinedScore(null);
+        setActivePdfPageKey(1);
+        setPageJumpInput('1');
+        setNextPageError(null);
+      }
     }
   }, [pdfFile]);
 
   useEffect(() => {
-    if (activeStep === 1) {
+    if (activeStep === 1 && !isAppendingPageRef.current) {
       setActivePdfPageKey(pdfPage);
     }
   }, [activeStep, pdfPage]);
@@ -1800,7 +1833,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
       .filter((entry): entry is { pdfPage: number; score: OmrScoreResult } => Boolean(entry.score));
 
     if (scoreEntries.length === 0) return null;
-    const merged = mergeOmrScores(scoreEntries, pdfFile?.name);
+    const merged = mergeOmrScores(scoreEntries, isMultiPagePdf ? pdfFile?.name : undefined);
     setCombinedScore(merged);
     onScoreConfirmed(merged);
     return merged;
@@ -1809,14 +1842,17 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
   const handleScoreEditedInStep13 = (nextScore: OmrScoreResult) => {
     setCombinedScore(nextScore);
     onScoreConfirmed(nextScore);
-    if (!isMultiPagePdf) return;
     setPageRecords((prev) => {
-      const sortedCompleted = [...completedPdfPages].sort((a, b) => a - b);
-      const firstKey = sortedCompleted[0] ?? activePdfPageKey;
+      const keys = Object.keys(prev)
+        .map(Number)
+        .sort((a, b) => a - b);
+      if (keys.length === 0) return prev;
+      const completedKeys = keys.filter((k) => Boolean(prev[k]?.pageScore));
+      const firstKey = completedKeys[0] ?? activePdfPageKey;
       const existing = prev[firstKey];
       if (!existing) return prev;
       const updatedFirstScore: OmrScoreResult =
-        sortedCompleted.length <= 1
+        completedKeys.length <= 1
           ? nextScore
           : existing.pageScore
             ? {
@@ -1869,13 +1905,19 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
   };
 
   const switchToSavedPdfPage = (targetPdfPageNum: number) => {
-    const currentSnapshot = buildCurrentPageRecord();
-    const nextRecords: Record<number, PdfPageRecord> = {
-      ...pageRecordsRef.current,
-      [activePdfPageKey]: currentSnapshot,
-    };
+    const nextRecords: Record<number, PdfPageRecord> = isAppendingPageRef.current
+      ? { ...pageRecordsRef.current }
+      : {
+          ...pageRecordsRef.current,
+          [activePdfPageKey]: buildCurrentPageRecord(),
+        };
     const target = nextRecords[targetPdfPageNum];
     if (!target) return;
+
+    setIsAppendingPage(false);
+    isAppendingPageRef.current = false;
+    setPendingAppendPageKey(null);
+    pendingAppendPageKeyRef.current = null;
 
     setPageRecords(nextRecords);
     pageRecordsRef.current = nextRecords;
@@ -1908,6 +1950,59 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     setActiveStep(targetStep);
   };
 
+  const handleUploadNextPage = () => {
+    const outgoingSnapshot = buildCurrentPageRecord({
+      pageScore: pageRecordsRef.current[activePdfPageKey]?.pageScore ?? combinedScore,
+    });
+    const nextRecords: Record<number, PdfPageRecord> = {
+      ...pageRecordsRef.current,
+      [activePdfPageKey]: outgoingSnapshot,
+    };
+    setPageRecords(nextRecords);
+    pageRecordsRef.current = nextRecords;
+
+    const existingKeys = Object.keys(nextRecords).map(Number);
+    const nextPageKey = Math.max(0, ...existingKeys, pdfPageCount) + 1;
+
+    // Set ref synchronously before clearing source so the pdfFile effect preserves pageRecords
+    isAppendingPageRef.current = true;
+    setIsAppendingPage(true);
+    pendingAppendPageKeyRef.current = nextPageKey;
+    setPendingAppendPageKey(nextPageKey);
+    setActivePdfPageKey(nextPageKey);
+    setNextPageError(null);
+    setStepError(null);
+
+    if (isCanvasFullscreen) {
+      setIsCanvasFullscreen(false);
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+
+    onClearSource?.();
+    setActiveStep(1);
+  };
+
+  const handleCancelAppendPage = () => {
+    const keys = Object.keys(pageRecordsRef.current)
+      .map(Number)
+      .sort((a, b) => a - b);
+    const completedKeys = keys.filter((k) => Boolean(pageRecordsRef.current[k]?.pageScore));
+    const restoreKey = completedKeys[completedKeys.length - 1] ?? keys[keys.length - 1];
+    if (restoreKey !== undefined && pageRecordsRef.current[restoreKey]) {
+      switchToSavedPdfPage(restoreKey);
+      if (combinedScore) {
+        setActiveStep(15);
+      }
+    } else {
+      isAppendingPageRef.current = false;
+      setIsAppendingPage(false);
+      pendingAppendPageKeyRef.current = null;
+      setPendingAppendPageKey(null);
+    }
+  };
+
   const commitPageJumpInput = () => {
     if (processedPageNumbers.length === 0) return;
     const parsed = parseInt(pageJumpInput, 10);
@@ -1918,7 +2013,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     const clampedIdx = Math.max(1, Math.min(processedPageNumbers.length, parsed));
     setPageJumpInput(String(clampedIdx));
     const targetPdfPage = processedPageNumbers[clampedIdx - 1];
-    if (targetPdfPage !== undefined && targetPdfPage !== activePdfPageKey) {
+    if (targetPdfPage !== undefined && (targetPdfPage !== activePdfPageKey || isAppendingPageRef.current)) {
       switchToSavedPdfPage(targetPdfPage);
     }
   };
@@ -2024,6 +2119,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
 
       // Preserve saved session & all later steps if the user re-confirms the exact same source file
       const isSameSource =
+        !isAppendingPageRef.current &&
         session !== null &&
         initializedSourceKey !== null &&
         initializedSourceKey === currentSourceKey &&
@@ -2044,7 +2140,15 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
       setIsStepLoading(true);
       setStepError(null);
       setToolMode('select');
-      onClearScore();
+      const wasAppending = isAppendingPageRef.current;
+      const targetPageKey =
+        wasAppending && pendingAppendPageKeyRef.current !== null
+          ? pendingAppendPageKeyRef.current
+          : pdfPage;
+
+      if (!wasAppending) {
+        onClearScore();
+      }
 
       try {
         const nextSession = await onInitializeSession();
@@ -2067,28 +2171,32 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         setMaxReachedStep(2);
         setActiveStep(2);
 
-        if (isMultiPagePdf) {
-          const initialRecord: PdfPageRecord = {
-            pdfPageNumber: pdfPage,
-            session: normalizedSession,
-            sourceBase64,
-            sourceMimeType,
-            sourceFilename,
-            initializedSourceKey: currentSourceKey,
-            activeStep: 2,
-            maxReachedStep: 2,
-            lockedSteps: [1],
-            savedWorkflowSteps: [1, 2],
-            historyByStep: {},
-            pageScore: null,
-          };
-          const nextRecords = {
-            ...pageRecordsRef.current,
-            [pdfPage]: initialRecord,
-          };
-          setPageRecords(nextRecords);
-          pageRecordsRef.current = nextRecords;
-          setActivePdfPageKey(pdfPage);
+        const initialRecord: PdfPageRecord = {
+          pdfPageNumber: targetPageKey,
+          session: normalizedSession,
+          sourceBase64,
+          sourceMimeType,
+          sourceFilename,
+          initializedSourceKey: currentSourceKey,
+          activeStep: 2,
+          maxReachedStep: 2,
+          lockedSteps: [1],
+          savedWorkflowSteps: [1, 2],
+          historyByStep: {},
+          pageScore: null,
+        };
+        const nextRecords: Record<number, PdfPageRecord> = wasAppending
+          ? { ...pageRecordsRef.current, [targetPageKey]: initialRecord }
+          : { [targetPageKey]: initialRecord };
+        setPageRecords(nextRecords);
+        pageRecordsRef.current = nextRecords;
+        setActivePdfPageKey(targetPageKey);
+
+        if (wasAppending) {
+          isAppendingPageRef.current = false;
+          setIsAppendingPage(false);
+          pendingAppendPageKeyRef.current = null;
+          setPendingAppendPageKey(null);
         }
       } catch (err) {
         setStepError(err instanceof Error ? err.message : 'Fehler bei der lokalen Vorverarbeitung.');
@@ -2130,20 +2238,20 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         lyrics: session.lyrics ?? [],
       });
 
-      if (isMultiPagePdf) {
-        const updatedRecord = buildCurrentPageRecord({
-          activeStep: 15,
-          maxReachedStep: 15,
-          lockedSteps: Array.from(nextLocked),
-          savedWorkflowSteps: Array.from(nextSaved),
-          pageScore,
-        });
-        const nextRecords: Record<number, PdfPageRecord> = {
-          ...pageRecordsRef.current,
-          [activePdfPageKey]: updatedRecord,
-        };
-        setPageRecords(nextRecords);
-        pageRecordsRef.current = nextRecords;
+      const updatedRecord = buildCurrentPageRecord({
+        activeStep: 15,
+        maxReachedStep: 15,
+        lockedSteps: Array.from(nextLocked),
+        savedWorkflowSteps: Array.from(nextSaved),
+        pageScore,
+      });
+      const nextRecords: Record<number, PdfPageRecord> = {
+        ...pageRecordsRef.current,
+        [activePdfPageKey]: updatedRecord,
+      };
+      setPageRecords(nextRecords);
+      pageRecordsRef.current = nextRecords;
+      if (Object.keys(nextRecords).length > 1 || isMultiPagePdf) {
         computeAndCommitCombinedScore(nextRecords);
       } else {
         setCombinedScore(pageScore);
@@ -2233,9 +2341,344 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     }
   };
 
+  const updateAutoDetectStepStatus = (stepId: WorkflowStepId, status: AutoDetectStepStatus, detail?: string) => {
+    setAutoDetectState((prev) => ({
+      ...prev,
+      steps: prev.steps.map((s) => (s.stepId === stepId ? { ...s, status, detail } : s)),
+    }));
+  };
+
+  const handleCancelAutoDetect = () => {
+    if (!autoDetectRunningRef.current) return;
+    autoDetectCancelRef.current = true;
+    autoDetectAbortRef.current?.abort();
+    setAutoDetectState((prev) => ({ ...prev, isCancelling: true }));
+  };
+
+  const handleCloseAutoDetectModal = () => {
+    if (autoDetectRunningRef.current) return;
+    setAutoDetectState((prev) => ({ ...prev, isOpen: false }));
+  };
+
+  const handleOpenLastAutoDetectStep = (stepId: WorkflowStepId) => {
+    if (autoDetectRunningRef.current) return;
+    setAutoDetectState((prev) => ({ ...prev, isOpen: false }));
+    setToolMode('select');
+    setStepError(null);
+    setActiveStep(stepId);
+  };
+
+  const fetchGuidedStepWithSignal = async (
+    baseSession: GuidedOmrSessionState,
+    targetOmrStep: GuidedStepId,
+    signal: AbortSignal
+  ): Promise<GuidedOmrSessionState> => {
+    const res = await fetch('/api/omr/guided/step', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal,
+      body: JSON.stringify({
+        sessionId: baseSession.sessionId,
+        fileBase64: sourceBase64,
+        mimeType: sourceMimeType,
+        filename: baseSession.filename,
+        targetStep: targetOmrStep,
+        systems: baseSession.systems,
+        barlines: baseSession.barlines,
+        noteheads: baseSession.noteheads,
+        beams: baseSession.beams ?? [],
+        rests: baseSession.rests ?? [],
+        arcs: baseSession.arcs ?? [],
+        clefs: baseSession.clefs,
+        keyFifths: baseSession.keyFifths,
+        keyBoxes: baseSession.keyBoxes,
+        timeSignature: baseSession.timeSignature,
+        timeSignatures: baseSession.timeSignatures,
+      }),
+    });
+    const patch = await res.json();
+    if (!res.ok) {
+      throw new Error(patch?.error || `HTTP ${res.status}`);
+    }
+    return {
+      ...baseSession,
+      sessionId: patch.sessionId ?? baseSession.sessionId,
+      barlines: patch.barlines ?? baseSession.barlines,
+      noteheads: patch.noteheads ?? baseSession.noteheads,
+      beams: patch.beams ?? baseSession.beams ?? [],
+      rests: patch.rests ?? baseSession.rests ?? [],
+      arcs: patch.arcs ?? baseSession.arcs ?? [],
+      clefs: patch.clefs ?? baseSession.clefs,
+      keyFifths: patch.keyFifths ?? baseSession.keyFifths,
+      keyBoxes: patch.keyBoxes ?? baseSession.keyBoxes,
+      timeSignature: patch.timeSignature ?? baseSession.timeSignature,
+      timeSignatures: patch.timeSignatures ?? baseSession.timeSignatures,
+    };
+  };
+
+  const handleRunFullAutoDetect = async () => {
+    if (!sourceBase64 || isSourceLoading || isStepLoading || autoDetectRunningRef.current) return;
+
+    autoDetectRunningRef.current = true;
+    autoDetectCancelRef.current = false;
+    const abortController = new AbortController();
+    autoDetectAbortRef.current = abortController;
+
+    const wasAppending = isAppendingPageRef.current;
+    const targetPageKey =
+      wasAppending && pendingAppendPageKeyRef.current !== null
+        ? pendingAppendPageKeyRef.current
+        : pdfPage;
+
+    setStepError(null);
+    setToolMode('select');
+    setIsStepLoading(true);
+    setAutoDetectState({
+      isOpen: true,
+      isRunning: true,
+      isCancelling: false,
+      isComplete: false,
+      errorMessage: null,
+      warningMessage: null,
+      lastCompletedStep: null,
+      steps: makeInitialAutoDetectSteps(),
+    });
+
+    if (!wasAppending) {
+      onClearScore();
+    }
+
+    let currentSession: GuidedOmrSessionState | null = null;
+    let lastCompleted: WorkflowStepId = 1;
+    let currentStepId: WorkflowStepId = 1;
+    const completedLocked = new Set<WorkflowStepId>();
+    const completedSaved = new Set<WorkflowStepId>([1]);
+    let chordWarning: string | null = null;
+
+    const commitPartialState = (finalStep: WorkflowStepId, markAllDone = false) => {
+      if (!currentSession) return;
+      const lockedArr = Array.from(completedLocked);
+      const savedArr = Array.from(completedSaved);
+      const record: PdfPageRecord = {
+        pdfPageNumber: targetPageKey,
+        session: currentSession,
+        sourceBase64,
+        sourceMimeType,
+        sourceFilename,
+        initializedSourceKey: currentSourceKey,
+        activeStep: finalStep,
+        maxReachedStep: finalStep,
+        lockedSteps: lockedArr,
+        savedWorkflowSteps: savedArr,
+        historyByStep: {},
+        pageScore: null,
+      };
+      const nextRecords: Record<number, PdfPageRecord> = wasAppending
+        ? { ...pageRecordsRef.current, [targetPageKey]: record }
+        : { [targetPageKey]: record };
+      setPageRecords(nextRecords);
+      pageRecordsRef.current = nextRecords;
+      setActivePdfPageKey(targetPageKey);
+      if (wasAppending && markAllDone) {
+        isAppendingPageRef.current = false;
+        setIsAppendingPage(false);
+        pendingAppendPageKeyRef.current = null;
+        setPendingAppendPageKey(null);
+      }
+      setSession(currentSession);
+      setInitializedSourceKey(currentSourceKey);
+      setHistoryByStep({});
+      clearSelectionStates();
+      const firstSys = currentSession.systems[0]?.id ?? null;
+      setSelectedSystemIds(firstSys ? [firstSys] : []);
+      setAnchorSystemId(firstSys);
+      setLockedSteps(new Set(completedLocked));
+      setSavedWorkflowSteps(new Set(completedSaved));
+      setMaxReachedStep(finalStep);
+    };
+
+    const throwIfCancelled = () => {
+      if (autoDetectCancelRef.current || abortController.signal.aborted) {
+        throw new Error('__AUTO_DETECT_CANCELLED__');
+      }
+    };
+
+    try {
+      // Step 1: Initialize session & detect staff systems
+      currentStepId = 1;
+      updateAutoDetectStepStatus(1, 'running');
+      const initSession = await onInitializeSession();
+      currentSession = {
+        ...initSession,
+        beams: initSession.beams ?? [],
+        rests: initSession.rests ?? [],
+        arcs: initSession.arcs ?? [],
+      };
+      completedLocked.add(1);
+      completedSaved.add(1);
+      completedSaved.add(2);
+      lastCompleted = 1;
+      updateAutoDetectStepStatus(1, 'done');
+      setAutoDetectState((prev) => ({ ...prev, lastCompletedStep: 1 }));
+      throwIfCancelled();
+
+      // Step 2: Staff systems ready from init
+      currentStepId = 2;
+      updateAutoDetectStepStatus(2, 'running');
+      completedLocked.add(2);
+      completedSaved.add(2);
+      lastCompleted = 2;
+      updateAutoDetectStepStatus(2, 'done');
+      setAutoDetectState((prev) => ({ ...prev, lastCompletedStep: 2 }));
+      throwIfCancelled();
+
+      // Steps 3..11: Run server OMR detection in exact manual order
+      const serverStepPlan: Array<{ uiStep: WorkflowStepId; omrSteps: GuidedStepId[] }> = [
+        { uiStep: 3, omrSteps: [2] },       // Barlines
+        { uiStep: 4, omrSteps: [3] },       // Clefs
+        { uiStep: 5, omrSteps: [4] },       // Key signature
+        { uiStep: 6, omrSteps: [5] },       // Time signature
+        { uiStep: 7, omrSteps: [6] },       // Noteheads
+        { uiStep: 8, omrSteps: [7, 8] },    // Note values + chained dots
+        { uiStep: 9, omrSteps: [9] },       // Rests + rest dots
+        { uiStep: 10, omrSteps: [10] },     // Ties & slurs
+        { uiStep: 11, omrSteps: [11] },     // Local accidentals
+      ];
+
+      for (const stage of serverStepPlan) {
+        throwIfCancelled();
+        currentStepId = stage.uiStep;
+        updateAutoDetectStepStatus(stage.uiStep, 'running');
+        for (const omrTarget of stage.omrSteps) {
+          currentSession = await fetchGuidedStepWithSignal(
+            currentSession,
+            omrTarget,
+            abortController.signal
+          );
+          throwIfCancelled();
+        }
+        completedLocked.add(stage.uiStep);
+        completedSaved.add(stage.uiStep);
+        lastCompleted = stage.uiStep;
+        updateAutoDetectStepStatus(stage.uiStep, 'done');
+        setAutoDetectState((prev) => ({ ...prev, lastCompletedStep: stage.uiStep }));
+      }
+
+      // Step 12: Optional chord symbols OCR (non-fatal if no chords or OCR unavailable)
+      throwIfCancelled();
+      currentStepId = 12;
+      updateAutoDetectStepStatus(12, 'running');
+      try {
+        const resp = await fetch('/api/omr/guided/harmonies', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: abortController.signal,
+          body: JSON.stringify({
+            sessionId: currentSession.sessionId,
+            fileBase64: sourceBase64 ?? undefined,
+            mimeType: sourceMimeType ?? undefined,
+            filename: currentSession.filename,
+            systems: currentSession.systems,
+            clefs: currentSession.clefs,
+            keyBoxes: currentSession.keyBoxes,
+            timeSignature: currentSession.timeSignature,
+            timeSignatures: currentSession.timeSignatures,
+            noteheads: currentSession.noteheads,
+            rests: currentSession.rests ?? [],
+            notationMode: currentSession.chordNotationMode ?? 'auto',
+          }),
+        });
+        const data = (await resp.json()) as {
+          harmonies?: GuidedHarmonyItem[];
+          resolvedSearchBands?: Record<string, ChordSearchBand>;
+          error?: string;
+        };
+        if (!resp.ok) {
+          throw new Error(data.error || `HTTP ${resp.status}`);
+        }
+        currentSession = {
+          ...currentSession,
+          harmonies: Array.isArray(data.harmonies) ? data.harmonies : [],
+          harmonySearchBands: data.resolvedSearchBands ?? currentSession.harmonySearchBands,
+        };
+        updateAutoDetectStepStatus(12, 'done');
+      } catch (err) {
+        if (autoDetectCancelRef.current || abortController.signal.aborted) {
+          throw new Error('__AUTO_DETECT_CANCELLED__');
+        }
+        const msg = err instanceof Error ? err.message : 'OCR error';
+        chordWarning = wt.autoDetectChordWarning(msg);
+        updateAutoDetectStepStatus(12, 'warning', msg);
+      }
+
+      completedLocked.add(12);
+      completedSaved.add(12);
+      completedSaved.add(13);
+      lastCompleted = 13;
+
+      commitPartialState(13, true);
+      setAutoDetectState((prev) => ({
+        ...prev,
+        isRunning: false,
+        isCancelling: false,
+        isComplete: true,
+        warningMessage: chordWarning,
+        lastCompletedStep: 13,
+      }));
+      setIsStepLoading(false);
+      autoDetectRunningRef.current = false;
+
+      window.setTimeout(() => {
+        setAutoDetectState((prev) => ({ ...prev, isOpen: false }));
+        setActiveStep(13);
+      }, 450);
+    } catch (err) {
+      const isCancelled =
+        autoDetectCancelRef.current ||
+        abortController.signal.aborted ||
+        (err instanceof Error && err.message === '__AUTO_DETECT_CANCELLED__');
+
+      if (currentSession) {
+        const resumeStep = Math.min(13, Math.max(2, lastCompleted)) as WorkflowStepId;
+        commitPartialState(resumeStep, false);
+        if (wasAppending) {
+          isAppendingPageRef.current = false;
+          setIsAppendingPage(false);
+          pendingAppendPageKeyRef.current = null;
+          setPendingAppendPageKey(null);
+        }
+      }
+
+      if (isCancelled) {
+        updateAutoDetectStepStatus(currentStepId, 'pending');
+        setAutoDetectState((prev) => ({
+          ...prev,
+          isRunning: false,
+          isCancelling: false,
+          errorMessage: wt.autoDetectCancelledMsg,
+          lastCompletedStep: lastCompleted >= 2 ? lastCompleted : null,
+        }));
+      } else {
+        const rawMsg = err instanceof Error ? err.message : 'Unknown error';
+        updateAutoDetectStepStatus(currentStepId, 'error', rawMsg);
+        setAutoDetectState((prev) => ({
+          ...prev,
+          isRunning: false,
+          isCancelling: false,
+          errorMessage: wt.autoDetectFailedAt(currentStepId, rawMsg),
+          lastCompletedStep: lastCompleted >= 2 ? lastCompleted : null,
+        }));
+      }
+      setIsStepLoading(false);
+      autoDetectRunningRef.current = false;
+    } finally {
+      autoDetectAbortRef.current = null;
+    }
+  };
+
   const canClearCurrentStep = useMemo(() => {
     if (isCurrentLocked || isStepLoading) return false;
-    if (activeStep === 1) return Boolean(sourceBase64 || session);
+    if (activeStep === 1) return isAppendingPage ? Boolean(sourceBase64) : Boolean(sourceBase64 || session);
     if (!session || !omrStep) return false;
     if (isHarmonyStep) {
       return (session.harmonies ?? []).length > 0;
@@ -2284,11 +2727,16 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
           (session.rests ?? []).some((r) => getRestVoice(r) !== 1)
         );
     }
-  }, [activeStep, isCurrentLocked, isHarmonyStep, isLyricsStep, isStepLoading, omrStep, session, sourceBase64]);
+  }, [activeStep, isAppendingPage, isCurrentLocked, isHarmonyStep, isLyricsStep, isStepLoading, omrStep, session, sourceBase64]);
 
   const handleClearCurrentStep = () => {
     if (isCurrentLocked || isStepLoading) return;
     if (activeStep === 1) {
+      if (isAppendingPageRef.current) {
+        setStepError(null);
+        onClearSource?.();
+        return;
+      }
       setSession(null);
       setInitializedSourceKey(null);
       setLockedSteps(new Set());
@@ -2543,6 +2991,24 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
 
   const handleBreadcrumbJump = (stepId: WorkflowStepId) => {
     if (stepId > maxReachedStep) return;
+    if (stepId >= 2 && isAppendingPageRef.current) {
+      const keys = Object.keys(pageRecordsRef.current)
+        .map(Number)
+        .sort((a, b) => a - b);
+      const completedKeys = keys.filter((k) => Boolean(pageRecordsRef.current[k]?.pageScore));
+      const restoreKey = completedKeys[completedKeys.length - 1] ?? keys[keys.length - 1];
+      if (restoreKey !== undefined && pageRecordsRef.current[restoreKey]) {
+        switchToSavedPdfPage(restoreKey);
+        if (stepId !== 15 || combinedScore) {
+          setActiveStep(stepId);
+        }
+        return;
+      }
+      isAppendingPageRef.current = false;
+      setIsAppendingPage(false);
+      pendingAppendPageKeyRef.current = null;
+      setPendingAppendPageKey(null);
+    }
     if (stepId >= 2 && !session) return;
     if (stepId === 15 && !combinedScore) return;
     if (stepId === 1 && isCanvasFullscreen) {
@@ -4982,93 +5448,100 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     });
   }, [session]);
 
-  const showPageJumpControl = isMultiPagePdf && processedPageNumbers.length > 0;
+  const showPageJumpControl =
+    processedPageNumbers.length > 0 &&
+    (isMultiPagePdf || processedPageNumbers.length > 1 || isAppendingPage);
 
   const renderBreadcrumbBar = () => (
-    <header className="w-full shrink-0 bg-white border-b border-slate-200 px-3 py-1.5 flex items-center gap-2 relative z-30">
+    <header className="w-full shrink-0 bg-white border-b border-slate-200 px-3 pt-1.5 pb-1 flex items-start gap-2 relative z-30">
+      <div className="h-8 flex items-center pr-1 shrink-0" title="ScoreBridge OMR">
+        <img
+          src="/favicon.svg"
+          alt="ScoreBridge OMR"
+          className="w-5 h-5 rounded-xs shadow-xs"
+        />
+      </div>
+      {showPageJumpControl && (
+        <div
+          className="h-8 flex items-center gap-1.5 pr-2.5 border-r border-slate-200 shrink-0 text-xs"
+          title={wt.processedPdfPagesTitle(processedPageNumbers.join(', '), activePdfPageKey)}
+        >
+          <span className="text-slate-600 font-medium whitespace-nowrap">{wt.pageWord}</span>
+          <input
+            type="number"
+            aria-label={wt.jumpToPageAria}
+            min={1}
+            max={processedPageNumbers.length}
+            value={pageJumpInput}
+            onChange={(e) => setPageJumpInput(e.target.value)}
+            onBlur={commitPageJumpInput}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.currentTarget.blur();
+              }
+            }}
+            className="w-11 h-7 px-1.5 text-center font-mono tabular-nums text-xs bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+          />
+          <span className="font-mono tabular-nums text-slate-500 whitespace-nowrap">
+            /{processedPageNumbers.length}
+          </span>
+        </div>
+      )}
+
       <nav
         ref={breadcrumbNavRef}
         aria-label={wt.workflowAria}
-        className="flex-1 min-w-0 overflow-x-auto py-0.5"
+        className="flex-1 min-w-0 overflow-x-auto pb-0.5"
       >
-        <div className="flex items-center gap-2 min-w-max">
-          {showPageJumpControl && (
-            <div
-              className="flex items-center gap-1.5 pr-2.5 mr-1 border-r border-slate-200 shrink-0 text-xs"
-              title={wt.processedPdfPagesTitle(processedPageNumbers.join(', '), activePdfPageKey)}
-            >
-              <span className="text-slate-600 font-medium">{wt.pageWord}</span>
-              <input
-                type="number"
-                aria-label={wt.jumpToPageAria}
-                min={1}
-                max={processedPageNumbers.length}
-                value={pageJumpInput}
-                onChange={(e) => setPageJumpInput(e.target.value)}
-                onBlur={commitPageJumpInput}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.currentTarget.blur();
-                  }
-                }}
-                className="w-11 px-1.5 py-1 text-center font-mono tabular-nums text-xs bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-              />
-              <span className="font-mono tabular-nums text-slate-500 whitespace-nowrap">
-                /{processedPageNumbers.length}
-              </span>
-            </div>
-          )}
+        <ol className="flex items-center gap-1 min-w-max h-8">
+          {STEPS_META.map((step, idx) => {
+            const isCompleted = lockedSteps.has(step.id);
+            const isActive = activeStep === step.id;
+            const isReachable =
+              step.id <= maxReachedStep &&
+              (step.id === 1 || (step.id === 15 ? combinedScore !== null : session !== null));
 
-          <ol className="flex items-center gap-1 min-w-max">
-            {STEPS_META.map((step, idx) => {
-              const isCompleted = lockedSteps.has(step.id);
-              const isActive = activeStep === step.id;
-              const isReachable =
-                step.id <= maxReachedStep &&
-                (step.id === 1 || (step.id === 15 ? combinedScore !== null : session !== null));
-
-              return (
-                <React.Fragment key={step.id}>
-                  <li>
-                    <button
-                      ref={(el) => {
-                        breadcrumbBtnRefs.current[step.id] = el;
-                      }}
-                      type="button"
-                      disabled={!isReachable || isStepLoading || isSourceLoading || isNextPageLoading}
-                      onClick={() => handleBreadcrumbJump(step.id)}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-                        isActive
-                          ? 'bg-blue-700 text-white'
-                          : isCompleted
-                            ? 'bg-slate-100 text-slate-800 hover:bg-slate-200 cursor-pointer'
-                            : isReachable
-                              ? 'bg-blue-50 text-blue-800 hover:bg-blue-100 cursor-pointer'
-                              : 'text-slate-400 cursor-not-allowed'
-                      }`}
-                    >
-                      <span className="font-mono tabular-nums">{step.id}.</span>
-                      <span>{step.short}</span>
-                      {isCompleted && (
-                        <Check
-                          className={`w-3.5 h-3.5 ${isActive ? 'text-blue-100' : 'text-emerald-600'}`}
-                          aria-label={wt.completedAria}
-                        />
-                      )}
-                    </button>
+            return (
+              <React.Fragment key={step.id}>
+                <li className="flex items-center">
+                  <button
+                    ref={(el) => {
+                      breadcrumbBtnRefs.current[step.id] = el;
+                    }}
+                    type="button"
+                    disabled={!isReachable || isStepLoading || isSourceLoading || isNextPageLoading}
+                    onClick={() => handleBreadcrumbJump(step.id)}
+                    className={`h-8 px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                      isActive
+                        ? 'bg-blue-700 text-white'
+                        : isCompleted
+                          ? 'bg-slate-100 text-slate-800 hover:bg-slate-200 cursor-pointer'
+                          : isReachable
+                            ? 'bg-blue-50 text-blue-800 hover:bg-blue-100 cursor-pointer'
+                            : 'text-slate-400 cursor-not-allowed'
+                    }`}
+                  >
+                    <span className="font-mono tabular-nums">{step.id}.</span>
+                    <span>{step.short}</span>
+                    {isCompleted && (
+                      <Check
+                        className={`w-3.5 h-3.5 ${isActive ? 'text-blue-100' : 'text-emerald-600'}`}
+                        aria-label={wt.completedAria}
+                      />
+                    )}
+                  </button>
+                </li>
+                {idx < STEPS_META.length - 1 && (
+                  <li aria-hidden="true" className="text-slate-300 flex items-center">
+                    <ChevronRight className="w-3.5 h-3.5" />
                   </li>
-                  {idx < STEPS_META.length - 1 && (
-                    <li aria-hidden="true" className="text-slate-300">
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </li>
-                  )}
-                </React.Fragment>
-              );
-            })}
-          </ol>
-        </div>
+                )}
+              </React.Fragment>
+            );
+          })}
+        </ol>
       </nav>
-      {headerEndSlot && <div className="shrink-0 flex items-center">{headerEndSlot}</div>}
+      {headerEndSlot && <div className="shrink-0 h-8 flex items-center">{headerEndSlot}</div>}
     </header>
   );
 
@@ -5083,9 +5556,16 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 flex flex-col">
           <section className="flex-1 min-h-0 w-full bg-white border border-slate-200 rounded-xl p-6 flex flex-col gap-5">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-200">
-            <div>
-              <h2 className="text-lg font-semibold text-slate-900">{stepMeta.title}</h2>
-              <p className="text-sm text-slate-600 mt-1">{stepMeta.subtitle}</p>
+            <div className="flex items-center gap-3">
+              <img
+                src="/favicon.svg"
+                alt="ScoreBridge OMR"
+                className="w-10 h-10 rounded-lg shadow-xs shrink-0"
+              />
+              <div>
+                <h2 className="text-lg font-semibold text-slate-900">{stepMeta.title}</h2>
+                <p className="text-sm text-slate-600 mt-0.5">{stepMeta.subtitle}</p>
+              </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               {SAMPLE_SHEETS.map((sample) => (
@@ -5101,6 +5581,21 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
               ))}
             </div>
           </div>
+
+          {isAppendingPage && (
+            <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-blue-900">
+              <span className="font-medium">
+                {wt.appendModeBanner(pendingAppendPageKey ?? activePdfPageKey)}
+              </span>
+              <button
+                type="button"
+                onClick={handleCancelAppendPage}
+                className="px-3 py-1 rounded-md border border-blue-300 bg-white hover:bg-blue-100 text-blue-800 font-medium whitespace-nowrap cursor-pointer"
+              >
+                {wt.appendModeCancel}
+              </button>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
             <div
@@ -5223,32 +5718,44 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
               </div>
 
               {!isCurrentLocked && (
-                <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled
+                      className="py-2.5 px-3 bg-slate-100 border border-slate-200 text-slate-400 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap cursor-not-allowed"
+                    >
+                      <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                      <span>{wt.back}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!sourceBase64 || isSourceLoading || isStepLoading}
+                      onClick={handleConfirmAndAdvance}
+                      className="py-2.5 px-3 bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 text-white text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      {isStepLoading && !autoDetectState.isOpen ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                          <span>{wt.detecting}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>{wt.next}</span>
+                          <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                        </>
+                      )}
+                    </button>
+                  </div>
                   <button
                     type="button"
-                    disabled
-                    className="py-2.5 px-3 bg-slate-100 border border-slate-200 text-slate-400 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap cursor-not-allowed"
+                    disabled={!sourceBase64 || isSourceLoading || isStepLoading || autoDetectState.isRunning}
+                    onClick={handleRunFullAutoDetect}
+                    title={wt.autoDetectButtonTitle}
+                    className="w-full py-2.5 px-3 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 text-white text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed"
                   >
-                    <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                    <span>{wt.back}</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!sourceBase64 || isSourceLoading || isStepLoading}
-                    onClick={handleConfirmAndAdvance}
-                    className="py-2.5 px-3 bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 text-white text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed"
-                  >
-                    {isStepLoading ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                        <span>{wt.detecting}</span>
-                      </>
-                    ) : (
-                      <>
-                        <span>{wt.next}</span>
-                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                      </>
-                    )}
+                    <Sparkles className="w-4 h-4" aria-hidden="true" />
+                    <span>{wt.autoDetectButton}</span>
                   </button>
                 </div>
               )}
@@ -5308,6 +5815,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 isNextPageLoading={isNextPageLoading}
                 nextPageError={nextPageError}
                 onConfirmNextPdfPage={handleConfirmNextPdfPage}
+                onUploadNextPage={handleUploadNextPage}
               />
             ) : omrStep ? (
               <>
@@ -11163,6 +11671,13 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
           </div>
         </div>
       )}
+
+      <AutoDetectProgressModal
+        state={autoDetectState}
+        onCancel={handleCancelAutoDetect}
+        onClose={handleCloseAutoDetectModal}
+        onOpenLastStep={handleOpenLastAutoDetectStep}
+      />
     </div>
   );
 };

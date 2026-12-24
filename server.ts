@@ -20,6 +20,7 @@ import {
   FIXED_GITHUB_REPO,
   GitHubUpdateCheckError,
 } from './src/utils/githubUpdateChecker.ts';
+import { stripPdfPageSuffix } from './src/utils/musicXmlBuilder.ts';
 import type {
   ChordNotationMode,
   ClefType,
@@ -75,7 +76,7 @@ function resolveAppBuildVersion(): string {
       // Fallback below
     }
   }
-  return '2.3.2';
+  return '2.4.0';
 }
 
 const APP_BUILD_VERSION = resolveAppBuildVersion();
@@ -319,6 +320,16 @@ function sanitizeExportStem(rawTitle: unknown): string {
 const ALLOWED_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/jpg']);
 const MAX_DECODED_IMAGE_BYTES = 20 * 1024 * 1024;
 const UNSAFE_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function sanitizeDisplayFilename(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  // Strip internal PDF page suffix like " (S. 1/1)" BEFORE path.basename so "/" cannot truncate to "1)"
+  const withoutPageSuffix = stripPdfPageSuffix(trimmed);
+  const base = path.basename(withoutPageSuffix.split(/[\\/]/).pop() ?? withoutPageSuffix).trim();
+  return base ? base.slice(0, 200) : undefined;
+}
 
 function decodeValidatedImageBase64(fileBase64: unknown, mimeType: unknown): {
   buffer: Buffer;
@@ -568,7 +579,7 @@ async function startServer() {
       const { buffer, mimeType: safeMime } = decodeValidatedImageBase64(fileBase64, mimeType);
 
       const result = runClassicalOfflineOmr(buffer, safeMime, {
-        filename: typeof filename === 'string' ? path.basename(filename).slice(0, 200) : undefined,
+        filename: sanitizeDisplayFilename(filename),
         clefHint,
         autoQuantize,
         includeDynamics,
@@ -591,10 +602,7 @@ async function startServer() {
       };
 
       const { buffer, mimeType: safeMime } = decodeValidatedImageBase64(fileBase64, mimeType);
-      const safeFilename =
-        typeof filename === 'string' && filename.trim()
-          ? path.basename(filename.trim()).slice(0, 200)
-          : 'Notenblatt';
+      const safeFilename = sanitizeDisplayFilename(filename) ?? 'Notenblatt';
       const session = initGuidedOmrSession(buffer, safeMime, safeFilename);
 
       try {

@@ -9,7 +9,7 @@ Current community builds are **not code-signed** with a commercial certificate. 
 
 ## Portable EXE Settings Are Not Saved Next to the `.exe`
 
-If you placed `ScoreBridgeOMR-Portable-v2.3.2-x64.exe` in a write-protected folder (for example `C:\Program Files`), ScoreBridge OMR automatically falls back to storing `ScoreBridgeOMR-data` inside `%LOCALAPPDATA%\ScoreBridgeOMR\data`. Move the `.exe` to a writable folder (Desktop, Downloads, or USB drive) if you want portable side-by-side storage.
+If you placed `ScoreBridgeOMR-Portable-v2.4.0-x64.exe` in a write-protected folder (for example `C:\Program Files`), ScoreBridge OMR automatically falls back to storing `ScoreBridgeOMR-data` inside `%LOCALAPPDATA%\ScoreBridgeOMR\data`. Move the `.exe` to a writable folder (Desktop, Downloads, or USB drive) if you want portable side-by-side storage.
 
 ## "In MuseScore öffnen" Cannot Find MuseScore
 

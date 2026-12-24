@@ -14,6 +14,7 @@ import {
   PanelRightOpen,
   Play,
   Square,
+  Upload,
 } from 'lucide-react';
 import { getTransposeLabel } from '../data/instruments.ts';
 import type { NoteType, OmrScoreResult, Pitch } from '../types/omr.ts';
@@ -52,6 +53,7 @@ interface ConfirmedScoreWorkspaceProps {
   isNextPageLoading: boolean;
   nextPageError: string | null;
   onConfirmNextPdfPage: (pageNum: number) => void;
+  onUploadNextPage?: () => void;
 }
 
 const NOTE_TYPES_ORDER: NoteType[] = [
@@ -99,6 +101,7 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
   isNextPageLoading,
   nextPageError,
   onConfirmNextPdfPage,
+  onUploadNextPage,
 }) => {
   const uiLanguage = useUiLanguage();
   const wt = getWorkbenchStrings(uiLanguage);
@@ -673,7 +676,7 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
                   <span aria-hidden="true">·</span>
                   <span>{wt.notesRestsLabel(totalNotesCount)}</span>
                 </div>
-                {isMultiPagePdf && sortedProcessedPages.length > 0 && (
+                {isMultiPagePdf && sortedProcessedPages.length > 0 ? (
                   <p className="text-[11px] font-mono text-blue-700 pt-0.5 tabular-nums">
                     {wt.mergedPdfPages(
                       sortedProcessedPages.join(', '),
@@ -681,7 +684,11 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
                       pdfPageCount
                     )}
                   </p>
-                )}
+                ) : sortedProcessedPages.length > 1 ? (
+                  <p className="text-[11px] font-mono text-blue-700 pt-0.5 tabular-nums">
+                    {wt.mergedPagesLabel(sortedProcessedPages.join(', '))}
+                  </p>
+                ) : null}
               </div>
 
               {/* Editable Header Metadata */}
@@ -975,113 +982,137 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
               )}
             </div>
 
-            {/* Multi-Page PDF next page selector */}
-            {isMultiPagePdf && (
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 space-y-3">
-                <div className="space-y-0.5">
-                  <h4 className="text-xs font-semibold text-slate-900">{wt.nextPageTitle}</h4>
-                  <p className="text-[11px] text-slate-600">
-                    {wt.nextPageDesc}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2 text-xs tabular-nums">
-                  <span className="text-slate-600">{wt.pdfPageLabel}</span>
-                  <button
-                    type="button"
-                    disabled={pickerPage <= 1 || isNextPageLoading}
-                    onClick={() => setPickerPage((p) => Math.max(1, p - 1))}
-                    aria-label={wt.prevPdfPageAria}
-                    className="px-2 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-                  >
-                    ‹
-                  </button>
-                  <span className="text-slate-800 font-mono">
-                    {pickerPage} / {pdfPageCount}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={pickerPage >= pdfPageCount || isNextPageLoading}
-                    onClick={() => setPickerPage((p) => Math.min(pdfPageCount, p + 1))}
-                    aria-label={wt.nextPdfPageAria}
-                    className="px-2 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-                  >
-                    ›
-                  </button>
-                </div>
-
-                <div className="relative border border-slate-200 bg-white rounded-md p-2 flex items-center justify-center min-h-[140px] overflow-hidden">
-                  {isThumbLoading ? (
-                    <div className="flex flex-col items-center gap-1.5 text-slate-400 text-[11px]">
-                      <Loader2 className="w-4 h-4 animate-spin text-blue-700" aria-hidden="true" />
-                      <span>{wt.loadingPreview}</span>
-                    </div>
-                  ) : currentThumb ? (
-                    <>
-                      <img
-                        src={currentThumb}
-                        alt={wt.previewAltPage(pickerPage)}
-                        className="max-h-40 w-auto object-contain"
-                      />
-                      {isPickerPageCompleted && (
-                        <div
-                          className="absolute inset-0 flex items-center justify-center pointer-events-none"
-                          aria-label={wt.pageCompletedAria(pickerPage)}
-                        >
-                          <Check
-                            className="w-24 h-24 text-emerald-500/60 drop-shadow-[0_1px_4px_rgba(255,255,255,0.9)]"
-                            strokeWidth={3}
-                            aria-hidden="true"
-                          />
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <span className="text-[11px] text-slate-400">
-                      {thumbError || wt.noPreviewAvailable}
-                    </span>
-                  )}
-                </div>
-
+            {/* Next page selector (always shown for PDFs, 1-page PDFs, and single images) */}
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 space-y-3">
+              <div className="space-y-0.5">
+                <h4 className="text-xs font-semibold text-slate-900">{wt.nextPageTitle}</h4>
                 <p className="text-[11px] text-slate-600">
-                  {isPickerPageCompleted
-                    ? wt.pageStatusCompleted(pickerPage)
-                    : isPickerPageProcessed
-                      ? wt.pageStatusStarted(pickerPage)
-                      : wt.pageStatusNew(pickerPage)}
+                  {isMultiPagePdf ? wt.nextPageDesc : wt.nextPageSingleDesc}
                 </p>
-
-                {nextPageError && (
-                  <p className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded p-2">
-                    {nextPageError}
-                  </p>
-                )}
-
-                <button
-                  type="button"
-                  disabled={isNextPageLoading}
-                  onClick={() => onConfirmNextPdfPage(pickerPage)}
-                  className="w-full py-2.5 px-3 bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 text-white text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed"
-                >
-                  {isNextPageLoading ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                      <span>{wt.preparingPage(pickerPage)}</span>
-                    </>
-                  ) : isPickerPageProcessed ? (
-                    <>
-                      <span>{wt.openPage(pickerPage)}</span>
-                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                    </>
-                  ) : (
-                    <>
-                      <span>{wt.confirmStartPage(pickerPage)}</span>
-                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                    </>
-                  )}
-                </button>
               </div>
-            )}
+
+              {isMultiPagePdf && (
+                <>
+                  <div className="flex items-center gap-2 text-xs tabular-nums">
+                    <span className="text-slate-600">{wt.pdfPageLabel}</span>
+                    <button
+                      type="button"
+                      disabled={pickerPage <= 1 || isNextPageLoading}
+                      onClick={() => setPickerPage((p) => Math.max(1, p - 1))}
+                      aria-label={wt.prevPdfPageAria}
+                      className="px-2 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      ‹
+                    </button>
+                    <span className="text-slate-800 font-mono">
+                      {pickerPage} / {pdfPageCount}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={pickerPage >= pdfPageCount || isNextPageLoading}
+                      onClick={() => setPickerPage((p) => Math.min(pdfPageCount, p + 1))}
+                      aria-label={wt.nextPdfPageAria}
+                      className="px-2 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      ›
+                    </button>
+                  </div>
+
+                  <div className="relative border border-slate-200 bg-white rounded-md p-2 flex items-center justify-center min-h-[140px] overflow-hidden">
+                    {isThumbLoading ? (
+                      <div className="flex flex-col items-center gap-1.5 text-slate-400 text-[11px]">
+                        <Loader2 className="w-4 h-4 animate-spin text-blue-700" aria-hidden="true" />
+                        <span>{wt.loadingPreview}</span>
+                      </div>
+                    ) : currentThumb ? (
+                      <>
+                        <img
+                          src={currentThumb}
+                          alt={wt.previewAltPage(pickerPage)}
+                          className="max-h-40 w-auto object-contain"
+                        />
+                        {isPickerPageCompleted && (
+                          <div
+                            className="absolute inset-0 flex items-center justify-center pointer-events-none"
+                            aria-label={wt.pageCompletedAria(pickerPage)}
+                          >
+                            <Check
+                              className="w-24 h-24 text-emerald-500/60 drop-shadow-[0_1px_4px_rgba(255,255,255,0.9)]"
+                              strokeWidth={3}
+                              aria-hidden="true"
+                            />
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-[11px] text-slate-400">
+                        {thumbError || wt.noPreviewAvailable}
+                      </span>
+                    )}
+                  </div>
+
+                  <p className="text-[11px] text-slate-600">
+                    {isPickerPageCompleted
+                      ? wt.pageStatusCompleted(pickerPage)
+                      : isPickerPageProcessed
+                        ? wt.pageStatusStarted(pickerPage)
+                        : wt.pageStatusNew(pickerPage)}
+                  </p>
+
+                  {nextPageError && (
+                    <p className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded p-2">
+                      {nextPageError}
+                    </p>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={isNextPageLoading}
+                    onClick={() => onConfirmNextPdfPage(pickerPage)}
+                    className="w-full py-2.5 px-3 bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 text-white text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    {isNextPageLoading ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                        <span>{wt.preparingPage(pickerPage)}</span>
+                      </>
+                    ) : isPickerPageProcessed ? (
+                      <>
+                        <span>{wt.openPage(pickerPage)}</span>
+                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                      </>
+                    ) : (
+                      <>
+                        <span>{wt.confirmStartPage(pickerPage)}</span>
+                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                      </>
+                    )}
+                  </button>
+                </>
+              )}
+
+              {onUploadNextPage && (
+                <div className={isMultiPagePdf ? 'pt-2.5 border-t border-slate-200 space-y-1.5' : 'space-y-1.5'}>
+                  {isMultiPagePdf && (
+                    <p className="text-[11px] text-slate-500">{wt.orSelectExistingPdfPage}</p>
+                  )}
+                  <button
+                    type="button"
+                    disabled={isNextPageLoading}
+                    onClick={onUploadNextPage}
+                    title={wt.uploadNextPageHint}
+                    className={`w-full py-2.5 px-3 text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed ${
+                      isMultiPagePdf
+                        ? 'bg-white hover:bg-slate-100 border border-slate-300 text-slate-800'
+                        : 'bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 text-white'
+                    }`}
+                  >
+                    <Upload className="w-4 h-4" aria-hidden="true" />
+                    <span>{wt.uploadNextPageButton}</span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </aside>
       )}
