@@ -1,7 +1,11 @@
 import { PNG } from 'pngjs';
 import jpeg from 'jpeg-js';
 import type { ClefType, NoteType, OmrMeasure, OmrNote, OmrScoreResult, Pitch } from '../types/omr.ts';
-import { buildMusicXml, noteTypeToBeats } from '../utils/musicXmlBuilder.ts';
+import {
+  buildMusicXml,
+  deriveDefaultTitleFromFilename,
+  noteTypeToBeats,
+} from '../utils/musicXmlBuilder.ts';
 
 interface DecodedImage {
   width: number;
@@ -1559,13 +1563,15 @@ export function runClassicalOfflineOmr(
     }
   }
 
-  const cleanTitle = (options.filename || 'Offline-Erkennung')
-    .replace(/\.[^.]+$/, '')
-    .replace(/[_-]+/g, ' ');
+  const cleanTitle = deriveDefaultTitleFromFilename(options.filename);
 
   const scoreData = {
-    title: cleanTitle || 'Offline-Erkennung',
-    composer: 'Lokal erkannt (Classical CV v2)',
+    title: cleanTitle,
+    subtitle: '',
+    composer: '',
+    lyricist: '',
+    arranger: '',
+    copyright: '',
     tempoBpm: 112,
     keyFifths: headerInfo.keyFifths,
     timeBeats: headerInfo.timeBeats,

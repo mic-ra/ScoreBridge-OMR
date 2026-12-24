@@ -37,7 +37,11 @@ import {
   resolveEffectiveChordNotation,
 } from './chordSymbolParser.ts';
 import { formatLyricRowLabel } from './lyricSyllableParser.ts';
-import { buildMusicXml, noteTypeToBeats } from './musicXmlBuilder.ts';
+import {
+  buildMusicXml,
+  deriveDefaultTitleFromFilename,
+  noteTypeToBeats,
+} from './musicXmlBuilder.ts';
 
 const STEPS: Pitch['step'][] = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
 const SHARP_ORDER: Pitch['step'][] = ['F', 'C', 'G', 'D', 'A', 'E', 'B'];
@@ -1510,9 +1514,7 @@ export function buildFinalScoreFromGuided(params: {
   const buckets = groupOrderedAccolades(systems);
   const orderedSystems = buckets.flatMap((b) => b.systems);
 
-  const cleanTitle = (filename || 'Geführte Offline-Erkennung')
-    .replace(/\.[^.]+$/, '')
-    .replace(/[_-]+/g, ' ');
+  const cleanTitle = deriveDefaultTitleFromFilename(filename);
 
   let measures: OmrMeasure[] = [];
   let parts: OmrScorePart[] | undefined;
@@ -1974,8 +1976,12 @@ export function buildFinalScoreFromGuided(params: {
   const initialTimeBeats = measures[0]?.timeBeats ?? timeSignature.beats;
   const initialTimeBeatType = measures[0]?.timeBeatType ?? timeSignature.beatType;
   const scoreBase = {
-    title: cleanTitle || 'Geführte Offline-Erkennung',
-    composer: 'Geführter Offline-Workflow (16 Schritte)',
+    title: cleanTitle,
+    subtitle: '',
+    composer: '',
+    lyricist: '',
+    arranger: '',
+    copyright: '',
     tempoBpm: params.tempoBpm ?? 108,
     keyFifths,
     timeBeats: initialTimeBeats,

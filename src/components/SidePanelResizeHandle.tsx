@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useUiLanguage } from '../context/UiLanguageContext.tsx';
+import { getWorkbenchStrings } from '../utils/i18n.ts';
 
 export const DEFAULT_SIDE_PANEL_WIDTH = 360;
 export const MIN_SIDE_PANEL_WIDTH = 280;
@@ -154,17 +156,19 @@ export const SidePanelResizeHandle: React.FC<SidePanelResizeHandleProps> = ({
   onDoubleClick,
   onKeyDown,
 }) => {
+  const uiLanguage = useUiLanguage();
+  const wt = getWorkbenchStrings(uiLanguage);
   const maxAllowed = getMaxAllowedSidePanelWidth();
   return (
     <div
       role="separator"
       tabIndex={0}
       aria-orientation="vertical"
-      aria-label="Breite des rechten Seitenpanels per Ziehen anpassen"
+      aria-label={wt.resizeHandleAria}
       aria-valuemin={MIN_SIDE_PANEL_WIDTH}
       aria-valuemax={maxAllowed}
       aria-valuenow={width}
-      title="Ziehen zum Anpassen der Breite (Doppelklick für Standardbreite)"
+      title={wt.resizeHandleTitle}
       onPointerDown={onPointerDown}
       onDoubleClick={onDoubleClick}
       onKeyDown={onKeyDown}

@@ -406,17 +406,9 @@ ${attributesBlock}${startBarlineXml}${notesBlock}${barlineEnd}
     .join('\n');
 }
 
-export function buildMusicXml(score: {
-  title: string;
-  composer: string;
-  tempoBpm: number;
-  keyFifths: number;
-  timeBeats: number;
-  timeBeatType: number;
-  clef: ClefType;
-  measures: OmrMeasure[];
-  parts?: OmrScorePart[];
-}): string {
+export function buildMusicXml(
+  score: Omit<OmrScoreResult, 'musicXml' | 'diagnostics' | 'sourceFilename'>
+): string {
   const parts: OmrScorePart[] =
     score.parts && score.parts.length > 0
       ? score.parts
@@ -502,18 +494,46 @@ export function buildMusicXml(score: {
     })
     .join('\n');
 
+  const titleText = (score.title ?? '').trim();
+  const subtitleText = (score.subtitle ?? '').trim();
+  const composerText = (score.composer ?? '').trim();
+  const lyricistText = (score.lyricist ?? '').trim();
+  const arrangerText = (score.arranger ?? '').trim();
+  const copyrightText = (score.copyright ?? '').trim();
+
+  const headerLines: string[] = [];
+  if (titleText) {
+    headerLines.push('  <work>', `    <work-title>${escapeXml(titleText)}</work-title>`, '  </work>');
+  }
+  if (subtitleText) {
+    headerLines.push(`  <movement-title>${escapeXml(subtitleText)}</movement-title>`);
+  }
+
+  const identificationLines: string[] = [];
+  if (composerText) {
+    identificationLines.push(`    <creator type="composer">${escapeXml(composerText)}</creator>`);
+  }
+  if (lyricistText) {
+    identificationLines.push(`    <creator type="lyricist">${escapeXml(lyricistText)}</creator>`);
+  }
+  if (arrangerText) {
+    identificationLines.push(`    <creator type="arranger">${escapeXml(arrangerText)}</creator>`);
+  }
+  if (copyrightText) {
+    identificationLines.push(`    <rights>${escapeXml(copyrightText)}</rights>`);
+  }
+  identificationLines.push(
+    '    <encoding>',
+    '      <software>ScoreBridge OMR</software>',
+    `      <encoding-date>${new Date().toISOString().slice(0, 10)}</encoding-date>`,
+    '    </encoding>'
+  );
+
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">
 <score-partwise version="4.0">
-  <work>
-    <work-title>${escapeXml(score.title || 'Erkannte Partitur')}</work-title>
-  </work>
-  <identification>
-    <creator type="composer">${escapeXml(score.composer || 'Unbekannt')}</creator>
-    <encoding>
-      <software>ScoreBridge OMR Plugin for MuseScore</software>
-      <encoding-date>${new Date().toISOString().slice(0, 10)}</encoding-date>
-    </encoding>
+${headerLines.length > 0 ? headerLines.join('\n') + '\n' : ''}  <identification>
+${identificationLines.join('\n')}
   </identification>
   <part-list>
 ${partListLines.join('\n')}
@@ -523,7 +543,27 @@ ${partsXml}
 `;
 }
 
-export function formatKeySignatureLabel(fifths: number): string {
+export function formatKeySignatureLabel(fifths: number, lang: 'en' | 'de' = 'de'): string {
+  if (lang === 'en') {
+    const enMap: Record<number, string> = {
+      [-7]: 'C♭ major / A♭ minor (7♭)',
+      [-6]: 'G♭ major / E♭ minor (6♭)',
+      [-5]: 'D♭ major / B♭ minor (5♭)',
+      [-4]: 'A♭ major / F minor (4♭)',
+      [-3]: 'E♭ major / C minor (3♭)',
+      [-2]: 'B♭ major / G minor (2♭)',
+      [-1]: 'F major / D minor (1♭)',
+      0: 'C major / A minor (0 accidentals)',
+      1: 'G major / E minor (1♯)',
+      2: 'D major / B minor (2♯)',
+      3: 'A major / F♯ minor (3♯)',
+      4: 'E major / C♯ minor (4♯)',
+      5: 'B major / G♯ minor (5♯)',
+      6: 'F♯ major / D♯ minor (6♯)',
+      7: 'C♯ major / A♯ minor (7♯)',
+    };
+    return enMap[fifths] ?? `${fifths} accidentals`;
+  }
   const map: Record<number, string> = {
     [-7]: 'Ces-Dur / as-Moll (7 b)',
     [-6]: 'Ges-Dur / es-Moll (6 b)',
@@ -552,7 +592,13 @@ export function rebuildScoreWithMusicXml(score: OmrScoreResult): OmrScoreResult 
 }
 
 export function stripPdfPageSuffix(name: string): string {
-  return name.replace(/\s*\(S\.\s*\d+\s*\/\s*\d+\)\s*$/i, '').trim();
+  return name.replace(/\s*\(S\.\s*\d+(?:\s*\/\s*\d+|(?:\s*,\s*\d+)*)\)\s*$/i, '').trim();
+}
+
+export function deriveDefaultTitleFromFilename(filename?: string | null): string {
+  const withoutPageSuffix = stripPdfPageSuffix((filename ?? '').trim());
+  const baseName = withoutPageSuffix.split(/[\\/]/).pop() ?? withoutPageSuffix;
+  return baseName.replace(/\.[^.]+$/, '').trim();
 }
 
 function getEffectiveParts(score: OmrScoreResult): OmrScorePart[] {
@@ -583,9 +629,9 @@ export function mergeOmrScores(
   }
 
   const first = sorted[0].score;
-  const pageNumbers = sorted.map((e) => e.pdfPage);
-  const rawTitle = baseTitle ? stripPdfPageSuffix(baseTitle) : stripPdfPageSuffix(first.title);
-  const combinedTitle = `${rawTitle || first.title} (S. ${pageNumbers.join(', ')})`;
+  const rawTitle = baseTitle ? stripPdfPageSuffix(baseTitle) : stripPdfPageSuffix(first.sourceFilename || first.title);
+  const firstTitle = (first.title ?? '').trim();
+  const combinedTitle = firstTitle || deriveDefaultTitleFromFilename(baseTitle || first.sourceFilename);
 
   const firstParts = getEffectiveParts(first);
   const hasAnyMultiParts = sorted.some((e) => {

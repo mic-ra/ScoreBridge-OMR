@@ -119,7 +119,11 @@ export interface OmrScorePart {
 
 export interface OmrScoreResult {
   title: string;
+  subtitle?: string;
   composer: string;
+  lyricist?: string;
+  arranger?: string;
+  copyright?: string;
   tempoBpm: number;
   keyFifths: number; // -7..+7 (0 = C major, 1 = G major, -1 = F major)
   timeBeats: number;

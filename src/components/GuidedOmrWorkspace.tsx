@@ -98,6 +98,14 @@ import {
   parseTransposePresetKey,
 } from '../data/instruments.ts';
 import { SAMPLE_SHEETS } from '../utils/sampleSheets.ts';
+import { useUiLanguage } from '../context/UiLanguageContext.tsx';
+import {
+  getBarlineLabels,
+  getClefOptions,
+  getNoteTypeLabels,
+  getStepsMeta,
+  getWorkbenchStrings,
+} from '../utils/i18n.ts';
 import { ConfirmedScoreWorkspace } from './ConfirmedScoreWorkspace.tsx';
 import { InstrumentCombobox } from './InstrumentCombobox.tsx';
 import {
@@ -153,132 +161,6 @@ interface GuidedOmrWorkspaceProps {
   onClearScore: () => void;
   onClearSource?: () => void;
 }
-
-const STEPS_META: { id: WorkflowStepId; short: string; title: string; subtitle: string }[] = [
-  {
-    id: 1,
-    short: 'Upload',
-    title: 'Schritt 1: Notenblatt oder PDF hochladen',
-    subtitle:
-      'Vollständig lokale Bilderkennung ohne KI-Modelle oder Internetverbindung. Wähle ein Notenblatt-Bild, eine PDF-Seite oder eine Beispiel-Partitur und bestätige zum Start.',
-  },
-  {
-    id: 2,
-    short: 'Notenlinien',
-    title: 'Schritt 2: Notenlinien prüfen & anpassen',
-    subtitle:
-      'Verschiebe Anfangs- und Endpunkte der 5er-Zeilen beliebig, füge übersehene Zeilen hinzu, prüfe Akkoladen-Klammern und wähle erkannte Instrumentennamen per Combobox.',
-  },
-  {
-    id: 3,
-    short: 'Taktstriche',
-    title: 'Schritt 3: Taktstriche, Wiederholungen & Endzeichen',
-    subtitle:
-      'Verschiebe erkannte Taktstriche entlang der Notenzeile, wechsle zwischen Taktstrich/Wiederholung/Endzeichen oder ergänze fehlende.',
-  },
-  {
-    id: 4,
-    short: 'Notenschlüssel',
-    title: 'Schritt 4: Notenschlüssel erkennen & korrigieren',
-    subtitle:
-      'Prüfe den erkannten Notenschlüssel je Notenzeile (Violin-, Bass- oder Altschlüssel). Bestätigte Schlüssel werden ab Schritt 7 bei der Noten- und Pausenerkennung ausgeblendet.',
-  },
-  {
-    id: 5,
-    short: 'Tonart',
-    title: 'Schritt 5: Tonart (Generalvorzeichen)',
-    subtitle:
-      'Prüfe die Generalvorzeichen je Notenzeile/System. Bestätigte Tonart-Vorzeichen werden vor Notenköpfen und Pausen ausgeblendet, damit sie nicht als Noten oder lokale Vorzeichen fehlinterpretiert werden.',
-  },
-  {
-    id: 6,
-    short: 'Taktangabe',
-    title: 'Schritt 6: Taktangabe & Taktart',
-    subtitle:
-      'Prüfe die erkannte Taktangabe am Zeilenanfang oder passe Zähler und Nenner an. Die erkannte Taktangabe wird bei der nachfolgenden Noten- und Pausenerkennung ausgespart.',
-  },
-  {
-    id: 7,
-    short: 'Notenköpfe',
-    title: 'Schritt 7: Notenköpfe erkennen & korrigieren',
-    subtitle:
-      'Verschiebe Notenköpfe innerhalb der Notenzeile oder füge Noten hinzu/entferne sie. Schlüssel, Tonart und Taktangabe bleiben dabei maskiert; Füllung und Notenwert folgen in Schritt 8.',
-  },
-  {
-    id: 8,
-    short: 'Notenwert',
-    title: 'Schritt 8: Notenwert & Punktierungen',
-    subtitle:
-      'Prüfe Füllung, Notenwert (1/1–1/64), Punktierungen, Notenbalken und Stimmen (1–4) gemeinsam. So werden gestapelte Punkte bei zweistimmigen Noten in Schritt 9 nicht als Pausen fehlinterpretiert.',
-  },
-  {
-    id: 9,
-    short: 'Pausen',
-    title: 'Schritt 9: Pausen (inkl. Pausen-Punktierungen)',
-    subtitle:
-      'Erkennt Pausen und im selben Schritt deren Punktierungen. Schlüssel, Tonart, Taktangabe und bereits punktierte Notenköpfe werden dabei ausgespart.',
-  },
-  {
-    id: 10,
-    short: 'Bögen',
-    title: 'Schritt 10: Halte- & Bindebögen erkennen',
-    subtitle:
-      'Prüfe erkannte Halte- und Bindebögen, passe die Bogenwölbung per Griff an oder ergänze Bögen im „+“-Modus per Klick (zur nächsten Note) bzw. Ziehen (über mehrere Noten).',
-  },
-  {
-    id: 11,
-    short: 'Vorzeichen',
-    title: 'Schritt 11: Lokale Vorzeichen an Einzelnoten',
-    subtitle:
-      'Prüfe lokale Versetzungszeichen (♯, ♭, ♮) an einzelnen Notenköpfen per Auswahl oder „+“-Werkzeug für die endgültige Tonhöhe.',
-  },
-  {
-    id: 12,
-    short: 'Akkorde',
-    title: 'Schritt 12: Akkordsymbole erkennen (optional)',
-    subtitle:
-      'Erkennt Akkordsymbole in DE (H/B) und EN (B/Bb) automatisch oberhalb der Notenzeilen — auch über Fingersätzen/Zahlen. Bei Bedarf lässt sich der Suchbereich manuell per Maus anpassen.',
-  },
-  {
-    id: 13,
-    short: 'Kontrolle',
-    title: 'Schritt 13: Takte, Stimmen & Endkontrolle',
-    subtitle:
-      'Prüfe jeden Takt pro Stimme auf korrekte Schlagzahlen, korrigiere Kopfdaten sowie Akkordsymbole direkt und prüfe anschließend optional Liedtexte.',
-  },
-  {
-    id: 14,
-    short: 'Liedtext',
-    title: 'Schritt 14: Liedtext erkennen (optional)',
-    subtitle:
-      'Erkennt Liedtexte und mehrstrophige Textzeilen offline als Tabelle unterhalb der Noten. Texteingabe erfolgt direkt inline je Zelle; Zeilen, Strophen und Wiederholungen werden im Menü gesteuert.',
-  },
-  {
-    id: 15,
-    short: 'Partitur',
-    title: 'Schritt 15: Bestätigte Partitur',
-    subtitle:
-      'Prüfe die fertige Partitur, spiele sie ab, exportiere MusicXML oder wähle bei mehrseitigen PDFs die nächste Seite.',
-  },
-];
-
-const BARLINE_LABELS: Record<BarlineKind, string> = {
-  single: 'Einfacher Taktstrich (|)',
-  double: 'Doppeltaktstrich (||)',
-  final: 'Schlussstrich / Endzeichen (|])',
-  'repeat-start': 'Wiederholung Anfang (|:)',
-  'repeat-end': 'Wiederholung Ende (:|)',
-};
-
-const NOTE_TYPE_DE: Record<string, string> = {
-  whole: 'Ganze (1/1)',
-  half: 'Halbe (1/2)',
-  quarter: 'Viertel (1/4)',
-  eighth: 'Achtel (1/8)',
-  '16th': 'Sechzehntel (1/16)',
-  '32nd': 'Zweiunddreißigstel (1/32)',
-  '64th': 'Vierundsechzigstel (1/64)',
-};
 
 type GuidedEditableSnapshot = Pick<
   GuidedOmrSessionState,
@@ -432,12 +314,6 @@ function pickNextIdAfterRemoval(
   return orderedRemaining[0];
 }
 
-const CLEF_OPTIONS: Array<{ value: ClefType; label: string; shortLabel: string }> = [
-  { value: 'treble', label: 'Violinschlüssel (G)', shortLabel: 'Violin' },
-  { value: 'bass', label: 'Bassschlüssel (F)', shortLabel: 'Bass' },
-  { value: 'alto', label: 'Altschlüssel (C)', shortLabel: 'Alt' },
-];
-
 const ClefSvgIcon: React.FC<{ clef: ClefType; className?: string }> = ({
   clef,
   className = 'w-4 h-5',
@@ -499,7 +375,10 @@ const ClefIconBar: React.FC<ClefIconBarProps> = ({
   compact = false,
   ariaLabel,
   onChange,
-}) => (
+}) => {
+  const uiLanguage = useUiLanguage();
+  const clefOptions = getClefOptions(uiLanguage);
+  return (
   <div
     role="group"
     aria-label={ariaLabel}
@@ -507,7 +386,7 @@ const ClefIconBar: React.FC<ClefIconBarProps> = ({
       compact ? 'gap-0.5 shrink-0' : 'w-full grid grid-cols-3 gap-0.5'
     }`}
   >
-    {CLEF_OPTIONS.map((opt) => {
+    {clefOptions.map((opt) => {
       const active = value === opt.value;
       return (
         <button
@@ -535,7 +414,8 @@ const ClefIconBar: React.FC<ClefIconBarProps> = ({
       );
     })}
   </div>
-);
+  );
+};
 
 const AccidentalSvgIcon: React.FC<{ kind: 'sharp' | 'flat'; className?: string }> = ({
   kind,
@@ -689,6 +569,11 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
   onClearScore,
   onClearSource,
 }) => {
+  const uiLanguage = useUiLanguage();
+  const wt = getWorkbenchStrings(uiLanguage);
+  const STEPS_META = useMemo(() => getStepsMeta(uiLanguage), [uiLanguage]);
+  const BARLINE_LABELS = useMemo(() => getBarlineLabels(uiLanguage), [uiLanguage]);
+  const NOTE_TYPE_DE = useMemo(() => getNoteTypeLabels(uiLanguage), [uiLanguage]);
   const [session, setSession] = useState<GuidedOmrSessionState | null>(null);
   const sessionRef = useRef<GuidedOmrSessionState | null>(null);
   sessionRef.current = session;
@@ -1924,17 +1809,30 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
   const handleScoreEditedInStep13 = (nextScore: OmrScoreResult) => {
     setCombinedScore(nextScore);
     onScoreConfirmed(nextScore);
-    // Keep single-page record in sync if only one completed page exists
-    if (completedPdfPages.length <= 1 && isMultiPagePdf) {
-      setPageRecords((prev) => {
-        const key = completedPdfPages[0] ?? activePdfPageKey;
-        const existing = prev[key];
-        if (!existing) return prev;
-        const next = { ...prev, [key]: { ...existing, pageScore: nextScore } };
-        pageRecordsRef.current = next;
-        return next;
-      });
-    }
+    if (!isMultiPagePdf) return;
+    setPageRecords((prev) => {
+      const sortedCompleted = [...completedPdfPages].sort((a, b) => a - b);
+      const firstKey = sortedCompleted[0] ?? activePdfPageKey;
+      const existing = prev[firstKey];
+      if (!existing) return prev;
+      const updatedFirstScore: OmrScoreResult =
+        sortedCompleted.length <= 1
+          ? nextScore
+          : existing.pageScore
+            ? {
+                ...existing.pageScore,
+                title: nextScore.title,
+                subtitle: nextScore.subtitle,
+                composer: nextScore.composer,
+                lyricist: nextScore.lyricist,
+                arranger: nextScore.arranger,
+                copyright: nextScore.copyright,
+              }
+            : nextScore;
+      const next = { ...prev, [firstKey]: { ...existing, pageScore: updatedFirstScore } };
+      pageRecordsRef.current = next;
+      return next;
+    });
   };
 
   const clearSelectionStates = () => {
@@ -5090,19 +4988,19 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     <header className="w-full shrink-0 bg-white border-b border-slate-200 px-3 py-1.5 flex items-center gap-2 relative z-30">
       <nav
         ref={breadcrumbNavRef}
-        aria-label="Geführter Erkennungs-Workflow"
+        aria-label={wt.workflowAria}
         className="flex-1 min-w-0 overflow-x-auto py-0.5"
       >
         <div className="flex items-center gap-2 min-w-max">
           {showPageJumpControl && (
             <div
               className="flex items-center gap-1.5 pr-2.5 mr-1 border-r border-slate-200 shrink-0 text-xs"
-              title={`Bearbeitete PDF-Seiten: ${processedPageNumbers.join(', ')} (aktuelle PDF-Seite: ${activePdfPageKey})`}
+              title={wt.processedPdfPagesTitle(processedPageNumbers.join(', '), activePdfPageKey)}
             >
-              <span className="text-slate-600 font-medium">Seite</span>
+              <span className="text-slate-600 font-medium">{wt.pageWord}</span>
               <input
                 type="number"
-                aria-label="Zur bearbeiteten Seite springen"
+                aria-label={wt.jumpToPageAria}
                 min={1}
                 max={processedPageNumbers.length}
                 value={pageJumpInput}
@@ -5154,7 +5052,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                       {isCompleted && (
                         <Check
                           className={`w-3.5 h-3.5 ${isActive ? 'text-blue-100' : 'text-emerald-600'}`}
-                          aria-label="Abgeschlossen"
+                          aria-label={wt.completedAria}
                         />
                       )}
                     </button>
@@ -5198,7 +5096,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   onClick={() => onSelectSample(sample.id)}
                   className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
                 >
-                  Beispiel testen: {sample.title.split('(')[0].trim()}
+                  {wt.trySamplePrefix} {sample.title.split('(')[0].trim()}
                 </button>
               ))}
             </div>
@@ -5234,16 +5132,16 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
               {isSourceLoading ? (
                 <>
                   <Loader2 className="w-6 h-6 text-blue-700 animate-spin mb-2" aria-hidden="true" />
-                  <p className="text-sm font-medium text-slate-900">Datei wird lokal vorbereitet…</p>
+                  <p className="text-sm font-medium text-slate-900">{wt.preparingFile}</p>
                 </>
               ) : (
                 <>
                   <Upload className="w-6 h-6 text-blue-700 mb-2" aria-hidden="true" />
                   <p className="text-sm font-medium text-slate-900">
-                    Notenblatt-Bild oder PDF hier ablegen oder Datei auswählen
+                    {wt.dropzoneTitle}
                   </p>
                   <p className="text-xs text-slate-500 mt-1">
-                    PNG, JPG, WEBP und mehrseitige PDFs · 100 % lokale Verarbeitung
+                    {wt.dropzoneSubtitle}
                   </p>
                 </>
               )}
@@ -5253,9 +5151,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="space-y-1 min-w-0">
-                    <p className="text-xs font-semibold text-slate-700">Aktive Quelle</p>
+                    <p className="text-xs font-semibold text-slate-700">{wt.activeSource}</p>
                     <p className="text-xs font-mono text-slate-800 truncate">
-                      {sourceFilename || 'Noch keine Datei geladen'}
+                      {sourceFilename || wt.noFileLoaded}
                     </p>
                   </div>
                   {!isCurrentLocked && (
@@ -5263,18 +5161,18 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                       type="button"
                       disabled={!canClearCurrentStep}
                       onClick={handleClearCurrentStep}
-                      title="Alle Inhalte dieses Schritts entfernen"
+                      title={wt.clearAllTitle}
                       className="text-[11px] font-medium text-red-700 hover:text-red-800 disabled:text-slate-300 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed shrink-0"
                     >
                       <Trash2 className="w-3 h-3" aria-hidden="true" />
-                      <span>Alle entfernen</span>
+                      <span>{wt.clearAll}</span>
                     </button>
                   )}
                 </div>
 
                 {pdfFile && pdfPageCount > 1 && (
                   <div className="flex items-center gap-2 text-xs tabular-nums">
-                    <span className="text-slate-600">PDF-Seite:</span>
+                    <span className="text-slate-600">{wt.pdfPageLabel}</span>
                     <button
                       type="button"
                       disabled={isCurrentLocked || pdfPage <= 1 || isSourceLoading || isStepLoading}
@@ -5301,13 +5199,13 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   <div className="relative border border-slate-200 bg-white rounded-md p-2 flex items-center justify-center overflow-hidden">
                     <img
                       src={sourceBase64}
-                      alt="Vorschau der hochgeladenen Notenvorlage"
+                      alt={wt.previewAlt}
                       className="max-h-40 w-auto object-contain"
                     />
                     {isMultiPagePdf && completedPdfPages.includes(pdfPage) && (
                       <div
                         className="absolute inset-0 flex items-center justify-center pointer-events-none"
-                        aria-label={`Seite ${pdfPage} bereits abgeschlossen`}
+                        aria-label={wt.pageCompletedAria(pdfPage)}
                       >
                         <Check
                           className="w-24 h-24 text-emerald-500/60 drop-shadow-[0_1px_4px_rgba(255,255,255,0.9)]"
@@ -5319,7 +5217,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   </div>
                 ) : (
                   <div className="border border-slate-200 bg-white/70 rounded-md h-32 flex items-center justify-center text-xs text-slate-400">
-                    Vorschau erscheint nach Dateiauswahl
+                    {wt.previewPlaceholder}
                   </div>
                 )}
               </div>
@@ -5332,7 +5230,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                     className="py-2.5 px-3 bg-slate-100 border border-slate-200 text-slate-400 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap cursor-not-allowed"
                   >
                     <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                    <span>zurück</span>
+                    <span>{wt.back}</span>
                   </button>
                   <button
                     type="button"
@@ -5343,11 +5241,11 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                     {isStepLoading ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                        <span>Erkennen…</span>
+                        <span>{wt.detecting}</span>
                       </>
                     ) : (
                       <>
-                        <span>weiter</span>
+                        <span>{wt.next}</span>
                         <ArrowRight className="w-4 h-4" aria-hidden="true" />
                       </>
                     )}
@@ -5364,7 +5262,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
             >
               <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" aria-hidden="true" />
               <div>
-                <p className="font-semibold">Verarbeitung fehlgeschlagen</p>
+                <p className="font-semibold">
+                  {uiLanguage === 'de' ? 'Verarbeitung fehlgeschlagen' : 'Processing failed'}
+                </p>
                 <p className="text-red-700 mt-0.5">{sourceError || stepError}</p>
               </div>
             </div>
@@ -6192,13 +6092,13 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
               />
               <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
                 <span className="text-xs font-semibold text-slate-800 truncate">
-                  Schritt {activeStep}: {stepMeta.short}
+                  {wt.stepWord} {activeStep}: {stepMeta.short}
                 </span>
                 <button
                   type="button"
                   onClick={() => setIsFullscreenPanelOpen(false)}
-                  title="Schritt-Menü einklappen"
-                  aria-label="Schritt-Menü einklappen"
+                  title={wt.collapsePanel}
+                  aria-label={wt.collapsePanel}
                   className="p-1 rounded text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 cursor-pointer transition-colors"
                 >
                   <PanelRightClose className="w-4 h-4" aria-hidden="true" />
@@ -6214,22 +6114,22 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                       type="button"
                       disabled={!canClearCurrentStep}
                       onClick={handleClearCurrentStep}
-                      title="Alle Inhalte des aktuellen Schritts entfernen"
+                      title={wt.clearAllCurrentTitle}
                       className="text-[11px] font-medium text-red-700 hover:text-red-800 disabled:text-slate-300 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed"
                     >
                       <Trash2 className="w-3 h-3" aria-hidden="true" />
-                      <span>Alle entfernen</span>
+                      <span>{wt.clearAll}</span>
                     </button>
                     {omrStep >= 2 && !isHarmonyStep && !isLyricsStep && (
                       <button
                         type="button"
                         disabled={isStepLoading}
                         onClick={handleRedetectCurrentStep}
-                        title="Lokale Erkennung für diesen Schritt neu ausführen"
+                        title={wt.redetectTitle}
                         className="text-[11px] font-medium text-slate-600 hover:text-blue-700 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer disabled:opacity-50"
                       >
                         <RefreshCw className="w-3 h-3" aria-hidden="true" />
-                        <span>Neu erkennen</span>
+                        <span>{wt.redetect}</span>
                       </button>
                     )}
                   </div>
@@ -6244,7 +6144,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
               <div className="space-y-3 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-medium text-slate-700 tabular-nums">
-                    Erkannte Notenzeilen: {session.systems.length}
+                    {wt.detectedStaves} {session.systems.length}
                   </span>
                   <div className="flex items-center gap-1">
                     {session.systems.length > 0 && (
@@ -6254,14 +6154,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                           onClick={() => selectNeighborSystem(-1)}
                           className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
                         >
-                          ← Vorherige
+                          {wt.previousItem}
                         </button>
                         <button
                           type="button"
                           onClick={() => selectNeighborSystem(1)}
                           className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
                         >
-                          Nächste →
+                          {uiLanguage === 'de' ? 'Nächste →' : 'Next →'}
                         </button>
                       </>
                     )}
@@ -6270,10 +6170,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         type="button"
                         onClick={addNewSystemBelow}
                         className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded font-medium inline-flex items-center gap-1 cursor-pointer"
-                        title="Neue Notenzeile unterhalb anfügen"
+                        title={
+                          uiLanguage === 'de'
+                            ? 'Neue Notenzeile unterhalb anfügen'
+                            : 'Append new staff below'
+                        }
                       >
                         <Plus className="w-3.5 h-3.5" />
-                        <span>Zeile anfügen</span>
+                        <span>{uiLanguage === 'de' ? 'Zeile anfügen' : 'Add staff'}</span>
                       </button>
                     )}
                   </div>
@@ -11219,7 +11123,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                     className="py-2.5 px-3 bg-white hover:bg-slate-50 border border-slate-300 disabled:bg-slate-100 disabled:text-slate-400 text-slate-800 text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed"
                   >
                     <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                    <span>zurück</span>
+                    <span>{wt.back}</span>
                   </button>
                   <button
                     type="button"
@@ -11227,25 +11131,25 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                     onClick={handleConfirmAndAdvance}
                     title={
                       activeStep === 14
-                        ? 'Partitur erzeugen'
+                        ? wt.advanceBuildScore
                         : activeStep === 13
-                          ? 'Zu Liedtext wechseln'
+                          ? wt.advanceLyrics
                           : activeStep === 12
-                            ? 'Zur Kontrolle wechseln'
+                            ? wt.advanceVerify
                             : activeStep === 11
-                              ? 'Zu Akkorden wechseln'
-                              : `Weiter zu Schritt ${activeStep + 1}`
+                              ? wt.advanceChords
+                              : wt.advanceToStep(activeStep + 1)
                     }
                     className="py-2.5 px-3 bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 text-white text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed"
                   >
                     {isStepLoading ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                        <span>Erkennen…</span>
+                        <span>{wt.detecting}</span>
                       </>
                     ) : (
                       <>
-                        <span>weiter</span>
+                        <span>{wt.next}</span>
                         <ArrowRight className="w-4 h-4" aria-hidden="true" />
                       </>
                     )}

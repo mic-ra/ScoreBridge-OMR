@@ -21,6 +21,7 @@ import {
   sanitizeGitHubHttpsUrl,
   type GitHubUpdateCheckResult,
 } from './utils/githubUpdateChecker.ts';
+import { UiLanguageProvider } from './context/UiLanguageContext.tsx';
 import { OmrScannerView } from './components/OmrScannerView.tsx';
 
 const FALLBACK_APP_VERSION =
@@ -622,10 +623,12 @@ export default function App() {
     ) : null;
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-slate-50 text-slate-900">
-      <main className="flex-1 min-h-0 flex flex-col w-full overflow-hidden">
-        <OmrScannerView headerEndSlot={settingsControl} topBanner={updateBanner} />
-      </main>
-    </div>
+    <UiLanguageProvider language={uiLanguage}>
+      <div className="h-screen w-screen flex flex-col overflow-hidden bg-slate-50 text-slate-900">
+        <main className="flex-1 min-h-0 flex flex-col w-full overflow-hidden">
+          <OmrScannerView headerEndSlot={settingsControl} topBanner={updateBanner} />
+        </main>
+      </div>
+    </UiLanguageProvider>
   );
 }

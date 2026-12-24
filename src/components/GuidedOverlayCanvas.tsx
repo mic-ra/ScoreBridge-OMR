@@ -46,6 +46,8 @@ import {
   getLyricNoteSlotsForSystem,
   type LyricNoteSlot,
 } from '../utils/lyricSyllableParser.ts';
+import { useUiLanguage } from '../context/UiLanguageContext.tsx';
+import { getWorkbenchStrings } from '../utils/i18n.ts';
 import {
   analyzeGuidedMeasures,
   deriveStemDirectionFromVoices,
@@ -633,6 +635,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
   isFullscreenPanelOpen = true,
   onToggleFullscreenPanel,
 }) => {
+  const uiLanguage = useUiLanguage();
+  const wt = getWorkbenchStrings(uiLanguage);
   const isControlMode = activeStep === 12 && !isLyricsMode;
   const containerRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -2650,7 +2654,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
       <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
         <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-600">
           <span className="font-medium text-slate-800 whitespace-nowrap">
-            Überlagerungs-Editor
+            {uiLanguage === 'de' ? 'Überlagerungs-Editor' : 'Overlay Editor'}
           </span>
           <span aria-hidden="true">·</span>
           <span className="tabular-nums font-mono whitespace-nowrap">
@@ -2661,7 +2665,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
               <span aria-hidden="true">·</span>
               <span className="text-slate-800 font-medium inline-flex items-center gap-1 whitespace-nowrap">
                 <Hand className="w-3.5 h-3.5 text-blue-700" aria-hidden="true" />
-                <span>Bildausschnitt ziehen</span>
+                <span>{wt.canvasDragHint}</span>
               </span>
             </>
           )}
@@ -2755,8 +2759,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
               type="button"
               disabled={!canUndo}
               onClick={onUndo}
-              title="Rückgängig (Strg+Z)"
-              aria-label="Rückgängig"
+              title={wt.undoTitle}
+              aria-label={wt.undoAria}
               className="p-1 text-slate-700 hover:text-slate-900 hover:bg-slate-100 disabled:text-slate-300 disabled:hover:bg-transparent rounded cursor-pointer disabled:cursor-not-allowed transition-colors"
             >
               <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -2765,8 +2769,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
               type="button"
               disabled={!canRedo}
               onClick={onRedo}
-              title="Wiederholen (Strg+Y / Strg+Umschalt+Z)"
-              aria-label="Wiederholen"
+              title={wt.redoTitle}
+              aria-label={wt.redoAria}
               className="p-1 text-slate-700 hover:text-slate-900 hover:bg-slate-100 disabled:text-slate-300 disabled:hover:bg-transparent rounded cursor-pointer disabled:cursor-not-allowed transition-colors"
             >
               <Redo2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -2774,7 +2778,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
           </div>
 
           <label className="flex items-center gap-1.5 text-xs text-slate-600 whitespace-nowrap">
-            <span>Deckkraft</span>
+            <span>{wt.opacity}</span>
             <input
               type="range"
               min={0.25}
@@ -2790,14 +2794,14 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
           <div
             className="flex items-center gap-0.5 border border-slate-200 bg-white rounded-md p-0.5"
             role="group"
-            aria-label="Seitenanpassung"
+            aria-label={wt.pageFitAria}
           >
             <button
               type="button"
               onClick={() => setZoomMode('fit-page')}
               aria-pressed={zoomMode === 'fit-page'}
-              title="Ganze Seite anzeigen"
-              aria-label="Ganze Seite anzeigen"
+              title={wt.fitPage}
+              aria-label={wt.fitPage}
               className={`p-1 rounded cursor-pointer transition-colors ${
                 zoomMode === 'fit-page'
                   ? 'bg-blue-700 text-white'
@@ -2810,8 +2814,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
               type="button"
               onClick={() => setZoomMode('fit-width')}
               aria-pressed={zoomMode === 'fit-width'}
-              title="Auf Seitenbreite anpassen"
-              aria-label="Auf Seitenbreite anpassen"
+              title={wt.fitWidth}
+              aria-label={wt.fitWidth}
               className={`p-1 rounded cursor-pointer transition-colors ${
                 zoomMode === 'fit-width'
                   ? 'bg-blue-700 text-white'
@@ -2824,8 +2828,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
               type="button"
               onClick={() => setZoomMode('fit-height')}
               aria-pressed={zoomMode === 'fit-height'}
-              title="Auf Seitenhöhe anpassen"
-              aria-label="Auf Seitenhöhe anpassen"
+              title={wt.fitHeight}
+              aria-label={wt.fitHeight}
               className={`p-1 rounded cursor-pointer transition-colors ${
                 zoomMode === 'fit-height'
                   ? 'bg-blue-700 text-white'
@@ -2841,8 +2845,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
             <button
               type="button"
               onClick={() => adjustZoomBy(1 / 1.15)}
-              title="Verkleinern"
-              aria-label="Verkleinern"
+              title={wt.zoomOut}
+              aria-label={wt.zoomOut}
               className="p-1 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded cursor-pointer"
             >
               <ZoomOut className="w-3.5 h-3.5" aria-hidden="true" />
@@ -2853,7 +2857,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                 setZoomMode('custom');
                 setCustomZoom(1);
               }}
-              title="Originalgröße (100%)"
+              title={wt.zoomReset100}
               className="text-xs font-mono tabular-nums px-1.5 py-0.5 text-slate-700 hover:bg-slate-100 rounded min-w-[3rem] text-center cursor-pointer"
             >
               {Math.round(clampedZoom * 100)}%
@@ -2861,8 +2865,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
             <button
               type="button"
               onClick={() => adjustZoomBy(1.15)}
-              title="Vergrößern"
-              aria-label="Vergrößern"
+              title={wt.zoomIn}
+              aria-label={wt.zoomIn}
               className="p-1 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded cursor-pointer"
             >
               <ZoomIn className="w-3.5 h-3.5" aria-hidden="true" />
@@ -2870,8 +2874,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
             <button
               type="button"
               onClick={() => setZoomMode('fit-page')}
-              title="Zoom zurücksetzen (Ganze Seite)"
-              aria-label="Zoom zurücksetzen"
+              title={wt.zoomResetFitTitle}
+              aria-label={wt.zoomResetFitAria}
               className="p-1 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
@@ -2882,7 +2886,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
           <div
             className="flex items-center gap-0.5 border border-slate-200 bg-white rounded-md p-0.5"
             role="group"
-            aria-label="Werkzeugauswahl"
+            aria-label={wt.toolSelectAria}
           >
             <button
               type="button"
@@ -2890,13 +2894,21 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
               aria-pressed={toolMode === 'select'}
               title={
                 activeStep <= 6 || activeStep === 9 || activeStep === 12
-                  ? 'Auswählen & Verschieben'
-                  : 'Auswählen'
+                  ? uiLanguage === 'de'
+                    ? 'Auswählen & Verschieben'
+                    : 'Select & Move'
+                  : uiLanguage === 'de'
+                    ? 'Auswählen'
+                    : 'Select'
               }
               aria-label={
                 activeStep <= 6 || activeStep === 9 || activeStep === 12
-                  ? 'Auswählen & Verschieben'
-                  : 'Auswählen'
+                  ? uiLanguage === 'de'
+                    ? 'Auswählen & Verschieben'
+                    : 'Select & Move'
+                  : uiLanguage === 'de'
+                    ? 'Auswählen'
+                    : 'Select'
               }
               className={`p-1 rounded cursor-pointer transition-colors ${
                 toolMode === 'select'
@@ -2936,7 +2948,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                                         : 'Note ergänzen'
                                       : 'Vorzeichen auf Klick zuweisen'
                 }
-                aria-label="Eingabe-Modus"
+                aria-label={wt.inputModeAria}
                 className={`p-1 rounded cursor-pointer transition-colors ${
                   toolMode === 'add'
                     ? 'bg-violet-700 text-white'
@@ -2962,7 +2974,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                           ? 'Lösch-Werkzeug (Klick auf Notenkopf entfernt Vorzeichen)'
                           : 'Lösch-Werkzeug (Element anklicken zum Löschen)'
                 }
-                aria-label="Lösch-Werkzeug"
+                aria-label={wt.eraserToolAria}
                 className={`p-1 rounded cursor-pointer transition-colors ${
                   toolMode === 'erase'
                     ? 'bg-red-700 text-white'
@@ -2976,8 +2988,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
               type="button"
               onClick={() => onChangeToolMode('pan')}
               aria-pressed={toolMode === 'pan'}
-              title="Bildausschnitt verschieben"
-              aria-label="Bildausschnitt verschieben"
+              title={wt.panTool}
+              aria-label={wt.panTool}
               className={`p-1 rounded cursor-pointer transition-colors ${
                 toolMode === 'pan'
                   ? 'bg-blue-700 text-white'
@@ -3015,8 +3027,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
             type="button"
             onClick={toggleFullscreen}
             aria-pressed={isFullscreen}
-            title={isFullscreen ? 'Vollbildmodus beenden (Esc)' : 'Vollbildmodus öffnen'}
-            aria-label={isFullscreen ? 'Vollbildmodus beenden' : 'Vollbildmodus öffnen'}
+            title={isFullscreen ? wt.exitFullscreenTitle : wt.enterFullscreenTitle}
+            aria-label={isFullscreen ? wt.exitFullscreenAria : wt.enterFullscreenAria}
             className={`p-1.5 border rounded-md cursor-pointer transition-colors ${
               isFullscreen
                 ? 'bg-blue-700 text-white border-blue-700'
@@ -3036,16 +3048,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
               type="button"
               onClick={onToggleFullscreenPanel}
               aria-pressed={isFullscreenPanelOpen}
-              title={
-                isFullscreenPanelOpen
-                  ? 'Schritt-Menü einklappen'
-                  : 'Schritt-Menü ausklappen'
-              }
-              aria-label={
-                isFullscreenPanelOpen
-                  ? 'Schritt-Menü einklappen'
-                  : 'Schritt-Menü ausklappen'
-              }
+              title={isFullscreenPanelOpen ? wt.collapsePanel : wt.expandPanel}
+              aria-label={isFullscreenPanelOpen ? wt.collapsePanel : wt.expandPanel}
               className={`p-1.5 border rounded-md cursor-pointer transition-colors ${
                 isFullscreenPanelOpen
                   ? 'bg-blue-700 text-white border-blue-700'
@@ -6527,10 +6531,12 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                             type="text"
                             value={inlineHarmonyText}
                             onChange={(e) => setInlineHarmonyText(e.target.value)}
-                            aria-label="Akkordsymbol bearbeiten"
+                            aria-label={wt.editChordAria}
                             title={
                               harmonyEditError ||
-                              'Akkord eingeben (Enter = Übernehmen, Esc = Abbrechen)'
+                              (uiLanguage === 'de'
+                                ? 'Akkord eingeben (Enter = Übernehmen, Esc = Abbrechen)'
+                                : 'Enter chord (Enter = Apply, Esc = Cancel)')
                             }
                             onKeyDown={(e) => {
                               e.stopPropagation();
@@ -7281,10 +7287,12 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                                             }
                                             setInlineLyricText(nextVal);
                                           }}
-                                          aria-label="Liedtext-Silbe eingeben"
+                                          aria-label={wt.enterLyricAria}
                                           title={
                                             lyricEditError ||
-                                            'Silbe eingeben (- am Ende springt weiter, Tab/Pfeile navigieren, Enter übernimmt, Esc bricht ab)'
+                                            (uiLanguage === 'de'
+                                              ? 'Silbe eingeben (- am Ende springt weiter, Tab/Pfeile navigieren, Enter übernimmt, Esc bricht ab)'
+                                              : 'Enter syllable (trailing - jumps next, Tab/Arrows navigate, Enter applies, Esc cancels)')
                                           }
                                           onKeyDown={(e) => {
                                             e.stopPropagation();
@@ -7468,23 +7476,23 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
       <div className="px-4 py-1.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-600 shrink-0">
         <span className="inline-flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-xs bg-[#2563eb]" aria-hidden="true" />
-          <span>Vorheriger Schritt</span>
+          <span>{wt.legendPrev}</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-xs bg-[#16a34a]" aria-hidden="true" />
-          <span>Aktueller Schritt</span>
+          <span>{wt.legendCurrent}</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-xs bg-[#7c3aed]" aria-hidden="true" />
-          <span>Aktuelle Eingabe</span>
+          <span>{wt.legendInput}</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-xs bg-[#dc2626]" aria-hidden="true" />
-          <span>Ausgewählt</span>
+          <span>{wt.legendSelected}</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-xs bg-[#ca8a04] border border-[#a16207]" aria-hidden="true" />
-          <span>Nachfolgender Schritt (bearbeitet)</span>
+          <span>{wt.legendNextEdited}</span>
         </span>
       </div>
     </div>

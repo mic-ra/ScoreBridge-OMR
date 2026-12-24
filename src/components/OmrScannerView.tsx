@@ -5,6 +5,8 @@ import {
   convertImageFileToPngDataUrl,
   rasterizePdfPageToPng,
 } from '../utils/pdfRasterizer.ts';
+import { useUiLanguage } from '../context/UiLanguageContext.tsx';
+import { getWorkbenchStrings } from '../utils/i18n.ts';
 import { GuidedOmrWorkspace } from './GuidedOmrWorkspace.tsx';
 
 interface OmrScannerViewProps {
@@ -25,6 +27,8 @@ export const OmrScannerView: React.FC<OmrScannerViewProps> = ({
   topBanner,
   onScoreRecognized,
 }) => {
+  const uiLanguage = useUiLanguage();
+  const wt = getWorkbenchStrings(uiLanguage);
   const [sourceMimeType, setSourceMimeType] = useState<string | null>(null);
   const [sourceFilename, setSourceFilename] = useState<string | null>(null);
   const [sourceBase64, setSourceBase64] = useState<string | null>(null);
@@ -54,7 +58,7 @@ export const OmrScannerView: React.FC<OmrScannerViewProps> = ({
     const mimeType = override?.mimeType ?? sourceMimeType;
     const filename = override?.filename ?? sourceFilename;
     if (!fileBase64 || !mimeType || !filename) {
-      throw new Error('Bitte zuerst ein Notenblatt-Bild oder eine PDF-Datei auswählen.');
+      throw new Error(wt.selectFileFirstError);
     }
     const response = await fetch('/api/omr/guided/init', {
       method: 'POST',
@@ -67,7 +71,9 @@ export const OmrScannerView: React.FC<OmrScannerViewProps> = ({
     });
     const data = await response.json();
     if (!response.ok) {
-      throw new Error(data?.error || `HTTP-Fehler ${response.status}`);
+      throw new Error(
+        data?.error || (uiLanguage === 'de' ? `HTTP-Fehler ${response.status}` : `HTTP error ${response.status}`)
+      );
     }
     return data as GuidedOmrSessionState;
   };
@@ -91,7 +97,7 @@ export const OmrScannerView: React.FC<OmrScannerViewProps> = ({
       };
     } catch (err) {
       setSourceError(
-        err instanceof Error ? err.message : 'Lokale PDF-Seitenrasterung fehlgeschlagen.'
+        err instanceof Error ? err.message : wt.pdfRasterError
       );
       return null;
     } finally {
@@ -102,7 +108,7 @@ export const OmrScannerView: React.FC<OmrScannerViewProps> = ({
   const handleFileSelected = async (file: File) => {
     const allowed = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
     if (!allowed.includes(file.type)) {
-      setSourceError('Unterstützt werden PNG, JPG, WEBP und PDF-Dateien.');
+      setSourceError(wt.unsupportedFileError);
       return;
     }
 
@@ -132,7 +138,12 @@ export const OmrScannerView: React.FC<OmrScannerViewProps> = ({
       const dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result || ''));
-        reader.onerror = () => reject(new Error('Datei konnte nicht gelesen werden.'));
+        reader.onerror = () =>
+          reject(
+            new Error(
+              uiLanguage === 'de' ? 'Datei konnte nicht gelesen werden.' : 'Could not read file.'
+            )
+          );
         reader.readAsDataURL(file);
       });
       setSourceMimeType(file.type);
@@ -142,7 +153,11 @@ export const OmrScannerView: React.FC<OmrScannerViewProps> = ({
     } catch (err) {
       setIsSourceLoading(false);
       setSourceError(
-        err instanceof Error ? err.message : 'Lokale Dateivorbereitung fehlgeschlagen.'
+        err instanceof Error
+          ? err.message
+          : uiLanguage === 'de'
+            ? 'Lokale Dateivorbereitung fehlgeschlagen.'
+            : 'Local file preparation failed.'
       );
     }
   };

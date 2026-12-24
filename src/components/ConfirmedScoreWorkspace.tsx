@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Check,
+  ChevronDown,
+  ChevronRight,
   Copy,
   Download,
   ExternalLink,
@@ -23,6 +25,8 @@ import {
 import { rasterizePdfPageToPng } from '../utils/pdfRasterizer.ts';
 import { ScoreAudioPlayer } from '../utils/audioPlayer.ts';
 import { SheetMusicSvg } from './SheetMusicSvg.tsx';
+import { useUiLanguage } from '../context/UiLanguageContext.tsx';
+import { getNoteTypeLabels, getStepsMeta, getWorkbenchStrings } from '../utils/i18n.ts';
 import {
   DEFAULT_SIDE_PANEL_WIDTH,
   SidePanelResizeHandle,
@@ -49,16 +53,6 @@ interface ConfirmedScoreWorkspaceProps {
   nextPageError: string | null;
   onConfirmNextPdfPage: (pageNum: number) => void;
 }
-
-const NOTE_LABELS: Record<NoteType, string> = {
-  whole: 'Ganze (1/1)',
-  half: 'Halbe (1/2)',
-  quarter: 'Viertel (1/4)',
-  eighth: 'Achtel (1/8)',
-  '16th': 'Sechzehntel (1/16)',
-  '32nd': 'Zweiunddreißigstel (1/32)',
-  '64th': 'Vierundsechzigstel (1/64)',
-};
 
 const NOTE_TYPES_ORDER: NoteType[] = [
   'whole',
@@ -106,6 +100,10 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
   nextPageError,
   onConfirmNextPdfPage,
 }) => {
+  const uiLanguage = useUiLanguage();
+  const wt = getWorkbenchStrings(uiLanguage);
+  const noteLabels = getNoteTypeLabels(uiLanguage);
+  const step15Short = getStepsMeta(uiLanguage)[14]?.short ?? 'Score';
   const [isPlaying, setIsPlaying] = useState(false);
   const [activePos, setActivePos] = useState<{ measureIdx: number | null; noteIdx: number | null }>({
     measureIdx: null,
@@ -121,6 +119,7 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
   const [soloPartIds, setSoloPartIds] = useState<string[]>([]);
   const [copiedXml, setCopiedXml] = useState(false);
   const [showXmlDrawer, setShowXmlDrawer] = useState(false);
+  const [showExtraMetadata, setShowExtraMetadata] = useState(false);
   const [isOpeningMuseScore, setIsOpeningMuseScore] = useState(false);
   const [museScoreNotice, setMuseScoreNotice] = useState<{
     kind: 'success' | 'info' | 'error';
@@ -178,7 +177,7 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
       .catch((err) => {
         if (cancelled) return;
         setThumbError(
-          err instanceof Error ? err.message : 'Seitenvorschau konnte nicht geladen werden.'
+          err instanceof Error ? err.message : wt.previewLoadFailed
         );
       })
       .finally(() => {
@@ -278,13 +277,26 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
     onChangeScore(rebuildScoreWithMusicXml({ ...score, tempoBpm: clamped }));
   };
 
+  const handleMetadataChange = (
+    field: 'title' | 'subtitle' | 'composer' | 'lyricist' | 'arranger' | 'copyright',
+    value: string
+  ) => {
+    onChangeScore(rebuildScoreWithMusicXml({ ...score, [field]: value }));
+  };
+
+  const filledExtraMetadataCount = [
+    score.subtitle,
+    score.arranger,
+    score.copyright,
+  ].filter((v) => Boolean(v?.trim())).length;
+
   const downloadMusicXml = () => {
     const blob = new Blob([score.musicXml], {
       type: 'application/vnd.recordare.musicxml+xml;charset=utf-8',
     });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    const safeName = (score.title || 'partitur').toLowerCase().replace(/[^a-z0-9]+/gi, '_');
+    const safeName = (score.title?.trim() || 'partitur').toLowerCase().replace(/[^a-z0-9]+/gi, '_');
     a.href = url;
     a.download = `${safeName}.musicxml`;
     a.click();
@@ -306,28 +318,23 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data?.error || 'Konnte nicht an MuseScore übergeben werden.');
+        throw new Error(data?.error || wt.museScoreOpenFailed);
       }
       if (data.openedInMuseScore) {
         setMuseScoreNotice({
           kind: 'success',
-          text: `In MuseScore geöffnet (${data.filePath}).`,
+          text: wt.museScoreOpened(data.filePath),
         });
       } else {
         setMuseScoreNotice({
           kind: 'info',
-          text:
-            data.message ||
-            `MusicXML gespeichert (${data.filePath}). Bitte über „.musicxml exportieren“ öffnen oder den MuseScore-Pfad in den Einstellungen angeben.`,
+          text: data.message || wt.museScoreSavedFallback(data.filePath),
         });
       }
     } catch (err) {
       setMuseScoreNotice({
         kind: 'error',
-        text:
-          err instanceof Error
-            ? err.message
-            : 'Übergabe an MuseScore fehlgeschlagen. Bitte „.musicxml exportieren“ verwenden.',
+        text: err instanceof Error ? err.message : wt.museScoreTransferFailed,
       });
     } finally {
       setIsOpeningMuseScore(false);
@@ -395,13 +402,13 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
           <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
               <h3 className="text-xs font-semibold text-slate-900 whitespace-nowrap">
-                Partitur-Vorschau
+                {wt.scorePreviewTitle}
               </h3>
               <span className="text-slate-300" aria-hidden="true">
                 ·
               </span>
               <span className="text-xs text-slate-600 truncate tabular-nums">
-                {score.measures.length} Takte · {totalNotesCount} Noten/Pausen
+                {wt.measuresLabel(score.measures.length)} · {wt.notesRestsLabel(totalNotesCount)}
               </span>
             </div>
 
@@ -409,8 +416,8 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
               <button
                 type="button"
                 onClick={onToggleFullscreen}
-                title={isFullscreen ? 'Vollbild beenden (Esc)' : 'Vollbild öffnen'}
-                aria-label={isFullscreen ? 'Vollbild beenden' : 'Vollbild öffnen'}
+                title={isFullscreen ? wt.exitFullscreenTitle : wt.enterFullscreenTitle}
+                aria-label={isFullscreen ? wt.exitFullscreenAria : wt.enterFullscreenAria}
                 className="p-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 cursor-pointer transition-colors"
               >
                 {isFullscreen ? (
@@ -424,16 +431,8 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
                 type="button"
                 onClick={onToggleFullscreenPanel}
                 aria-pressed={isFullscreenPanelOpen}
-                title={
-                  isFullscreenPanelOpen
-                    ? 'Schritt-Menü einklappen'
-                    : 'Schritt-Menü ausklappen'
-                }
-                aria-label={
-                  isFullscreenPanelOpen
-                    ? 'Schritt-Menü einklappen'
-                    : 'Schritt-Menü ausklappen'
-                }
+                title={isFullscreenPanelOpen ? wt.collapsePanel : wt.expandPanel}
+                aria-label={isFullscreenPanelOpen ? wt.collapsePanel : wt.expandPanel}
                 className={`p-1.5 border rounded-lg cursor-pointer transition-colors ${
                   isFullscreenPanelOpen
                     ? 'bg-blue-700 text-white border-blue-700'
@@ -453,9 +452,9 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
           <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-5 bg-slate-50/60">
             <div className="flex items-center justify-between">
               <h4 className="text-sm font-semibold text-slate-900">
-                Erkannte Noten (Partitur-Vorschau & Export)
+                {wt.recognizedNotesTitle}
               </h4>
-              <span className="text-xs text-slate-500">Klicken für optionale Feinkorrektur</span>
+              <span className="text-xs text-slate-500">{wt.clickForFineTune}</span>
             </div>
 
             <SheetMusicSvg
@@ -472,7 +471,7 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
             <div className="overflow-x-auto border border-slate-200 rounded-lg bg-white">
               {score.parts && score.parts.length > 1 && (
                 <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-medium text-slate-700">Instrumente & Wiedergabe (M = Stumm, S = Solo):</span>
+                  <span className="font-medium text-slate-700">{wt.instrumentsPlaybackLabel}</span>
                   <div className="flex flex-wrap gap-1.5">
                     {score.parts.map((p, idx) => {
                       const isMuted = mutedPartIds.includes(p.id);
@@ -500,7 +499,7 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
                           <button
                             type="button"
                             onClick={() => togglePartMute(p.id)}
-                            title={`${p.name || p.id} stummschalten`}
+                            title={wt.mutePartTitle(p.name || p.id)}
                             aria-pressed={isMuted}
                             className={`px-1.5 py-1 text-[10px] font-bold border-l border-slate-200 cursor-pointer transition-colors ${
                               isMuted
@@ -513,7 +512,7 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
                           <button
                             type="button"
                             onClick={() => togglePartSolo(p.id)}
-                            title={`${p.name || p.id} solo abspielen`}
+                            title={wt.soloPartTitle(p.name || p.id)}
                             aria-pressed={isSolo}
                             className={`px-1.5 py-1 text-[10px] font-bold border-l border-slate-200 cursor-pointer transition-colors ${
                               isSolo
@@ -532,24 +531,24 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
-                    <th className="py-2 px-3 font-medium">Takt</th>
-                    <th className="py-2 px-3 font-medium">Elemente</th>
-                    <th className="py-2 px-3 font-medium">Erkannte Tonfolge</th>
-                    <th className="py-2 px-3 font-medium text-right">Sicherheit</th>
+                    <th className="py-2 px-3 font-medium">{wt.colMeasure}</th>
+                    <th className="py-2 px-3 font-medium">{wt.colElements}</th>
+                    <th className="py-2 px-3 font-medium">{wt.colPitches}</th>
+                    <th className="py-2 px-3 font-medium text-right">{wt.colConfidence}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
                   {effectiveTableMeasures.map((m, mIdx) => (
                     <tr key={`${m.number}-${mIdx}`} className="hover:bg-slate-50">
                       <td className="py-2 px-3 font-mono tabular-nums text-slate-900">
-                        {m.isPickup ? 'Auftakt' : `Takt ${m.number}`}
+                        {m.isPickup ? wt.pickup : wt.measureN(m.number)}
                       </td>
                       <td className="py-2 px-3 tabular-nums text-slate-600">{m.notes.length}</td>
                       <td className="py-2 px-3 font-mono text-slate-700 truncate max-w-[320px]">
                         {m.notes
                           .map((n) =>
                             n.isRest
-                              ? `Pause(${n.type})`
+                              ? wt.restLabel(n.type)
                               : `${n.pitch?.step}${
                                   n.pitch?.alter === 1 ? '#' : n.pitch?.alter === -1 ? 'b' : ''
                                 }${n.pitch?.octave}`
@@ -580,7 +579,7 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
               <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <h4 className="text-sm font-semibold text-slate-900">
-                    Generiertes MusicXML 4.0 (MuseScore-kompatibel)
+                    {wt.generatedXmlTitle}
                   </h4>
                   <button
                     type="button"
@@ -590,12 +589,12 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
                     {copiedXml ? (
                       <>
                         <Check className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
-                        <span>Kopiert</span>
+                        <span>{wt.copied}</span>
                       </>
                     ) : (
                       <>
                         <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>XML kopieren</span>
+                        <span>{wt.copyXml}</span>
                       </>
                     )}
                   </button>
@@ -628,13 +627,13 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
             )}
           <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
             <span className="text-xs font-semibold text-slate-800 truncate">
-              Schritt 15: Partitur
+              {wt.stepWord} 15: {step15Short}
             </span>
             <button
               type="button"
               onClick={onToggleFullscreenPanel}
-              title="Schritt-Menü einklappen"
-              aria-label="Schritt-Menü einklappen"
+              title={wt.collapsePanel}
+              aria-label={wt.collapsePanel}
               className="p-1 rounded text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 cursor-pointer transition-colors"
             >
               <PanelRightClose className="w-4 h-4" aria-hidden="true" />
@@ -642,38 +641,155 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
           </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
-            {/* Header: Bestätigte Partitur */}
-            <div className="pb-3 border-b border-slate-200 space-y-1.5">
-              <h3 className="text-sm font-semibold text-slate-900">
-                Bestätigte Partitur: {score.title}
-              </h3>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600 tabular-nums">
-                <span>{score.composer}</span>
-                <span aria-hidden="true">·</span>
-                <span>{formatKeySignatureLabel(score.keyFifths)}</span>
-                <span aria-hidden="true">·</span>
-                <span>
-                  {score.timeBeats}/{score.timeBeatType}-Takt
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>{score.measures.length} Takte</span>
-                {score.parts && score.parts.length > 0 && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span>
-                      {score.parts.length} Instrumente ({totalStavesCount} Systeme)
-                    </span>
-                  </>
+            {/* Header: Confirmed Score */}
+            <div className="pb-3 border-b border-slate-200 space-y-2.5">
+              <div className="space-y-1">
+                <h3
+                  className="text-sm font-semibold text-slate-900 truncate"
+                  title={score.title || wt.untitledScore}
+                >
+                  {wt.confirmedScoreHeading(score.title?.trim() || wt.untitledScore)}
+                </h3>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600 tabular-nums">
+                  {score.composer?.trim() && (
+                    <>
+                      <span>{score.composer.trim()}</span>
+                      <span aria-hidden="true">·</span>
+                    </>
+                  )}
+                  <span>{formatKeySignatureLabel(score.keyFifths, uiLanguage)}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    {score.timeBeats}/{score.timeBeatType}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>{wt.measuresLabel(score.measures.length)}</span>
+                  {score.parts && score.parts.length > 0 && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>{wt.instrumentsCount(score.parts.length, totalStavesCount)}</span>
+                    </>
+                  )}
+                  <span aria-hidden="true">·</span>
+                  <span>{wt.notesRestsLabel(totalNotesCount)}</span>
+                </div>
+                {isMultiPagePdf && sortedProcessedPages.length > 0 && (
+                  <p className="text-[11px] font-mono text-blue-700 pt-0.5 tabular-nums">
+                    {wt.mergedPdfPages(
+                      sortedProcessedPages.join(', '),
+                      sortedProcessedPages.length,
+                      pdfPageCount
+                    )}
+                  </p>
                 )}
-                <span aria-hidden="true">·</span>
-                <span>{totalNotesCount} Noten/Pausen</span>
               </div>
-              {isMultiPagePdf && sortedProcessedPages.length > 0 && (
-                <p className="text-[11px] font-mono text-blue-700 pt-0.5 tabular-nums">
-                  Zusammengeführte PDF-Seiten: {sortedProcessedPages.join(', ')} (
-                  {sortedProcessedPages.length} / {pdfPageCount})
-                </p>
-              )}
+
+              {/* Editable Header Metadata */}
+              <div className="space-y-2 pt-1">
+                <div>
+                  <label htmlFor="score-title-input" className="block text-[11px] font-medium text-slate-600 mb-1">
+                    {wt.metaTitle}
+                  </label>
+                  <input
+                    id="score-title-input"
+                    type="text"
+                    value={score.title}
+                    onChange={(e) => handleMetadataChange('title', e.target.value)}
+                    placeholder={wt.metaTitlePlaceholder}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-2">
+                  <div>
+                    <label htmlFor="score-composer-input" className="block text-[11px] font-medium text-slate-600 mb-1">
+                      {wt.metaComposer}
+                    </label>
+                    <input
+                      id="score-composer-input"
+                      type="text"
+                      value={score.composer}
+                      onChange={(e) => handleMetadataChange('composer', e.target.value)}
+                      placeholder={wt.metaOptionalPlaceholder}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="score-lyricist-input" className="block text-[11px] font-medium text-slate-600 mb-1">
+                      {wt.metaLyricist}
+                    </label>
+                    <input
+                      id="score-lyricist-input"
+                      type="text"
+                      value={score.lyricist ?? ''}
+                      onChange={(e) => handleMetadataChange('lyricist', e.target.value)}
+                      placeholder={wt.metaOptionalPlaceholder}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowExtraMetadata((prev) => !prev)}
+                  aria-expanded={showExtraMetadata}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+                >
+                  {showExtraMetadata ? (
+                    <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
+                  <span>
+                    {wt.metaMoreToggle}
+                    {filledExtraMetadataCount > 0 ? ` (${filledExtraMetadataCount})` : ''}
+                  </span>
+                </button>
+
+                {showExtraMetadata && (
+                  <div className="space-y-2 pl-2 border-l-2 border-slate-200">
+                    <div>
+                      <label htmlFor="score-subtitle-input" className="block text-[11px] font-medium text-slate-600 mb-1">
+                        {wt.metaSubtitle}
+                      </label>
+                      <input
+                        id="score-subtitle-input"
+                        type="text"
+                        value={score.subtitle ?? ''}
+                        onChange={(e) => handleMetadataChange('subtitle', e.target.value)}
+                        placeholder={wt.metaOptionalPlaceholder}
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="score-arranger-input" className="block text-[11px] font-medium text-slate-600 mb-1">
+                        {wt.metaArranger}
+                      </label>
+                      <input
+                        id="score-arranger-input"
+                        type="text"
+                        value={score.arranger ?? ''}
+                        onChange={(e) => handleMetadataChange('arranger', e.target.value)}
+                        placeholder={wt.metaOptionalPlaceholder}
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="score-copyright-input" className="block text-[11px] font-medium text-slate-600 mb-1">
+                        {wt.metaCopyright}
+                      </label>
+                      <input
+                        id="score-copyright-input"
+                        type="text"
+                        value={score.copyright ?? ''}
+                        onChange={(e) => handleMetadataChange('copyright', e.target.value)}
+                        placeholder={wt.metaOptionalPlaceholder}
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Playback & Export Controls */}
@@ -702,12 +818,12 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
                   {isPlaying ? (
                     <>
                       <Square className="w-3.5 h-3.5 text-red-600" aria-hidden="true" />
-                      <span>Stopp</span>
+                      <span>{wt.stop}</span>
                     </>
                   ) : (
                     <>
                       <Play className="w-3.5 h-3.5 text-blue-700" aria-hidden="true" />
-                      <span>Anhören</span>
+                      <span>{wt.play}</span>
                     </>
                   )}
                 </button>
@@ -718,7 +834,7 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
                 onClick={() => setShowXmlDrawer((prev) => !prev)}
                 className="w-full px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 whitespace-nowrap cursor-pointer"
               >
-                {showXmlDrawer ? 'MusicXML ausblenden' : 'MusicXML anzeigen'}
+                {showXmlDrawer ? wt.hideXml : wt.showXml}
               </button>
 
               <button
@@ -727,7 +843,7 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
                 className="w-full px-4 py-2 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>.musicxml exportieren</span>
+                <span>{wt.exportXml}</span>
               </button>
 
               <button
@@ -739,12 +855,12 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
                 {isOpeningMuseScore ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                    <span>Öffne MuseScore…</span>
+                    <span>{wt.openingMuseScore}</span>
                   </>
                 ) : (
                   <>
                     <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>In MuseScore öffnen</span>
+                    <span>{wt.openInMuseScore}</span>
                   </>
                 )}
               </button>
@@ -767,15 +883,15 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
             {/* Selected Note Fine-Tuning Inspector */}
             <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 space-y-2.5 text-xs">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-slate-800">Noten-Feinkorrektur</span>
+                <span className="font-semibold text-slate-800">{wt.noteInspectorTitle}</span>
                 {selectedNoteObj && selectedNote && (
                   <span className="text-[11px] font-mono text-slate-600 tabular-nums">
                     {score.parts && selectedNote.partIdx !== undefined
                       ? `${score.parts[selectedNote.partIdx]?.name || `P${selectedNote.partIdx + 1}`} · `
                       : ''}
                     {score.measures[selectedNote.measureIdx]?.isPickup
-                      ? 'Auftakt'
-                      : `Takt ${score.measures[selectedNote.measureIdx]?.number ?? selectedNote.measureIdx + 1}`}{' '}
+                      ? wt.pickup
+                      : wt.measureN(score.measures[selectedNote.measureIdx]?.number ?? selectedNote.measureIdx + 1)}{' '}
                     · #{selectedNote.noteIdx + 1}
                   </span>
                 )}
@@ -790,13 +906,13 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
                       onChange={(e) => updateSelectedNote({ isRest: e.target.checked })}
                       className="accent-blue-700"
                     />
-                    Pause
+                    {wt.isRestLabel}
                   </label>
 
                   {!selectedNoteObj.isRest && selectedNoteObj.pitch && (
                     <div className="grid grid-cols-3 gap-1.5">
                       <select
-                        aria-label="Tonhöhe"
+                        aria-label={wt.pitchAria}
                         value={selectedNoteObj.pitch.step}
                         onChange={(e) =>
                           updateSelectedNote({ step: e.target.value as Pitch['step'] })
@@ -811,7 +927,7 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
                       </select>
 
                       <select
-                        aria-label="Vorzeichen"
+                        aria-label={wt.accidentalAria}
                         value={selectedNoteObj.pitch.alter ?? 0}
                         onChange={(e) => updateSelectedNote({ alter: Number(e.target.value) })}
                         className="text-xs bg-white border border-slate-300 rounded px-2 py-1"
@@ -822,14 +938,14 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
                       </select>
 
                       <select
-                        aria-label="Oktave"
+                        aria-label={wt.octaveAria}
                         value={selectedNoteObj.pitch.octave}
                         onChange={(e) => updateSelectedNote({ octave: Number(e.target.value) })}
                         className="text-xs bg-white border border-slate-300 rounded px-2 py-1 tabular-nums"
                       >
                         {[2, 3, 4, 5, 6].map((oct) => (
                           <option key={oct} value={oct}>
-                            Okt. {oct}
+                            {wt.octaveOption(oct)}
                           </option>
                         ))}
                       </select>
@@ -837,16 +953,16 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
                   )}
 
                   <div>
-                    <label className="block text-[11px] text-slate-600 mb-1">Notenwert:</label>
+                    <label className="block text-[11px] text-slate-600 mb-1">{wt.noteValueLabel}</label>
                     <select
-                      aria-label="Notenwert"
+                      aria-label={wt.noteValueAria}
                       value={selectedNoteObj.type}
                       onChange={(e) => updateSelectedNote({ type: e.target.value as NoteType })}
                       className="w-full text-xs bg-white border border-slate-300 rounded px-2 py-1.5"
                     >
                       {NOTE_TYPES_ORDER.map((t) => (
                         <option key={t} value={t}>
-                          {NOTE_LABELS[t]}
+                          {noteLabels[t]}
                         </option>
                       ))}
                     </select>
@@ -854,31 +970,28 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
                 </div>
               ) : (
                 <p className="text-[11px] text-slate-500">
-                  Klicke auf eine Note oder Pause in der Partitur-Vorschau, um Tonhöhe oder
-                  Notenwert vor dem MuseScore-Export direkt anzupassen.
+                  {wt.noteInspectorEmptyHint}
                 </p>
               )}
             </div>
 
-            {/* Multi-Page PDF: "Nächste Seite auswählen" (same selector pattern as Step 1) */}
+            {/* Multi-Page PDF next page selector */}
             {isMultiPagePdf && (
               <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 space-y-3">
                 <div className="space-y-0.5">
-                  <h4 className="text-xs font-semibold text-slate-900">Nächste Seite auswählen</h4>
+                  <h4 className="text-xs font-semibold text-slate-900">{wt.nextPageTitle}</h4>
                   <p className="text-[11px] text-slate-600">
-                    Wähle eine weitere PDF-Seite aus. Nach Bestätigung startet Schritt 2 erneut und
-                    die Takte werden angehängt.
+                    {wt.nextPageDesc}
                   </p>
                 </div>
 
-                {/* Exact Step 1 PDF-Seite picker control */}
                 <div className="flex items-center gap-2 text-xs tabular-nums">
-                  <span className="text-slate-600">PDF-Seite:</span>
+                  <span className="text-slate-600">{wt.pdfPageLabel}</span>
                   <button
                     type="button"
                     disabled={pickerPage <= 1 || isNextPageLoading}
                     onClick={() => setPickerPage((p) => Math.max(1, p - 1))}
-                    aria-label="Vorherige PDF-Seite"
+                    aria-label={wt.prevPdfPageAria}
                     className="px-2 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                   >
                     ‹
@@ -890,31 +1003,30 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
                     type="button"
                     disabled={pickerPage >= pdfPageCount || isNextPageLoading}
                     onClick={() => setPickerPage((p) => Math.min(pdfPageCount, p + 1))}
-                    aria-label="Nächste PDF-Seite"
+                    aria-label={wt.nextPdfPageAria}
                     className="px-2 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                   >
                     ›
                   </button>
                 </div>
 
-                {/* Thumbnail preview card (matches Step 1) */}
                 <div className="relative border border-slate-200 bg-white rounded-md p-2 flex items-center justify-center min-h-[140px] overflow-hidden">
                   {isThumbLoading ? (
                     <div className="flex flex-col items-center gap-1.5 text-slate-400 text-[11px]">
                       <Loader2 className="w-4 h-4 animate-spin text-blue-700" aria-hidden="true" />
-                      <span>Vorschau wird geladen…</span>
+                      <span>{wt.loadingPreview}</span>
                     </div>
                   ) : currentThumb ? (
                     <>
                       <img
                         src={currentThumb}
-                        alt={`Vorschau PDF-Seite ${pickerPage}`}
+                        alt={wt.previewAltPage(pickerPage)}
                         className="max-h-40 w-auto object-contain"
                       />
                       {isPickerPageCompleted && (
                         <div
                           className="absolute inset-0 flex items-center justify-center pointer-events-none"
-                          aria-label={`Seite ${pickerPage} bereits abgeschlossen`}
+                          aria-label={wt.pageCompletedAria(pickerPage)}
                         >
                           <Check
                             className="w-24 h-24 text-emerald-500/60 drop-shadow-[0_1px_4px_rgba(255,255,255,0.9)]"
@@ -926,17 +1038,17 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
                     </>
                   ) : (
                     <span className="text-[11px] text-slate-400">
-                      {thumbError || 'Keine Vorschau verfügbar'}
+                      {thumbError || wt.noPreviewAvailable}
                     </span>
                   )}
                 </div>
 
                 <p className="text-[11px] text-slate-600">
                   {isPickerPageCompleted
-                    ? `Seite ${pickerPage} ist bereits abgeschlossen (öffnet gespeicherten Stand).`
+                    ? wt.pageStatusCompleted(pickerPage)
                     : isPickerPageProcessed
-                      ? `Seite ${pickerPage} wurde bereits begonnen (öffnet gespeicherten Stand).`
-                      : `Seite ${pickerPage} ist noch nicht bearbeitet (startet ab Schritt 2).`}
+                      ? wt.pageStatusStarted(pickerPage)
+                      : wt.pageStatusNew(pickerPage)}
                 </p>
 
                 {nextPageError && (
@@ -954,16 +1066,16 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
                   {isNextPageLoading ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                      <span>Seite {pickerPage} wird vorbereitet…</span>
+                      <span>{wt.preparingPage(pickerPage)}</span>
                     </>
                   ) : isPickerPageProcessed ? (
                     <>
-                      <span>Seite {pickerPage} öffnen</span>
+                      <span>{wt.openPage(pickerPage)}</span>
                       <ArrowRight className="w-4 h-4" aria-hidden="true" />
                     </>
                   ) : (
                     <>
-                      <span>Seite {pickerPage} bestätigen & ab Schritt 2 starten</span>
+                      <span>{wt.confirmStartPage(pickerPage)}</span>
                       <ArrowRight className="w-4 h-4" aria-hidden="true" />
                     </>
                   )}
