@@ -53,7 +53,18 @@ jobs:
             ${{ runner.os }}-electron-builder-
 
       - name: Install build dependencies
-        run: npm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+        shell: pwsh
+        run: |
+          # Workaround for npm bug #4828: cross-platform optional native bindings
+          # (e.g. @rolldown/binding-win32-x64-msvc) are omitted when package-lock.json was generated on Linux.
+          if (Test-Path 'package-lock.json') {
+            Remove-Item -Force 'package-lock.json'
+          }
+          npm install --legacy-peer-deps --no-audit --no-fund
+          if (-not (Test-Path 'node_modules/@rolldown/binding-win32-x64-msvc')) {
+            Write-Host 'Ensuring @rolldown/binding-win32-x64-msvc is installed...'
+            npm install @rolldown/binding-win32-x64-msvc@1.5.0 --legacy-peer-deps --no-audit --no-fund --no-save
+          }
 
       - name: Build standalone Electron app bundle
         run: npm run build:desktop

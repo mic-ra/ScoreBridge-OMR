@@ -1,0 +1,20 @@
+﻿2026-12-24T17:04:27.9089729Z ##[group]Run actions/cache@v6
+2026-12-24T17:04:27.9090002Z with:
+2026-12-24T17:04:27.9090305Z   path: ~/AppData/Local/electron/Cache
+~/AppData/Local/electron-builder/Cache
+
+2026-12-24T17:04:27.9090809Z   key: Windows-electron-builder-6835fae1180e12baeee2a837ccb85db9f36160384fc5724ec5a5d80d72fe8f93
+2026-12-24T17:04:27.9091225Z   restore-keys: Windows-electron-builder-
+
+2026-12-24T17:04:27.9091458Z   enableCrossOsArchive: false
+2026-12-24T17:04:27.9091639Z   fail-on-cache-miss: false
+2026-12-24T17:04:27.9091809Z   lookup-only: false
+2026-12-24T17:04:27.9091959Z   save-always: false
+2026-12-24T17:04:27.9092109Z ##[endgroup]
+2026-12-24T17:04:28.2757677Z Cache hit for restore-key: Windows-electron-builder-a2784e784a987d80098c9ff4037ae428887289c412a1230fc2063e15d4fd0d53
+2026-12-24T17:04:29.7957858Z Received 134217728 of 166865243 (80.4%), 93.2 MBs/sec
+2026-12-24T17:04:30.0064379Z Received 166865243 of 166865243 (100.0%), 100.5 MBs/sec
+2026-12-24T17:04:30.0068462Z Cache Size: ~159 MB (166865243 B)
+2026-12-24T17:04:30.0165464Z [command]"C:\Program Files\Git\usr\bin\tar.exe" -xf D:/a/_temp/bdfd96b5-126d-4379-8ebd-f8772925e0f0/cache.tzst -P -C D:/a/ScoreBridge-OMR/ScoreBridge-OMR --force-local --use-compress-program "zstd -d"
+2026-12-24T17:04:30.8865772Z Cache restored successfully
+2026-12-24T17:04:30.9036387Z Cache restored from key: Windows-electron-builder-a2784e784a987d80098c9ff4037ae428887289c412a1230fc2063e15d4fd0d53

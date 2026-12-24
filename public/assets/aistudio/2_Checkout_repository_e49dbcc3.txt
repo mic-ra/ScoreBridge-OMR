@@ -1,0 +1,101 @@
+﻿2026-12-24T17:04:17.2168791Z ##[group]Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+2026-12-24T17:04:17.2169808Z with:
+2026-12-24T17:04:17.2170109Z   persist-credentials: false
+2026-12-24T17:04:17.2170490Z   repository: mic-ra/ScoreBridge-OMR
+2026-12-24T17:04:17.2173996Z   token: ***
+2026-12-24T17:04:17.2174297Z   ssh-strict: true
+2026-12-24T17:04:17.2174593Z   ssh-user: git
+2026-12-24T17:04:17.2174877Z   clean: true
+2026-12-24T17:04:17.2175175Z   sparse-checkout-cone-mode: true
+2026-12-24T17:04:17.2175541Z   fetch-depth: 1
+2026-12-24T17:04:17.2175831Z   fetch-tags: false
+2026-12-24T17:04:17.2176155Z   show-progress: true
+2026-12-24T17:04:17.2176458Z   lfs: false
+2026-12-24T17:04:17.2176745Z   submodules: false
+2026-12-24T17:04:17.2177053Z   set-safe-directory: true
+2026-12-24T17:04:17.2177403Z   allow-unsafe-pr-checkout: false
+2026-12-24T17:04:17.2177965Z ##[endgroup]
+2026-12-24T17:04:17.3332389Z Syncing repository: mic-ra/ScoreBridge-OMR
+2026-12-24T17:04:17.3334648Z ##[group]Getting Git version info
+2026-12-24T17:04:17.3335609Z Working directory is 'D:\a\ScoreBridge-OMR\ScoreBridge-OMR'
+2026-12-24T17:04:17.4266528Z [command]"C:\Program Files\Git\bin\git.exe" version
+2026-12-24T17:04:17.8956978Z git version 2.56.1.windows.2
+2026-12-24T17:04:17.8997930Z ##[endgroup]
+2026-12-24T17:04:17.9013498Z Temporarily overriding HOME='D:\a\_temp\38d5ff26-5ca6-4088-8b49-014dafc21c75' before making global git config changes
+2026-12-24T17:04:17.9015059Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-24T17:04:17.9021560Z [command]"C:\Program Files\Git\bin\git.exe" config --global --add safe.directory D:\a\ScoreBridge-OMR\ScoreBridge-OMR
+2026-12-24T17:04:17.9568909Z Deleting the contents of 'D:\a\ScoreBridge-OMR\ScoreBridge-OMR'
+2026-12-24T17:04:17.9573693Z ##[group]Determining repository object format
+2026-12-24T17:04:17.9575760Z ##[endgroup]
+2026-12-24T17:04:17.9582842Z ##[group]Initializing the repository
+2026-12-24T17:04:17.9583944Z [command]"C:\Program Files\Git\bin\git.exe" init D:\a\ScoreBridge-OMR\ScoreBridge-OMR
+2026-12-24T17:04:18.0285377Z Initialized empty Git repository in D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git/
+2026-12-24T17:04:18.0321859Z [command]"C:\Program Files\Git\bin\git.exe" remote add origin https://github.com/mic-ra/ScoreBridge-OMR
+2026-12-24T17:04:18.0879074Z ##[endgroup]
+2026-12-24T17:04:18.0880307Z ##[group]Disabling automatic garbage collection
+2026-12-24T17:04:18.0885694Z [command]"C:\Program Files\Git\bin\git.exe" config --local gc.auto 0
+2026-12-24T17:04:18.1154704Z ##[endgroup]
+2026-12-24T17:04:18.1212612Z ##[group]Setting up auth
+2026-12-24T17:04:18.1214714Z Removing SSH command configuration
+2026-12-24T17:04:18.1217614Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp core\.sshCommand
+2026-12-24T17:04:18.1454542Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""
+2026-12-24T17:04:19.4029165Z Removing HTTP extra header
+2026-12-24T17:04:19.4037629Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-24T17:04:19.4310744Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""
+2026-12-24T17:04:19.8521168Z Removing includeIf entries pointing to credentials config files
+2026-12-24T17:04:19.8530569Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-24T17:04:19.8813662Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "git config --local --show-origin --name-only --get-regexp remote.origin.url"
+2026-12-24T17:04:20.3128842Z [command]"C:\Program Files\Git\bin\git.exe" config --file D:\a\_temp\git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config http.https://github.com/.extraheader "AUTHORIZATION: basic ***"
+2026-12-24T17:04:20.3411556Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git.path D:\a\_temp\git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:20.3681189Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git/worktrees/*.path D:\a\_temp\git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:20.3992986Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:20.4262571Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:20.4531664Z ##[endgroup]
+2026-12-24T17:04:20.4532077Z ##[group]Fetching the repository
+2026-12-24T17:04:20.4542029Z [command]"C:\Program Files\Git\bin\git.exe" -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +913f6838d3155841669a7c0b31a98a821aaea465:refs/remotes/origin/main
+2026-12-24T17:04:21.7090866Z From https://github.com/mic-ra/ScoreBridge-OMR
+2026-12-24T17:04:21.7131731Z  * [new ref]         913f6838d3155841669a7c0b31a98a821aaea465 -> origin/main
+2026-12-24T17:04:21.7144647Z [command]"C:\Program Files\Git\bin\git.exe" branch --list --remote origin/main
+2026-12-24T17:04:21.7484443Z   origin/main
+2026-12-24T17:04:21.7518024Z [command]"C:\Program Files\Git\bin\git.exe" rev-parse refs/remotes/origin/main
+2026-12-24T17:04:21.7799087Z 913f6838d3155841669a7c0b31a98a821aaea465
+2026-12-24T17:04:21.7823888Z ##[endgroup]
+2026-12-24T17:04:21.7824371Z ##[group]Determining the checkout info
+2026-12-24T17:04:21.7824866Z ##[endgroup]
+2026-12-24T17:04:21.7831939Z [command]"C:\Program Files\Git\bin\git.exe" sparse-checkout disable
+2026-12-24T17:04:21.8212158Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset-all extensions.worktreeConfig
+2026-12-24T17:04:21.8481448Z ##[group]Checking out the ref
+2026-12-24T17:04:21.8487841Z [command]"C:\Program Files\Git\bin\git.exe" checkout --progress --force -B main refs/remotes/origin/main
+2026-12-24T17:04:21.9448085Z Switched to a new branch 'main'
+2026-12-24T17:04:21.9498654Z branch 'main' set up to track 'origin/main'.
+2026-12-24T17:04:21.9544869Z ##[endgroup]
+2026-12-24T17:04:21.9939430Z [command]"C:\Program Files\Git\bin\git.exe" log -1 --format=%H
+2026-12-24T17:04:22.0190331Z 913f6838d3155841669a7c0b31a98a821aaea465
+2026-12-24T17:04:22.0222256Z ##[group]Removing auth
+2026-12-24T17:04:22.0222510Z Removing SSH command configuration
+2026-12-24T17:04:22.0228326Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp core\.sshCommand
+2026-12-24T17:04:22.0505977Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""
+2026-12-24T17:04:22.4959415Z Removing HTTP extra header
+2026-12-24T17:04:22.4966629Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-24T17:04:22.5243452Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""
+2026-12-24T17:04:22.9512429Z Removing includeIf entries pointing to credentials config files
+2026-12-24T17:04:22.9517958Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-24T17:04:22.9765222Z includeif.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git.path
+2026-12-24T17:04:22.9767244Z includeif.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git/worktrees/*.path
+2026-12-24T17:04:22.9767823Z includeif.gitdir:/github/workspace/.git.path
+2026-12-24T17:04:22.9768169Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-24T17:04:22.9797414Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git.path
+2026-12-24T17:04:23.0038038Z D:\a\_temp\git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:23.0070802Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git.path D:\a\_temp\git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:23.0347715Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git/worktrees/*.path
+2026-12-24T17:04:23.0591473Z D:\a\_temp\git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:23.0623105Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git/worktrees/*.path D:\a\_temp\git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:23.0901895Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-24T17:04:23.1156213Z /github/runner_temp/git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:23.1188881Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:23.1468593Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-24T17:04:23.1712375Z /github/runner_temp/git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:23.1745526Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:23.2035544Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "git config --local --show-origin --name-only --get-regexp remote.origin.url"
+2026-12-24T17:04:23.6506537Z Removing credentials config 'D:\a\_temp\git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config'
+2026-12-24T17:04:23.6517368Z ##[endgroup]

@@ -1,0 +1,255 @@
+﻿2026-12-24T17:04:16.1349955Z Current runner version: '2.338.2'
+2026-12-24T17:04:16.1371080Z ##[group]Runner Image Provisioner
+2026-12-24T17:04:16.1371949Z Hosted Compute Agent
+2026-12-24T17:04:16.1372379Z Version: 20261207.648
+2026-12-24T17:04:16.1372892Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-24T17:04:16.1373433Z Build Date: 2026-12-07T12:11:09Z
+2026-12-24T17:04:16.1374356Z Worker ID: {3645cb38-5208-455c-a3c6-907e70cc09cf}
+2026-12-24T17:04:16.1374915Z Region: canadaeast
+2026-12-24T17:04:16.1375337Z Cloud: Azure
+2026-12-24T17:04:16.1375757Z ##[endgroup]
+2026-12-24T17:04:16.1377000Z ##[group]Operating System
+2026-12-24T17:04:16.1377652Z Microsoft Windows Server 2025
+2026-12-24T17:04:16.1378204Z 10.0.26100
+2026-12-24T17:04:16.1378613Z Datacenter
+2026-12-24T17:04:16.1379000Z ##[endgroup]
+2026-12-24T17:04:16.1379400Z ##[group]Runner Image
+2026-12-24T17:04:16.1379880Z Image: windows-2025-vs2026
+2026-12-24T17:04:16.1380451Z Version: 20261213.340.1
+2026-12-24T17:04:16.1381777Z Included Software: https://github.com/actions/runner-images/blob/win25-vs2026/20261213.340/images/windows/Windows2025-VS2026-Readme.md
+2026-12-24T17:04:16.1383070Z Image Release: https://github.com/actions/runner-images/releases/tag/win25-vs2026%2F20261213.340
+2026-12-24T17:04:16.1383806Z ##[endgroup]
+2026-12-24T17:04:16.1384937Z ##[group]GITHUB_TOKEN Permissions
+2026-12-24T17:04:16.1386471Z Contents: read
+2026-12-24T17:04:16.1386910Z Metadata: read
+2026-12-24T17:04:16.1387314Z ##[endgroup]
+2026-12-24T17:04:16.1388883Z Secret source: Actions
+2026-12-24T17:04:16.1389664Z Cache mode: write
+2026-12-24T17:04:16.1390220Z Prepare workflow directory
+2026-12-24T17:04:16.1651899Z Prepare all required actions
+2026-12-24T17:04:16.1712651Z Getting action download info
+2026-12-24T17:04:16.5012744Z Download action repository 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803' (SHA:d23441a48e516b6c34aea4fa41551a30e30af803)
+2026-12-24T17:04:16.5996373Z Download action repository 'actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38' (SHA:249970729cb0ef3589644e2896645e5dc5ba9c38)
+2026-12-24T17:04:16.7236757Z Download action repository 'actions/cache@v6' (SHA:55cc8345863c7cc4c66a329aec7e433d2d1c52a9)
+2026-12-24T17:04:16.8400624Z Download action repository 'actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f' (SHA:b7c566a772e6b6bfb58ed0dc250532a479d7789f)
+2026-12-24T17:04:17.1076359Z Complete job name: build-windows-packages
+2026-12-24T17:04:17.2168833Z ##[group]Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+2026-12-24T17:04:17.2169812Z with:
+2026-12-24T17:04:17.2170112Z   persist-credentials: false
+2026-12-24T17:04:17.2170494Z   repository: mic-ra/ScoreBridge-OMR
+2026-12-24T17:04:17.2174000Z   token: ***
+2026-12-24T17:04:17.2174299Z   ssh-strict: true
+2026-12-24T17:04:17.2174595Z   ssh-user: git
+2026-12-24T17:04:17.2174879Z   clean: true
+2026-12-24T17:04:17.2175178Z   sparse-checkout-cone-mode: true
+2026-12-24T17:04:17.2175543Z   fetch-depth: 1
+2026-12-24T17:04:17.2175833Z   fetch-tags: false
+2026-12-24T17:04:17.2176158Z   show-progress: true
+2026-12-24T17:04:17.2176460Z   lfs: false
+2026-12-24T17:04:17.2176746Z   submodules: false
+2026-12-24T17:04:17.2177055Z   set-safe-directory: true
+2026-12-24T17:04:17.2177405Z   allow-unsafe-pr-checkout: false
+2026-12-24T17:04:17.2177968Z ##[endgroup]
+2026-12-24T17:04:17.3332446Z Syncing repository: mic-ra/ScoreBridge-OMR
+2026-12-24T17:04:17.3334751Z ##[group]Getting Git version info
+2026-12-24T17:04:17.3335619Z Working directory is 'D:\a\ScoreBridge-OMR\ScoreBridge-OMR'
+2026-12-24T17:04:17.4266582Z [command]"C:\Program Files\Git\bin\git.exe" version
+2026-12-24T17:04:17.8957090Z git version 2.56.1.windows.2
+2026-12-24T17:04:17.8997958Z ##[endgroup]
+2026-12-24T17:04:17.9013529Z Temporarily overriding HOME='D:\a\_temp\38d5ff26-5ca6-4088-8b49-014dafc21c75' before making global git config changes
+2026-12-24T17:04:17.9015066Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-24T17:04:17.9021586Z [command]"C:\Program Files\Git\bin\git.exe" config --global --add safe.directory D:\a\ScoreBridge-OMR\ScoreBridge-OMR
+2026-12-24T17:04:17.9568980Z Deleting the contents of 'D:\a\ScoreBridge-OMR\ScoreBridge-OMR'
+2026-12-24T17:04:17.9573708Z ##[group]Determining repository object format
+2026-12-24T17:04:17.9575771Z ##[endgroup]
+2026-12-24T17:04:17.9582863Z ##[group]Initializing the repository
+2026-12-24T17:04:17.9583998Z [command]"C:\Program Files\Git\bin\git.exe" init D:\a\ScoreBridge-OMR\ScoreBridge-OMR
+2026-12-24T17:04:18.0285466Z Initialized empty Git repository in D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git/
+2026-12-24T17:04:18.0321890Z [command]"C:\Program Files\Git\bin\git.exe" remote add origin https://github.com/mic-ra/ScoreBridge-OMR
+2026-12-24T17:04:18.0879159Z ##[endgroup]
+2026-12-24T17:04:18.0880336Z ##[group]Disabling automatic garbage collection
+2026-12-24T17:04:18.0885728Z [command]"C:\Program Files\Git\bin\git.exe" config --local gc.auto 0
+2026-12-24T17:04:18.1154734Z ##[endgroup]
+2026-12-24T17:04:18.1212665Z ##[group]Setting up auth
+2026-12-24T17:04:18.1214755Z Removing SSH command configuration
+2026-12-24T17:04:18.1217645Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp core\.sshCommand
+2026-12-24T17:04:18.1454620Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""
+2026-12-24T17:04:19.4029234Z Removing HTTP extra header
+2026-12-24T17:04:19.4037648Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-24T17:04:19.4310779Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""
+2026-12-24T17:04:19.8521221Z Removing includeIf entries pointing to credentials config files
+2026-12-24T17:04:19.8530592Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-24T17:04:19.8813693Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "git config --local --show-origin --name-only --get-regexp remote.origin.url"
+2026-12-24T17:04:20.3134331Z [command]"C:\Program Files\Git\bin\git.exe" config --file D:\a\_temp\git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config http.https://github.com/.extraheader "AUTHORIZATION: basic ***"
+2026-12-24T17:04:20.3411594Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git.path D:\a\_temp\git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:20.3681228Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git/worktrees/*.path D:\a\_temp\git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:20.3993017Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:20.4262680Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:20.4531689Z ##[endgroup]
+2026-12-24T17:04:20.4532079Z ##[group]Fetching the repository
+2026-12-24T17:04:20.4542066Z [command]"C:\Program Files\Git\bin\git.exe" -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +913f6838d3155841669a7c0b31a98a821aaea465:refs/remotes/origin/main
+2026-12-24T17:04:21.7090944Z From https://github.com/mic-ra/ScoreBridge-OMR
+2026-12-24T17:04:21.7131782Z  * [new ref]         913f6838d3155841669a7c0b31a98a821aaea465 -> origin/main
+2026-12-24T17:04:21.7144663Z [command]"C:\Program Files\Git\bin\git.exe" branch --list --remote origin/main
+2026-12-24T17:04:21.7484463Z   origin/main
+2026-12-24T17:04:21.7518038Z [command]"C:\Program Files\Git\bin\git.exe" rev-parse refs/remotes/origin/main
+2026-12-24T17:04:21.7799108Z 913f6838d3155841669a7c0b31a98a821aaea465
+2026-12-24T17:04:21.7823898Z ##[endgroup]
+2026-12-24T17:04:21.7824374Z ##[group]Determining the checkout info
+2026-12-24T17:04:21.7824939Z ##[endgroup]
+2026-12-24T17:04:21.7831949Z [command]"C:\Program Files\Git\bin\git.exe" sparse-checkout disable
+2026-12-24T17:04:21.8212180Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset-all extensions.worktreeConfig
+2026-12-24T17:04:21.8481466Z ##[group]Checking out the ref
+2026-12-24T17:04:21.8487848Z [command]"C:\Program Files\Git\bin\git.exe" checkout --progress --force -B main refs/remotes/origin/main
+2026-12-24T17:04:21.9448117Z Switched to a new branch 'main'
+2026-12-24T17:04:21.9498671Z branch 'main' set up to track 'origin/main'.
+2026-12-24T17:04:21.9544881Z ##[endgroup]
+2026-12-24T17:04:21.9939452Z [command]"C:\Program Files\Git\bin\git.exe" log -1 --format=%H
+2026-12-24T17:04:22.0190352Z 913f6838d3155841669a7c0b31a98a821aaea465
+2026-12-24T17:04:22.0222270Z ##[group]Removing auth
+2026-12-24T17:04:22.0222514Z Removing SSH command configuration
+2026-12-24T17:04:22.0228416Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp core\.sshCommand
+2026-12-24T17:04:22.0505998Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""
+2026-12-24T17:04:22.4959658Z Removing HTTP extra header
+2026-12-24T17:04:22.4966634Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-24T17:04:22.5243469Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""
+2026-12-24T17:04:22.9512461Z Removing includeIf entries pointing to credentials config files
+2026-12-24T17:04:22.9517967Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-24T17:04:22.9766553Z includeif.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git.path
+2026-12-24T17:04:22.9767247Z includeif.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git/worktrees/*.path
+2026-12-24T17:04:22.9767825Z includeif.gitdir:/github/workspace/.git.path
+2026-12-24T17:04:22.9768171Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-24T17:04:22.9797424Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git.path
+2026-12-24T17:04:23.0038058Z D:\a\_temp\git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:23.0070812Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git.path D:\a\_temp\git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:23.0347739Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git/worktrees/*.path
+2026-12-24T17:04:23.0591542Z D:\a\_temp\git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:23.0623118Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git/worktrees/*.path D:\a\_temp\git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:23.0901918Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-24T17:04:23.1156235Z /github/runner_temp/git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:23.1188897Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:23.1468625Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-24T17:04:23.1712414Z /github/runner_temp/git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:23.1745543Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:23.2035567Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "git config --local --show-origin --name-only --get-regexp remote.origin.url"
+2026-12-24T17:04:23.6506582Z Removing credentials config 'D:\a\_temp\git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config'
+2026-12-24T17:04:23.6517379Z ##[endgroup]
+2026-12-24T17:04:23.6843880Z ##[group]Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+2026-12-24T17:04:23.6844223Z with:
+2026-12-24T17:04:23.6844374Z   node-version: 22
+2026-12-24T17:04:23.6844541Z   package-manager-cache: false
+2026-12-24T17:04:23.6844723Z   check-latest: false
+2026-12-24T17:04:23.6847070Z   token: ***
+2026-12-24T17:04:23.6847227Z ##[endgroup]
+2026-12-24T17:04:23.8236330Z Found in cache @ C:\hostedtoolcache\windows\node\22.24.0\x64
+2026-12-24T17:04:23.8241221Z ##[group]Environment details
+2026-12-24T17:04:27.8039889Z node: v22.24.0
+2026-12-24T17:04:27.8040168Z npm: 10.9.9
+2026-12-24T17:04:27.8040381Z yarn: 1.22.22
+2026-12-24T17:04:27.8040924Z ##[endgroup]
+2026-12-24T17:04:27.9089747Z ##[group]Run actions/cache@v6
+2026-12-24T17:04:27.9090004Z with:
+2026-12-24T17:04:27.9090310Z   path: ~/AppData/Local/electron/Cache
+~/AppData/Local/electron-builder/Cache
+
+2026-12-24T17:04:27.9090811Z   key: Windows-electron-builder-6835fae1180e12baeee2a837ccb85db9f36160384fc5724ec5a5d80d72fe8f93
+2026-12-24T17:04:27.9091229Z   restore-keys: Windows-electron-builder-
+
+2026-12-24T17:04:27.9091461Z   enableCrossOsArchive: false
+2026-12-24T17:04:27.9091640Z   fail-on-cache-miss: false
+2026-12-24T17:04:27.9091811Z   lookup-only: false
+2026-12-24T17:04:27.9091960Z   save-always: false
+2026-12-24T17:04:27.9092111Z ##[endgroup]
+2026-12-24T17:04:28.2757705Z Cache hit for restore-key: Windows-electron-builder-a2784e784a987d80098c9ff4037ae428887289c412a1230fc2063e15d4fd0d53
+2026-12-24T17:04:29.7957900Z Received 134217728 of 166865243 (80.4%), 93.2 MBs/sec
+2026-12-24T17:04:30.0064424Z Received 166865243 of 166865243 (100.0%), 100.5 MBs/sec
+2026-12-24T17:04:30.0068572Z Cache Size: ~159 MB (166865243 B)
+2026-12-24T17:04:30.0165489Z [command]"C:\Program Files\Git\usr\bin\tar.exe" -xf D:/a/_temp/bdfd96b5-126d-4379-8ebd-f8772925e0f0/cache.tzst -P -C D:/a/ScoreBridge-OMR/ScoreBridge-OMR --force-local --use-compress-program "zstd -d"
+2026-12-24T17:04:30.8865815Z Cache restored successfully
+2026-12-24T17:04:30.9036415Z Cache restored from key: Windows-electron-builder-a2784e784a987d80098c9ff4037ae428887289c412a1230fc2063e15d4fd0d53
+2026-12-24T17:04:30.9286931Z ##[group]Run npm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+2026-12-24T17:04:30.9287478Z [36;1mnpm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund[0m
+2026-12-24T17:04:30.9715072Z shell: C:\Program Files\PowerShell\7\pwsh.EXE -command ". '{0}'"
+2026-12-24T17:04:30.9715561Z ##[endgroup]
+2026-12-24T17:04:52.8749495Z 
+2026-12-24T17:04:52.8750294Z added 463 packages in 21s
+2026-12-24T17:04:54.7504934Z ##[group]Run npm run build:desktop
+2026-12-24T17:04:54.7505226Z [36;1mnpm run build:desktop[0m
+2026-12-24T17:04:54.7569751Z shell: C:\Program Files\PowerShell\7\pwsh.EXE -command ". '{0}'"
+2026-12-24T17:04:54.7570046Z ##[endgroup]
+2026-12-24T17:04:55.3189601Z 
+2026-12-24T17:04:55.3190028Z > react-example@2.4.0 build:desktop
+2026-12-24T17:04:55.3192422Z > vite build && esbuild server.ts --bundle --platform=node --format=esm --target=node22 --external:vite --external:tesseract.js --banner:js="import { createRequire as __sbCreateRequire } from 'node:module'; const require = __sbCreateRequire(import.meta.url);" --outfile=dist-desktop/scorebridge-desktop.mjs && esbuild electron/main.ts --bundle --platform=node --format=cjs --target=node22 --external:electron --outfile=dist-desktop/electron-main.cjs && esbuild electron/preload.ts --bundle --platform=node --format=cjs --target=node22 --external:electron --outfile=dist-desktop/electron-preload.cjs && node scripts/generate-icon.mjs && node scripts/prepare-electron-app.mjs
+2026-12-24T17:04:55.3194444Z 
+2026-12-24T17:04:55.4894463Z file:///D:/a/ScoreBridge-OMR/ScoreBridge-OMR/node_modules/rolldown/dist/shared/binding-BP1G1rxd.mjs:638
+2026-12-24T17:04:55.4896229Z 			const error = /* @__PURE__ */ new Error("Cannot find native binding. npm has a bug related to optional dependencies (https://github.com/npm/cli/issues/4828). Please try `npm i` again after removing both package-lock.json and node_modules directory.");
+2026-12-24T17:04:55.4897440Z 			                              ^
+2026-12-24T17:04:55.4897579Z 
+2026-12-24T17:04:55.4898233Z Error: Cannot find native binding. npm has a bug related to optional dependencies (https://github.com/npm/cli/issues/4828). Please try `npm i` again after removing both package-lock.json and node_modules directory.
+2026-12-24T17:04:55.4899129Z     at file:///D:/a/ScoreBridge-OMR/ScoreBridge-OMR/node_modules/rolldown/dist/shared/binding-BP1G1rxd.mjs:638:34
+2026-12-24T17:04:55.4899730Z     at file:///D:/a/ScoreBridge-OMR/ScoreBridge-OMR/node_modules/rolldown/dist/shared/binding-BP1G1rxd.mjs:9:49
+2026-12-24T17:04:55.4900139Z     ... 2 lines matching cause stack trace ...
+2026-12-24T17:04:55.4900512Z     at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26) {
+2026-12-24T17:04:55.4900925Z   cause: Error: Cannot find module '@rolldown/binding-wasm32-wasi'
+2026-12-24T17:04:55.4901190Z   Require stack:
+2026-12-24T17:04:55.4901551Z   - D:\a\ScoreBridge-OMR\ScoreBridge-OMR\node_modules\rolldown\dist\shared\binding-BP1G1rxd.mjs
+2026-12-24T17:04:55.4902150Z       at file:///D:/a/ScoreBridge-OMR/ScoreBridge-OMR/node_modules/rolldown/dist/shared/binding-BP1G1rxd.mjs:526:18
+2026-12-24T17:04:55.4902584Z       ... 6 lines matching cause stack trace ...
+2026-12-24T17:04:55.4902954Z       at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26) {
+2026-12-24T17:04:55.4903360Z     cause: Error: Cannot find module './rolldown-binding.wasi.cjs'
+2026-12-24T17:04:55.4903633Z     Require stack:
+2026-12-24T17:04:55.4904013Z     - D:\a\ScoreBridge-OMR\ScoreBridge-OMR\node_modules\rolldown\dist\shared\binding-BP1G1rxd.mjs
+2026-12-24T17:04:55.4904578Z         at file:///D:/a/ScoreBridge-OMR/ScoreBridge-OMR/node_modules/rolldown/dist/shared/binding-BP1G1rxd.mjs:526:18
+2026-12-24T17:04:55.4905038Z         ... 6 lines matching cause stack trace ...
+2026-12-24T17:04:55.4905412Z         at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26) {
+2026-12-24T17:04:55.4905922Z       cause: Error: Cannot find module '@rolldown/binding-win32-x64-msvc'
+2026-12-24T17:04:55.4906208Z       Require stack:
+2026-12-24T17:04:55.4906548Z       - D:\a\ScoreBridge-OMR\ScoreBridge-OMR\node_modules\rolldown\dist\shared\binding-BP1G1rxd.mjs
+2026-12-24T17:04:55.4907105Z           at file:///D:/a/ScoreBridge-OMR/ScoreBridge-OMR/node_modules/rolldown/dist/shared/binding-BP1G1rxd.mjs:526:18
+2026-12-24T17:04:55.4908835Z           ... 6 lines matching cause stack trace ...
+2026-12-24T17:04:55.4909308Z           at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26) {
+2026-12-24T17:04:55.4909769Z         cause: Error: Cannot find module './rolldown-binding.win32-x64-msvc.node'
+2026-12-24T17:04:55.4910078Z         Require stack:
+2026-12-24T17:04:55.4910437Z         - D:\a\ScoreBridge-OMR\ScoreBridge-OMR\node_modules\rolldown\dist\shared\binding-BP1G1rxd.mjs
+2026-12-24T17:04:55.4911571Z             at file:///D:/a/ScoreBridge-OMR/ScoreBridge-OMR/node_modules/rolldown/dist/shared/binding-BP1G1rxd.mjs:526:18
+2026-12-24T17:04:55.4912013Z             at Array.reduce (<anonymous>)
+2026-12-24T17:04:55.4912523Z             at createLoadErrorChain (file:///D:/a/ScoreBridge-OMR/ScoreBridge-OMR/node_modules/rolldown/dist/shared/binding-BP1G1rxd.mjs:519:17)
+2026-12-24T17:04:55.4913210Z             at file:///D:/a/ScoreBridge-OMR/ScoreBridge-OMR/node_modules/rolldown/dist/shared/binding-BP1G1rxd.mjs:639:18
+2026-12-24T17:04:55.4914168Z             at file:///D:/a/ScoreBridge-OMR/ScoreBridge-OMR/node_modules/rolldown/dist/shared/binding-BP1G1rxd.mjs:9:49
+2026-12-24T17:04:55.4914806Z             at file:///D:/a/ScoreBridge-OMR/ScoreBridge-OMR/node_modules/rolldown/dist/shared/parse-DzJs1zPG.mjs:3:46
+2026-12-24T17:04:55.4915271Z             at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+2026-12-24T17:04:55.4915693Z             at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26) {
+2026-12-24T17:04:55.4916026Z           cause: null
+2026-12-24T17:04:55.4916186Z         }
+2026-12-24T17:04:55.4916321Z       }
+2026-12-24T17:04:55.4916448Z     }
+2026-12-24T17:04:55.4916586Z   }
+2026-12-24T17:04:55.4916717Z }
+2026-12-24T17:04:55.4916796Z 
+2026-12-24T17:04:55.4916861Z Node.js v22.24.0
+2026-12-24T17:04:55.6033995Z ##[error]Process completed with exit code 1.
+2026-12-24T17:04:55.6234182Z Post job cleanup.
+2026-12-24T17:04:55.7608313Z [command]"C:\Program Files\Git\bin\git.exe" version
+2026-12-24T17:04:55.7881686Z git version 2.56.1.windows.2
+2026-12-24T17:04:55.7942321Z Temporarily overriding HOME='D:\a\_temp\5c7b3bce-3c8d-4f67-b2f8-db1a1605c17d' before making global git config changes
+2026-12-24T17:04:55.7944718Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-24T17:04:55.7952817Z [command]"C:\Program Files\Git\bin\git.exe" config --global --add safe.directory D:\a\ScoreBridge-OMR\ScoreBridge-OMR
+2026-12-24T17:04:55.8313943Z Removing SSH command configuration
+2026-12-24T17:04:55.8323322Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp core\.sshCommand
+2026-12-24T17:04:55.8602679Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""
+2026-12-24T17:04:56.3257434Z Removing HTTP extra header
+2026-12-24T17:04:56.3265708Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-24T17:04:56.3544033Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""
+2026-12-24T17:04:56.7879792Z Removing includeIf entries pointing to credentials config files
+2026-12-24T17:04:56.7890035Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-24T17:04:56.8137315Z includeif.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git.path
+2026-12-24T17:04:56.8138701Z includeif.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git/worktrees/*.path
+2026-12-24T17:04:56.8168444Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git.path
+2026-12-24T17:04:56.8413548Z D:\a\_temp\git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:56.8444763Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git.path D:\a\_temp\git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:56.8713441Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git/worktrees/*.path
+2026-12-24T17:04:56.8958573Z D:\a\_temp\git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:56.8988849Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:D:/a/ScoreBridge-OMR/ScoreBridge-OMR/.git/worktrees/*.path D:\a\_temp\git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config
+2026-12-24T17:04:56.9320824Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "git config --local --show-origin --name-only --get-regexp remote.origin.url"
+2026-12-24T17:04:57.3422881Z Removing credentials config 'D:\a\_temp\git-credentials-b3a67217-763c-46fe-bbc3-63989d862018.config'
+2026-12-24T17:04:57.3589004Z Cleaning up orphan processes

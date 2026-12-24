@@ -1,0 +1,35 @@
+﻿2026-12-24T17:04:16.1334795Z Current runner version: '2.338.2'
+2026-12-24T17:04:16.1371060Z ##[group]Runner Image Provisioner
+2026-12-24T17:04:16.1371943Z Hosted Compute Agent
+2026-12-24T17:04:16.1372377Z Version: 20261207.648
+2026-12-24T17:04:16.1372887Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-24T17:04:16.1373430Z Build Date: 2026-12-07T12:11:09Z
+2026-12-24T17:04:16.1374353Z Worker ID: {3645cb38-5208-455c-a3c6-907e70cc09cf}
+2026-12-24T17:04:16.1374912Z Region: canadaeast
+2026-12-24T17:04:16.1375335Z Cloud: Azure
+2026-12-24T17:04:16.1375755Z ##[endgroup]
+2026-12-24T17:04:16.1376994Z ##[group]Operating System
+2026-12-24T17:04:16.1377649Z Microsoft Windows Server 2025
+2026-12-24T17:04:16.1378201Z 10.0.26100
+2026-12-24T17:04:16.1378610Z Datacenter
+2026-12-24T17:04:16.1378998Z ##[endgroup]
+2026-12-24T17:04:16.1379398Z ##[group]Runner Image
+2026-12-24T17:04:16.1379875Z Image: windows-2025-vs2026
+2026-12-24T17:04:16.1380446Z Version: 20261213.340.1
+2026-12-24T17:04:16.1381405Z Included Software: https://github.com/actions/runner-images/blob/win25-vs2026/20261213.340/images/windows/Windows2025-VS2026-Readme.md
+2026-12-24T17:04:16.1383066Z Image Release: https://github.com/actions/runner-images/releases/tag/win25-vs2026%2F20261213.340
+2026-12-24T17:04:16.1383804Z ##[endgroup]
+2026-12-24T17:04:16.1384932Z ##[group]GITHUB_TOKEN Permissions
+2026-12-24T17:04:16.1386460Z Contents: read
+2026-12-24T17:04:16.1386908Z Metadata: read
+2026-12-24T17:04:16.1387312Z ##[endgroup]
+2026-12-24T17:04:16.1388874Z Secret source: Actions
+2026-12-24T17:04:16.1389660Z Cache mode: write
+2026-12-24T17:04:16.1390217Z Prepare workflow directory
+2026-12-24T17:04:16.1651876Z Prepare all required actions
+2026-12-24T17:04:16.1712627Z Getting action download info
+2026-12-24T17:04:16.5012716Z Download action repository 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803' (SHA:d23441a48e516b6c34aea4fa41551a30e30af803)
+2026-12-24T17:04:16.5996328Z Download action repository 'actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38' (SHA:249970729cb0ef3589644e2896645e5dc5ba9c38)
+2026-12-24T17:04:16.7236732Z Download action repository 'actions/cache@v6' (SHA:55cc8345863c7cc4c66a329aec7e433d2d1c52a9)
+2026-12-24T17:04:16.8400599Z Download action repository 'actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f' (SHA:b7c566a772e6b6bfb58ed0dc250532a479d7789f)
+2026-12-24T17:04:17.1076334Z Complete job name: build-windows-packages

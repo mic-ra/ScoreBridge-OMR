@@ -1,0 +1,6 @@
+﻿2026-12-24T17:04:30.9286911Z ##[group]Run npm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+2026-12-24T17:04:30.9287476Z [36;1mnpm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund[0m
+2026-12-24T17:04:30.9715060Z shell: C:\Program Files\PowerShell\7\pwsh.EXE -command ". '{0}'"
+2026-12-24T17:04:30.9715558Z ##[endgroup]
+2026-12-24T17:04:52.8749441Z 
+2026-12-24T17:04:52.8750290Z added 463 packages in 21s

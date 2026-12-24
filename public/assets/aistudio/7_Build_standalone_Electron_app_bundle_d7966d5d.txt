@@ -1,0 +1,55 @@
+﻿2026-12-24T17:04:54.7504919Z ##[group]Run npm run build:desktop
+2026-12-24T17:04:54.7505224Z [36;1mnpm run build:desktop[0m
+2026-12-24T17:04:54.7569745Z shell: C:\Program Files\PowerShell\7\pwsh.EXE -command ". '{0}'"
+2026-12-24T17:04:54.7570044Z ##[endgroup]
+2026-12-24T17:04:55.3189567Z 
+2026-12-24T17:04:55.3190025Z > react-example@2.4.0 build:desktop
+2026-12-24T17:04:55.3192356Z > vite build && esbuild server.ts --bundle --platform=node --format=esm --target=node22 --external:vite --external:tesseract.js --banner:js="import { createRequire as __sbCreateRequire } from 'node:module'; const require = __sbCreateRequire(import.meta.url);" --outfile=dist-desktop/scorebridge-desktop.mjs && esbuild electron/main.ts --bundle --platform=node --format=cjs --target=node22 --external:electron --outfile=dist-desktop/electron-main.cjs && esbuild electron/preload.ts --bundle --platform=node --format=cjs --target=node22 --external:electron --outfile=dist-desktop/electron-preload.cjs && node scripts/generate-icon.mjs && node scripts/prepare-electron-app.mjs
+2026-12-24T17:04:55.3194441Z 
+2026-12-24T17:04:55.4894416Z file:///D:/a/ScoreBridge-OMR/ScoreBridge-OMR/node_modules/rolldown/dist/shared/binding-BP1G1rxd.mjs:638
+2026-12-24T17:04:55.4896221Z 			const error = /* @__PURE__ */ new Error("Cannot find native binding. npm has a bug related to optional dependencies (https://github.com/npm/cli/issues/4828). Please try `npm i` again after removing both package-lock.json and node_modules directory.");
+2026-12-24T17:04:55.4897435Z 			                              ^
+2026-12-24T17:04:55.4897569Z 
+2026-12-24T17:04:55.4898230Z Error: Cannot find native binding. npm has a bug related to optional dependencies (https://github.com/npm/cli/issues/4828). Please try `npm i` again after removing both package-lock.json and node_modules directory.
+2026-12-24T17:04:55.4899127Z     at file:///D:/a/ScoreBridge-OMR/ScoreBridge-OMR/node_modules/rolldown/dist/shared/binding-BP1G1rxd.mjs:638:34
+2026-12-24T17:04:55.4899719Z     at file:///D:/a/ScoreBridge-OMR/ScoreBridge-OMR/node_modules/rolldown/dist/shared/binding-BP1G1rxd.mjs:9:49
+2026-12-24T17:04:55.4900137Z     ... 2 lines matching cause stack trace ...
+2026-12-24T17:04:55.4900510Z     at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26) {
+2026-12-24T17:04:55.4900923Z   cause: Error: Cannot find module '@rolldown/binding-wasm32-wasi'
+2026-12-24T17:04:55.4901187Z   Require stack:
+2026-12-24T17:04:55.4901549Z   - D:\a\ScoreBridge-OMR\ScoreBridge-OMR\node_modules\rolldown\dist\shared\binding-BP1G1rxd.mjs
+2026-12-24T17:04:55.4902148Z       at file:///D:/a/ScoreBridge-OMR/ScoreBridge-OMR/node_modules/rolldown/dist/shared/binding-BP1G1rxd.mjs:526:18
+2026-12-24T17:04:55.4902582Z       ... 6 lines matching cause stack trace ...
+2026-12-24T17:04:55.4902953Z       at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26) {
+2026-12-24T17:04:55.4903359Z     cause: Error: Cannot find module './rolldown-binding.wasi.cjs'
+2026-12-24T17:04:55.4903622Z     Require stack:
+2026-12-24T17:04:55.4904011Z     - D:\a\ScoreBridge-OMR\ScoreBridge-OMR\node_modules\rolldown\dist\shared\binding-BP1G1rxd.mjs
+2026-12-24T17:04:55.4904576Z         at file:///D:/a/ScoreBridge-OMR/ScoreBridge-OMR/node_modules/rolldown/dist/shared/binding-BP1G1rxd.mjs:526:18
+2026-12-24T17:04:55.4905036Z         ... 6 lines matching cause stack trace ...
+2026-12-24T17:04:55.4905411Z         at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26) {
+2026-12-24T17:04:55.4905921Z       cause: Error: Cannot find module '@rolldown/binding-win32-x64-msvc'
+2026-12-24T17:04:55.4906207Z       Require stack:
+2026-12-24T17:04:55.4906546Z       - D:\a\ScoreBridge-OMR\ScoreBridge-OMR\node_modules\rolldown\dist\shared\binding-BP1G1rxd.mjs
+2026-12-24T17:04:55.4907103Z           at file:///D:/a/ScoreBridge-OMR/ScoreBridge-OMR/node_modules/rolldown/dist/shared/binding-BP1G1rxd.mjs:526:18
+2026-12-24T17:04:55.4907531Z           ... 6 lines matching cause stack trace ...
+2026-12-24T17:04:55.4909305Z           at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26) {
+2026-12-24T17:04:55.4909767Z         cause: Error: Cannot find module './rolldown-binding.win32-x64-msvc.node'
+2026-12-24T17:04:55.4910077Z         Require stack:
+2026-12-24T17:04:55.4910435Z         - D:\a\ScoreBridge-OMR\ScoreBridge-OMR\node_modules\rolldown\dist\shared\binding-BP1G1rxd.mjs
+2026-12-24T17:04:55.4911567Z             at file:///D:/a/ScoreBridge-OMR/ScoreBridge-OMR/node_modules/rolldown/dist/shared/binding-BP1G1rxd.mjs:526:18
+2026-12-24T17:04:55.4912011Z             at Array.reduce (<anonymous>)
+2026-12-24T17:04:55.4912520Z             at createLoadErrorChain (file:///D:/a/ScoreBridge-OMR/ScoreBridge-OMR/node_modules/rolldown/dist/shared/binding-BP1G1rxd.mjs:519:17)
+2026-12-24T17:04:55.4913208Z             at file:///D:/a/ScoreBridge-OMR/ScoreBridge-OMR/node_modules/rolldown/dist/shared/binding-BP1G1rxd.mjs:639:18
+2026-12-24T17:04:55.4914162Z             at file:///D:/a/ScoreBridge-OMR/ScoreBridge-OMR/node_modules/rolldown/dist/shared/binding-BP1G1rxd.mjs:9:49
+2026-12-24T17:04:55.4914796Z             at file:///D:/a/ScoreBridge-OMR/ScoreBridge-OMR/node_modules/rolldown/dist/shared/parse-DzJs1zPG.mjs:3:46
+2026-12-24T17:04:55.4915269Z             at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+2026-12-24T17:04:55.4915691Z             at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26) {
+2026-12-24T17:04:55.4916024Z           cause: null
+2026-12-24T17:04:55.4916184Z         }
+2026-12-24T17:04:55.4916319Z       }
+2026-12-24T17:04:55.4916447Z     }
+2026-12-24T17:04:55.4916584Z   }
+2026-12-24T17:04:55.4916715Z }
+2026-12-24T17:04:55.4916793Z 
+2026-12-24T17:04:55.4916859Z Node.js v22.24.0
+2026-12-24T17:04:55.6033970Z ##[error]Process completed with exit code 1.
