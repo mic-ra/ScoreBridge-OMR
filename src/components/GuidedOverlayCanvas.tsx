@@ -2641,11 +2641,9 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
     <div
       ref={containerRef}
       className={
-        isFullscreen
-          ? isFullscreenControlled
-            ? 'flex-1 min-h-0 bg-white flex flex-col'
-            : 'fixed inset-0 z-50 bg-white flex flex-col'
-          : 'bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col'
+        isFullscreen && !isFullscreenControlled
+          ? 'fixed inset-0 z-50 bg-white flex flex-col overflow-hidden'
+          : 'flex-1 min-h-0 h-full bg-white flex flex-col overflow-hidden'
       }
     >
       {/* Canvas Toolbar */}
@@ -3071,9 +3069,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
         onPointerMove={handleViewportPointerMove}
         onPointerUp={handleViewportPointerUp}
         onPointerCancel={handleViewportPointerUp}
-        className={`overflow-auto bg-slate-100 p-3 ${
-          isFullscreen ? 'flex-1 min-h-0' : 'h-[min(70vh,660px)] min-h-[400px]'
-        } ${
+        className={`flex-1 min-h-0 overflow-auto bg-slate-100 p-3 ${
           panDrag
             ? 'cursor-grabbing select-none'
             : toolMode === 'pan'

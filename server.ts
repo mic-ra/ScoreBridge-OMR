@@ -15,12 +15,15 @@ import { detectInstrumentNamesForSystems } from './src/omr/instrumentNameOcr.ts'
 import { detectChordSymbolsForSystems } from './src/omr/chordSymbolOcr.ts';
 import { detectLyricsForSystems, detectLyricBandsAndRowsForSystems } from './src/omr/lyricOcr.ts';
 import { getLocalTessdataAvailability } from './src/omr/tessdataResolver.ts';
-import { DEFAULT_PROJECT_STATE, generatePrdMarkdown } from './src/data/projectDefaults.ts';
+import {
+  checkGitHubUpdates,
+  FIXED_GITHUB_REPO,
+  GitHubUpdateCheckError,
+} from './src/utils/githubUpdateChecker.ts';
 import type {
   ChordNotationMode,
   ClefType,
   GuidedStepId,
-  ProjectState,
   UiLanguage,
 } from './src/types/omr.ts';
 
@@ -31,6 +34,8 @@ const CLI_ARGS = process.argv.slice(2);
 const IS_CHECK_MODE = CLI_ARGS.includes('--check');
 const IS_DESKTOP_MODE =
   CLI_ARGS.includes('--desktop') || process.env.SCOREBRIDGE_STANDALONE === '1';
+const IS_ELECTRON = process.env.SCOREBRIDGE_ELECTRON === '1';
+const IS_PORTABLE_RUNTIME = process.env.SCOREBRIDGE_PORTABLE === '1';
 const IS_AUTO_EXIT =
   CLI_ARGS.includes('--auto-exit') || process.env.SCOREBRIDGE_AUTO_EXIT === '1';
 
@@ -58,6 +63,23 @@ function resolveAppDir(): string {
 
 const APP_DIR = resolveAppDir();
 
+function resolveAppBuildVersion(): string {
+  for (const candidate of [path.join(APP_DIR, 'package.json'), path.join(__dirname, 'package.json')]) {
+    try {
+      if (!fs.existsSync(candidate)) continue;
+      const pkg = JSON.parse(fs.readFileSync(candidate, 'utf-8')) as { version?: unknown };
+      if (typeof pkg.version === 'string' && pkg.version.trim()) {
+        return pkg.version.trim().replace(/^v/i, '');
+      }
+    } catch {
+      // Fallback below
+    }
+  }
+  return '2.1.0';
+}
+
+const APP_BUILD_VERSION = resolveAppBuildVersion();
+
 function resolveDataDir(): string {
   if (process.env.SCOREBRIDGE_DATA_DIR?.trim()) {
     return path.resolve(process.env.SCOREBRIDGE_DATA_DIR.trim());
@@ -75,13 +97,12 @@ const DATA_DIR = resolveDataDir();
 const EXPORTS_DIR = path.join(DATA_DIR, 'exports');
 const RUNTIME_CONFIG_PATH = path.join(DATA_DIR, 'runtime-config.json');
 const SESSION_FILE_PATH = path.join(DATA_DIR, 'desktop-session.json');
-const PRD_PATH = path.join(DATA_DIR, 'PRD.md');
-const PROJECT_STATE_PATH = path.join(DATA_DIR, 'project-state.json');
 
 interface RuntimeDesktopConfig {
   uiLanguage: UiLanguage;
   musescorePath?: string;
   tessdataDir?: string;
+  autoCheckUpdates: boolean;
 }
 
 function ensurePrivateDir(dirPath: string): void {
@@ -172,7 +193,7 @@ function findAutoDetectedMuseScorePath(): string | null {
 }
 
 function readRuntimeConfig(): RuntimeDesktopConfig {
-  const config: RuntimeDesktopConfig = { uiLanguage: 'en' };
+  const config: RuntimeDesktopConfig = { uiLanguage: 'en', autoCheckUpdates: true };
   const candidateFiles = [RUNTIME_CONFIG_PATH];
   const appFallback = path.join(APP_DIR, 'runtime-config.json');
   if (appFallback !== RUNTIME_CONFIG_PATH) {
@@ -193,6 +214,9 @@ function readRuntimeConfig(): RuntimeDesktopConfig {
       if (typeof parsed.tessdataDir === 'string' && parsed.tessdataDir.trim()) {
         config.tessdataDir = path.resolve(parsed.tessdataDir.trim());
       }
+      if (typeof parsed.autoCheckUpdates === 'boolean') {
+        config.autoCheckUpdates = parsed.autoCheckUpdates;
+      }
       break;
     } catch {
       // Try next fallback
@@ -205,6 +229,7 @@ function writeRuntimeConfig(next: RuntimeDesktopConfig): void {
   const existing = readRuntimeConfig();
   const payload: RuntimeDesktopConfig = {
     uiLanguage: next.uiLanguage === 'de' ? 'de' : 'en',
+    autoCheckUpdates: next.autoCheckUpdates !== false,
     ...(next.musescorePath && isSafeMuseScoreExecutable(next.musescorePath)
       ? { musescorePath: next.musescorePath.trim() }
       : {}),
@@ -291,37 +316,8 @@ function sanitizeExportStem(rawTitle: unknown): string {
   return cleaned || 'scorebridge-partitur';
 }
 
-function ensureProjectFiles(): ProjectState {
-  ensurePrivateDir(DATA_DIR);
-  let state: ProjectState = DEFAULT_PROJECT_STATE;
-  if (fs.existsSync(PROJECT_STATE_PATH)) {
-    try {
-      const raw = fs.readFileSync(PROJECT_STATE_PATH, 'utf-8');
-      const parsed = JSON.parse(raw) as ProjectState & { pluginConfig?: any };
-      if (!parsed.desktopConfig && parsed.pluginConfig) {
-        parsed.desktopConfig = {
-          targetMuseScore: parsed.pluginConfig.targetMuseScore ?? DEFAULT_PROJECT_STATE.desktopConfig.targetMuseScore,
-          dpiTarget: parsed.pluginConfig.dpiTarget ?? DEFAULT_PROJECT_STATE.desktopConfig.dpiTarget,
-          uiLanguage: parsed.pluginConfig.uiLanguage ?? DEFAULT_PROJECT_STATE.desktopConfig.uiLanguage,
-        };
-      }
-      state = parsed;
-    } catch {
-      state = DEFAULT_PROJECT_STATE;
-    }
-  } else {
-    writePrivateFileAtomic(PROJECT_STATE_PATH, JSON.stringify(state, null, 2));
-  }
-
-  if (!fs.existsSync(PRD_PATH)) {
-    writePrivateFileAtomic(PRD_PATH, generatePrdMarkdown(state));
-  }
-  return state;
-}
-
 const ALLOWED_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/jpg']);
 const MAX_DECODED_IMAGE_BYTES = 20 * 1024 * 1024;
-const MAX_PRD_MARKDOWN_BYTES = 2 * 1024 * 1024;
 const UNSAFE_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 function decodeValidatedImageBase64(fileBase64: unknown, mimeType: unknown): {
@@ -341,16 +337,6 @@ function decodeValidatedImageBase64(fileBase64: unknown, mimeType: unknown): {
     throw new Error('Bilddaten sind leer oder überschreiten das Limit von 20 MB.');
   }
   return { buffer, mimeType: normalizedMime };
-}
-
-function isSafeHttpUrl(raw: unknown): raw is string {
-  if (typeof raw !== 'string') return false;
-  try {
-    const parsed = new URL(raw);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-  } catch {
-    return false;
-  }
 }
 
 async function startServer() {
@@ -376,7 +362,7 @@ async function startServer() {
     process.exit(payload.ok ? 0 : 1);
   }
 
-  ensureProjectFiles();
+  ensurePrivateDir(DATA_DIR);
 
   const app = express();
   app.disable('x-powered-by');
@@ -414,12 +400,16 @@ async function startServer() {
     const msTarget = resolveMuseScoreTarget();
     res.json({
       standalone: IS_DESKTOP_MODE,
+      runtime: IS_ELECTRON ? 'electron' : IS_DESKTOP_MODE ? 'desktop' : 'web',
+      portable: IS_PORTABLE_RUNTIME,
       platform: process.platform,
-      appVersion: DEFAULT_PROJECT_STATE.prdVersion,
+      appVersion: APP_BUILD_VERSION,
       uiLanguage: cfg.uiLanguage,
       configuredMuseScorePath: cfg.musescorePath ?? null,
       musescoreDetectedPath: msTarget.path,
       musescoreSource: msTarget.source,
+      githubRepo: FIXED_GITHUB_REPO,
+      autoCheckUpdates: cfg.autoCheckUpdates,
       exportsDir: EXPORTS_DIR,
       tessdata: { deu: tessAvail.deu, eng: tessAvail.eng },
     });
@@ -433,7 +423,11 @@ async function startServer() {
 
   app.post('/api/desktop/settings', (req, res) => {
     try {
-      const body = req.body as { uiLanguage?: unknown; musescorePath?: unknown };
+      const body = req.body as {
+        uiLanguage?: unknown;
+        musescorePath?: unknown;
+        autoCheckUpdates?: unknown;
+      };
       const current = readRuntimeConfig();
       const nextLang: UiLanguage =
         body.uiLanguage === 'de' ? 'de' : body.uiLanguage === 'en' ? 'en' : current.uiLanguage;
@@ -453,9 +447,21 @@ async function startServer() {
         }
       }
 
+      let nextAutoCheck = current.autoCheckUpdates;
+      if (body.autoCheckUpdates !== undefined) {
+        if (typeof body.autoCheckUpdates !== 'boolean') {
+          res.status(400).json({
+            error: 'Ungültiger Wert für automatische Update-Prüfung (boolean erwartet).',
+          });
+          return;
+        }
+        nextAutoCheck = body.autoCheckUpdates;
+      }
+
       writeRuntimeConfig({
         uiLanguage: nextLang,
         musescorePath: nextMsPath,
+        autoCheckUpdates: nextAutoCheck,
       });
 
       const msTarget = resolveMuseScoreTarget();
@@ -465,10 +471,30 @@ async function startServer() {
         configuredMuseScorePath: nextMsPath ?? null,
         musescoreDetectedPath: msTarget.path,
         musescoreSource: msTarget.source,
+        autoCheckUpdates: nextAutoCheck,
       });
     } catch (err) {
       res.status(500).json({
         error: err instanceof Error ? err.message : 'Einstellungen konnten nicht gespeichert werden.',
+      });
+    }
+  });
+
+  app.post('/api/desktop/check-updates', async (_req, res) => {
+    try {
+      const result = await checkGitHubUpdates({
+        repoSlug: FIXED_GITHUB_REPO,
+        currentVersion: APP_BUILD_VERSION,
+      });
+      res.json(result);
+    } catch (err) {
+      if (err instanceof GitHubUpdateCheckError) {
+        res.status(err.statusCode).json({ error: err.message, code: err.code });
+        return;
+      }
+      res.status(500).json({
+        error: 'Update check failed unexpectedly.',
+        code: 'UPSTREAM',
       });
     }
   });
@@ -518,104 +544,6 @@ async function startServer() {
       const message =
         err instanceof Error ? err.message : 'MusicXML konnte nicht für MuseScore vorbereitet werden.';
       res.status(422).json({ error: message });
-    }
-  });
-
-  app.get('/api/project', (_req, res) => {
-    const state = ensureProjectFiles();
-    const prdMarkdown = fs.readFileSync(PRD_PATH, 'utf-8');
-    res.json({ state, prdMarkdown });
-  });
-
-  app.put('/api/project', (req, res) => {
-    try {
-      const rawState = req.body?.state as Partial<ProjectState> | undefined;
-      const customMarkdown =
-        typeof req.body?.prdMarkdown === 'string' ? req.body.prdMarkdown : undefined;
-
-      if (!rawState || typeof rawState !== 'object' || !Array.isArray(rawState.requirements)) {
-        res.status(400).json({ error: 'Ungültiges Projekt-Schema.' });
-        return;
-      }
-      if (rawState.requirements.length > 200) {
-        res.status(400).json({ error: 'Zu viele Anforderungen (max. 200).' });
-        return;
-      }
-      if (Array.isArray(rawState.changelog) && rawState.changelog.length > 500) {
-        res.status(400).json({ error: 'Zu viele Änderungsprotokoll-Einträge (max. 500).' });
-        return;
-      }
-      if (customMarkdown && Buffer.byteLength(customMarkdown, 'utf-8') > MAX_PRD_MARKDOWN_BYTES) {
-        res.status(413).json({ error: 'PRD-Markdown überschreitet das Limit von 2 MB.' });
-        return;
-      }
-
-      const currentState = ensureProjectFiles();
-      const safeRepoUrl = isSafeHttpUrl(rawState.musescoreRepoUrl)
-        ? rawState.musescoreRepoUrl
-        : currentState.musescoreRepoUrl;
-      const rawDesktop = rawState.desktopConfig as Partial<ProjectState['desktopConfig']> | undefined;
-      const legacyPlugin = (rawState as { pluginConfig?: Partial<ProjectState['desktopConfig']> }).pluginConfig;
-      const incomingCfg = rawDesktop ?? legacyPlugin;
-
-      const nextState: ProjectState = {
-        ...currentState,
-        prdVersion:
-          typeof rawState.prdVersion === 'string' && rawState.prdVersion.length <= 40
-            ? rawState.prdVersion
-            : currentState.prdVersion,
-        lastUpdated:
-          typeof rawState.lastUpdated === 'string' && rawState.lastUpdated.length <= 40
-            ? rawState.lastUpdated
-            : currentState.lastUpdated,
-        productName:
-          typeof rawState.productName === 'string' && rawState.productName.length <= 200
-            ? rawState.productName
-            : currentState.productName,
-        vision:
-          typeof rawState.vision === 'string' && rawState.vision.length <= 2000
-            ? rawState.vision
-            : currentState.vision,
-        musescoreRepoUrl: safeRepoUrl,
-        architectureSummary:
-          typeof rawState.architectureSummary === 'string' && rawState.architectureSummary.length <= 6000
-            ? rawState.architectureSummary
-            : currentState.architectureSummary,
-        nonFunctionalReqs: Array.isArray(rawState.nonFunctionalReqs)
-          ? rawState.nonFunctionalReqs.filter((s): s is string => typeof s === 'string').slice(0, 50)
-          : currentState.nonFunctionalReqs,
-        milestones: Array.isArray(rawState.milestones)
-          ? rawState.milestones.slice(0, 50)
-          : currentState.milestones,
-        requirements: rawState.requirements,
-        changelog: Array.isArray(rawState.changelog)
-          ? rawState.changelog
-          : currentState.changelog,
-        desktopConfig:
-          incomingCfg && typeof incomingCfg === 'object'
-            ? {
-                ...currentState.desktopConfig,
-                ...incomingCfg,
-                dpiTarget: Math.min(
-                  600,
-                  Math.max(72, Math.round(Number(incomingCfg.dpiTarget) || 300))
-                ),
-                uiLanguage: incomingCfg.uiLanguage === 'de' ? 'de' : 'en',
-                ...(isSafeMuseScoreExecutable(incomingCfg.musescorePath)
-                  ? { musescorePath: incomingCfg.musescorePath.trim() }
-                  : {}),
-              }
-            : currentState.desktopConfig,
-      };
-
-      writePrivateFileAtomic(PROJECT_STATE_PATH, JSON.stringify(nextState, null, 2));
-      const finalMarkdown = customMarkdown ?? generatePrdMarkdown(nextState);
-      writePrivateFileAtomic(PRD_PATH, finalMarkdown);
-
-      res.json({ state: nextState, prdMarkdown: finalMarkdown });
-    } catch (err) {
-      console.error('[project] Speicherfehler:', err);
-      res.status(500).json({ error: 'Projektzustand konnte nicht gespeichert werden.' });
     }
   });
 

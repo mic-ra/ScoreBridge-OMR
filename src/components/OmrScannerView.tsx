@@ -8,6 +8,8 @@ import {
 import { GuidedOmrWorkspace } from './GuidedOmrWorkspace.tsx';
 
 interface OmrScannerViewProps {
+  headerEndSlot?: React.ReactNode;
+  topBanner?: React.ReactNode;
   onScoreRecognized?: (score: OmrScoreResult) => void;
 }
 
@@ -18,7 +20,11 @@ export interface RasterizedPdfPagePayload {
   filename: string;
 }
 
-export const OmrScannerView: React.FC<OmrScannerViewProps> = ({ onScoreRecognized }) => {
+export const OmrScannerView: React.FC<OmrScannerViewProps> = ({
+  headerEndSlot,
+  topBanner,
+  onScoreRecognized,
+}) => {
   const [sourceMimeType, setSourceMimeType] = useState<string | null>(null);
   const [sourceFilename, setSourceFilename] = useState<string | null>(null);
   const [sourceBase64, setSourceBase64] = useState<string | null>(null);
@@ -155,9 +161,11 @@ export const OmrScannerView: React.FC<OmrScannerViewProps> = ({ onScoreRecognize
   };
 
   return (
-    <div className="space-y-6">
-      {/* Guided 13-Step Interactive Workflow (Step 1: Upload -> Steps 2..12: OMR Overlay -> Step 13: Confirmed Score) */}
+    <div className="flex-1 min-h-0 flex flex-col w-full overflow-hidden">
+      {/* Guided 15-Step Interactive Workflow */}
       <GuidedOmrWorkspace
+        headerEndSlot={headerEndSlot}
+        topBanner={topBanner}
         sourceBase64={sourceBase64}
         sourceMimeType={sourceMimeType}
         sourceFilename={sourceFilename}

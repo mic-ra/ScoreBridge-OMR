@@ -1,0 +1,35 @@
+appId: com.scorebridge.omr
+productName: ScoreBridge OMR
+copyright: ScoreBridge OMR
+directories:
+  app: dist-electron-app
+  buildResources: electron-resources
+  output: dist-installer
+asar: false
+compression: normal
+npmRebuild: false
+files:
+  - "**/*"
+win:
+  target:
+    - target: portable
+      arch:
+        - x64
+    - target: nsis
+      arch:
+        - x64
+  icon: electron-resources/icon.ico
+portable:
+  artifactName: ScoreBridgeOMR-Portable-v${version}-${arch}.${ext}
+  requestExecutionLevel: user
+nsis:
+  artifactName: ScoreBridgeOMR-Setup-v${version}-${arch}.${ext}
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: ScoreBridge OMR
+  installerLanguages:
+    - en_US
+    - de_DE

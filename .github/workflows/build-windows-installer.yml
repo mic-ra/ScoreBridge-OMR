@@ -25,69 +25,39 @@ jobs:
       - name: Install build dependencies
         run: npm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund
 
-      - name: Build standalone desktop app bundle
+      - name: Build standalone Electron app bundle
         run: npm run build:desktop
 
-      - name: Install Inno Setup
+      - name: Verify staged desktop runtime (--check)
         shell: pwsh
         run: |
-          choco install innosetup -y --no-progress
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Compile ScoreBridgeOMR-Setup.exe
-        shell: pwsh
-        run: |
-          $candidates = @(
-            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
-            "${env:ProgramFiles}\Inno Setup 6\ISCC.exe"
-          )
-          $iscc = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-          if (-not $iscc) {
-            $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
-            if ($cmd) { $iscc = $cmd.Source }
+          $env:SCOREBRIDGE_APP_DIR = (Resolve-Path 'dist-electron-app').Path
+          $env:SCOREBRIDGE_TESSDATA_DIR = (Resolve-Path 'dist-electron-app\tessdata').Path
+          $checkRaw = (& node 'dist-electron-app\scorebridge-desktop.mjs' '--check' | Out-String).Trim()
+          Write-Host "  [--check] $checkRaw"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Desktop self-test (--check) failed with exit code $LASTEXITCODE."
           }
-          if (-not $iscc) {
-            throw "Inno Setup compiler (ISCC.exe) was not found."
+          $checkJson = $checkRaw | ConvertFrom-Json
+          if (-not ($checkJson.ok -and $checkJson.distReady -and $checkJson.tessdata.deu -and $checkJson.tessdata.eng -and $checkJson.integrity.ok)) {
+            throw 'Desktop self-test (--check) reported missing components or integrity mismatch.'
           }
-          Write-Host "Using Inno Setup compiler: $iscc"
-          & $iscc 'installer\windows\ScoreBridgeOMR.iss'
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Compute installer SHA-256 checksum
-        shell: pwsh
-        run: |
-          $exe = Get-ChildItem -LiteralPath dist-installer -Filter '*.exe' | Select-Object -First 1
-          if (-not $exe) {
-            throw "No installer .exe file found in dist-installer."
-          }
-          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $exe.FullName).Hash.ToLowerInvariant()
-          $shaFile = Join-Path (Resolve-Path dist-installer).Path "$($exe.Name).sha256"
-          $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-          [System.IO.File]::WriteAllText($shaFile, "$hash  $($exe.Name)`n", $utf8NoBom)
-          Write-Host "SHA-256: $hash  $($exe.Name)"
+      - name: Build Portable EXE and Windows Setup EXE (Electron)
+        run: npm run build:win
 
-      - name: Build Portable Windows ZIP
-        shell: pwsh
-        run: |
-          $pkg = Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json
-          $appVersion = [string]$pkg.version
-          if ([string]::IsNullOrWhiteSpace($appVersion)) { $appVersion = '2.0.0' }
-          pwsh -NoProfile -ExecutionPolicy Bypass -File 'installer\windows\build-portable.ps1' -AppVersion $appVersion
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Upload installer artifact
-        uses: actions/upload-artifact@v6
-        with:
-          name: ScoreBridgeOMR-Windows-Installer
-          path: |
-            dist-installer/*.exe
-            dist-installer/*.exe.sha256
-
-      - name: Upload portable artifact
+      - name: Upload portable EXE artifact
         uses: actions/upload-artifact@v6
         with:
           name: ScoreBridgeOMR-Windows-Portable
           path: |
-            dist-installer/*-Portable-*.zip
-            dist-installer/*-Portable-*.zip.sha256
+            dist-installer/*-Portable-*.exe
+            dist-installer/*-Portable-*.exe.sha256
 
+      - name: Upload installer EXE artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: ScoreBridgeOMR-Windows-Installer
+          path: |
+            dist-installer/*-Setup-*.exe
+            dist-installer/*-Setup-*.exe.sha256

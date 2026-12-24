@@ -4,11 +4,41 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
+function readPackageVersion(): string {
+  try {
+    const pkgPath = path.resolve(import.meta.dirname, 'package.json');
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8')) as { version?: unknown };
+    if (typeof pkg.version === 'string' && pkg.version.trim()) {
+      return pkg.version.trim().replace(/^v/i, '');
+    }
+  } catch {
+    // Fallback below
+  }
+  return '2.1.0';
+}
+
 export default defineConfig(() => {
+  const appVersion = readPackageVersion();
+  const appTitle = `ScoreBridge OMR - ${appVersion}`;
+
   return {
+    define: {
+      'import.meta.env.VITE_APP_VERSION': JSON.stringify(appVersion),
+    },
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'inject-app-title-version',
+        transformIndexHtml(html) {
+          return html
+            .replace(/<title>[^<]*<\/title>/, `<title>${appTitle}</title>`)
+            .replace(
+              /(<meta\s+property="og:title"\s+content=")[^"]*(")/,
+              `$1${appTitle}$2`
+            );
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

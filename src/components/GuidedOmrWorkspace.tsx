@@ -101,6 +101,10 @@ import { SAMPLE_SHEETS } from '../utils/sampleSheets.ts';
 import { ConfirmedScoreWorkspace } from './ConfirmedScoreWorkspace.tsx';
 import { InstrumentCombobox } from './InstrumentCombobox.tsx';
 import {
+  SidePanelResizeHandle,
+  useSidePanelWidth,
+} from './SidePanelResizeHandle.tsx';
+import {
   GuidedOverlayCanvas,
   type EraseTarget,
   type FocusTarget,
@@ -115,6 +119,8 @@ import {
 export type WorkflowStepId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
 
 interface GuidedOmrWorkspaceProps {
+  headerEndSlot?: React.ReactNode;
+  topBanner?: React.ReactNode;
   sourceBase64: string | null;
   sourceMimeType: string | null;
   sourceFilename: string | null;
@@ -663,6 +669,8 @@ const KeySignatureControl: React.FC<KeySignatureControlProps> = ({
 };
 
 export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
+  headerEndSlot,
+  topBanner,
   sourceBase64,
   sourceMimeType,
   sourceFilename,
@@ -842,6 +850,13 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
   const breadcrumbBtnRefs = useRef<Partial<Record<WorkflowStepId, HTMLButtonElement | null>>>({});
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
   const [isFullscreenPanelOpen, setIsFullscreenPanelOpen] = useState(true);
+  const {
+    sidePanelWidth,
+    isResizingSidePanel,
+    startSidePanelResize,
+    resetSidePanelWidth,
+    handleSidePanelKeyDown,
+  } = useSidePanelWidth();
 
   useEffect(() => {
     const onFsChange = () => {
@@ -5071,103 +5086,104 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
 
   const showPageJumpControl = isMultiPagePdf && processedPageNumbers.length > 0;
 
-  const renderBreadcrumbBar = (inFullscreen: boolean) => (
-    <nav
-      ref={breadcrumbNavRef}
-      aria-label="Geführter Erkennungs-Workflow"
-      className={
-        inFullscreen
-          ? 'w-full shrink-0 bg-white border-b border-slate-200 px-3 py-2 overflow-x-auto'
-          : 'bg-white border border-slate-200 rounded-xl p-3 overflow-x-auto'
-      }
-    >
-      <div className="flex items-center gap-2 min-w-max">
-        {showPageJumpControl && (
-          <div
-            className="flex items-center gap-1.5 pr-2.5 mr-1 border-r border-slate-200 shrink-0 text-xs"
-            title={`Bearbeitete PDF-Seiten: ${processedPageNumbers.join(', ')} (aktuelle PDF-Seite: ${activePdfPageKey})`}
-          >
-            <span className="text-slate-600 font-medium">Seite</span>
-            <input
-              type="number"
-              aria-label="Zur bearbeiteten Seite springen"
-              min={1}
-              max={processedPageNumbers.length}
-              value={pageJumpInput}
-              onChange={(e) => setPageJumpInput(e.target.value)}
-              onBlur={commitPageJumpInput}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.currentTarget.blur();
-                }
-              }}
-              className="w-11 px-1.5 py-1 text-center font-mono tabular-nums text-xs bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-            />
-            <span className="font-mono tabular-nums text-slate-500 whitespace-nowrap">
-              /{processedPageNumbers.length}
-            </span>
-          </div>
-        )}
+  const renderBreadcrumbBar = () => (
+    <header className="w-full shrink-0 bg-white border-b border-slate-200 px-3 py-1.5 flex items-center gap-2 relative z-30">
+      <nav
+        ref={breadcrumbNavRef}
+        aria-label="Geführter Erkennungs-Workflow"
+        className="flex-1 min-w-0 overflow-x-auto py-0.5"
+      >
+        <div className="flex items-center gap-2 min-w-max">
+          {showPageJumpControl && (
+            <div
+              className="flex items-center gap-1.5 pr-2.5 mr-1 border-r border-slate-200 shrink-0 text-xs"
+              title={`Bearbeitete PDF-Seiten: ${processedPageNumbers.join(', ')} (aktuelle PDF-Seite: ${activePdfPageKey})`}
+            >
+              <span className="text-slate-600 font-medium">Seite</span>
+              <input
+                type="number"
+                aria-label="Zur bearbeiteten Seite springen"
+                min={1}
+                max={processedPageNumbers.length}
+                value={pageJumpInput}
+                onChange={(e) => setPageJumpInput(e.target.value)}
+                onBlur={commitPageJumpInput}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.currentTarget.blur();
+                  }
+                }}
+                className="w-11 px-1.5 py-1 text-center font-mono tabular-nums text-xs bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+              />
+              <span className="font-mono tabular-nums text-slate-500 whitespace-nowrap">
+                /{processedPageNumbers.length}
+              </span>
+            </div>
+          )}
 
-        <ol className="flex items-center gap-1 min-w-max">
-          {STEPS_META.map((step, idx) => {
-            const isCompleted = lockedSteps.has(step.id);
-            const isActive = activeStep === step.id;
-            const isReachable =
-              step.id <= maxReachedStep &&
-              (step.id === 1 || (step.id === 15 ? combinedScore !== null : session !== null));
+          <ol className="flex items-center gap-1 min-w-max">
+            {STEPS_META.map((step, idx) => {
+              const isCompleted = lockedSteps.has(step.id);
+              const isActive = activeStep === step.id;
+              const isReachable =
+                step.id <= maxReachedStep &&
+                (step.id === 1 || (step.id === 15 ? combinedScore !== null : session !== null));
 
-            return (
-              <React.Fragment key={step.id}>
-                <li>
-                  <button
-                    ref={(el) => {
-                      breadcrumbBtnRefs.current[step.id] = el;
-                    }}
-                    type="button"
-                    disabled={!isReachable || isStepLoading || isSourceLoading || isNextPageLoading}
-                    onClick={() => handleBreadcrumbJump(step.id)}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-                      isActive
-                        ? 'bg-blue-700 text-white'
-                        : isCompleted
-                          ? 'bg-slate-100 text-slate-800 hover:bg-slate-200 cursor-pointer'
-                          : isReachable
-                            ? 'bg-blue-50 text-blue-800 hover:bg-blue-100 cursor-pointer'
-                            : 'text-slate-400 cursor-not-allowed'
-                    }`}
-                  >
-                    <span className="font-mono tabular-nums">{step.id}.</span>
-                    <span>{step.short}</span>
-                    {isCompleted && (
-                      <Check
-                        className={`w-3.5 h-3.5 ${isActive ? 'text-blue-100' : 'text-emerald-600'}`}
-                        aria-label="Abgeschlossen"
-                      />
-                    )}
-                  </button>
-                </li>
-                {idx < STEPS_META.length - 1 && (
-                  <li aria-hidden="true" className="text-slate-300">
-                    <ChevronRight className="w-3.5 h-3.5" />
+              return (
+                <React.Fragment key={step.id}>
+                  <li>
+                    <button
+                      ref={(el) => {
+                        breadcrumbBtnRefs.current[step.id] = el;
+                      }}
+                      type="button"
+                      disabled={!isReachable || isStepLoading || isSourceLoading || isNextPageLoading}
+                      onClick={() => handleBreadcrumbJump(step.id)}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                        isActive
+                          ? 'bg-blue-700 text-white'
+                          : isCompleted
+                            ? 'bg-slate-100 text-slate-800 hover:bg-slate-200 cursor-pointer'
+                            : isReachable
+                              ? 'bg-blue-50 text-blue-800 hover:bg-blue-100 cursor-pointer'
+                              : 'text-slate-400 cursor-not-allowed'
+                      }`}
+                    >
+                      <span className="font-mono tabular-nums">{step.id}.</span>
+                      <span>{step.short}</span>
+                      {isCompleted && (
+                        <Check
+                          className={`w-3.5 h-3.5 ${isActive ? 'text-blue-100' : 'text-emerald-600'}`}
+                          aria-label="Abgeschlossen"
+                        />
+                      )}
+                    </button>
                   </li>
-                )}
-              </React.Fragment>
-            );
-          })}
-        </ol>
-      </div>
-    </nav>
+                  {idx < STEPS_META.length - 1 && (
+                    <li aria-hidden="true" className="text-slate-300">
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </li>
+                  )}
+                </React.Fragment>
+              );
+            })}
+          </ol>
+        </div>
+      </nav>
+      {headerEndSlot && <div className="shrink-0 flex items-center">{headerEndSlot}</div>}
+    </header>
   );
 
   return (
-    <div className="space-y-4">
-      {/* Interactive Breadcrumb Bar (inline mode; in fullscreen it renders full-width inside editorFullscreenRef) */}
-      {!isCanvasFullscreen && renderBreadcrumbBar(false)}
+    <div className="flex-1 min-h-0 flex flex-col w-full overflow-hidden">
+      {/* Full-width top Step Breadcrumb Bar + Settings */}
+      {!isCanvasFullscreen && renderBreadcrumbBar()}
+      {!isCanvasFullscreen && topBanner && <div className="shrink-0 w-full">{topBanner}</div>}
 
       {/* STEP 1: UPLOAD DIALOG */}
       {activeStep === 1 && (
-        <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 flex flex-col">
+          <section className="flex-1 min-h-0 w-full bg-white border border-slate-200 rounded-xl p-6 flex flex-col gap-5">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-200">
             <div>
               <h2 className="text-lg font-semibold text-slate-900">{stepMeta.title}</h2>
@@ -5353,28 +5369,24 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
               </div>
             </div>
           )}
-        </section>
+          </section>
+        </div>
       )}
 
-      {/* STEPS 2..13: OVERLAY CANVAS + INSPECTOR / STEP 14: CONFIRMED SCORE PREVIEW + MENU (shared fullscreen wrapper) */}
+      {/* STEPS 2..14: FULL-SPACE OVERLAY CANVAS + DOCKED RIGHT INSPECTOR / STEP 15: SCORE PREVIEW + MENU */}
       {activeStep >= 2 && session && (
         <div
           ref={editorFullscreenRef}
           className={
             isCanvasFullscreen
-              ? 'fixed inset-0 z-50 bg-slate-100 flex flex-col min-h-0 overflow-hidden'
-              : ''
+              ? 'fixed inset-0 z-50 bg-slate-50 flex flex-col min-h-0 overflow-hidden'
+              : 'flex-1 min-h-0 flex flex-col overflow-hidden'
           }
         >
-          {isCanvasFullscreen && renderBreadcrumbBar(true)}
+          {isCanvasFullscreen && renderBreadcrumbBar()}
+          {isCanvasFullscreen && topBanner && <div className="shrink-0 w-full">{topBanner}</div>}
 
-          <div
-            className={
-              isCanvasFullscreen
-                ? 'flex-1 min-h-0 flex flex-row overflow-hidden'
-                : 'grid grid-cols-1 xl:grid-cols-12 gap-5 items-start'
-            }
-          >
+          <div className="flex-1 min-h-0 flex flex-row w-full overflow-hidden">
             {activeStep === 15 && combinedScore ? (
               <ConfirmedScoreWorkspace
                 score={combinedScore}
@@ -5383,6 +5395,11 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 onToggleFullscreen={toggleCanvasFullscreen}
                 isFullscreenPanelOpen={isFullscreenPanelOpen}
                 onToggleFullscreenPanel={() => setIsFullscreenPanelOpen((prev) => !prev)}
+                sidePanelWidth={sidePanelWidth}
+                isResizingSidePanel={isResizingSidePanel}
+                onSidePanelResizePointerDown={startSidePanelResize}
+                onSidePanelResizeDoubleClick={resetSidePanelWidth}
+                onSidePanelResizeKeyDown={handleSidePanelKeyDown}
                 pdfFile={pdfFile}
                 pdfPageCount={pdfPageCount}
                 currentPdfPage={activePdfPageKey}
@@ -5394,15 +5411,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
               />
             ) : omrStep ? (
               <>
-          <div
-            className={
-              isCanvasFullscreen
-                ? 'flex-1 min-w-0 min-h-0 flex flex-col'
-                : isFullscreenPanelOpen
-                  ? 'xl:col-span-8 min-w-0'
-                  : 'xl:col-span-12 min-w-0'
-            }
-          >
+          <div className="flex-1 min-w-0 min-h-0 h-full flex flex-col">
             <GuidedOverlayCanvas
               isFullscreen={isCanvasFullscreen}
               onToggleFullscreen={toggleCanvasFullscreen}
@@ -6168,15 +6177,19 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
             />
           </div>
 
-          {/* Right Contextual Step Inspector (collapsible side panel in normal & fullscreen) */}
+          {/* Right Contextual Step Inspector (flush right, full height below breadcrumb, drag-resizable) */}
           {isFullscreenPanelOpen && (
             <aside
-              className={
-                isCanvasFullscreen
-                  ? 'w-[360px] max-w-[44vw] shrink-0 bg-white border-l border-slate-200 flex flex-col min-h-0 shadow-sm'
-                  : 'xl:col-span-4 bg-white border border-slate-200 rounded-xl flex flex-col min-h-0 xl:sticky xl:top-4 xl:h-[calc(100vh-11rem)] xl:min-h-[420px] xl:max-h-[860px] max-h-[82vh] overflow-hidden'
-              }
+              style={{ width: `${sidePanelWidth}px` }}
+              className="relative shrink-0 h-full min-h-0 max-w-[65vw] bg-white border-l border-slate-200 flex flex-col overflow-hidden"
             >
+              <SidePanelResizeHandle
+                width={sidePanelWidth}
+                isResizing={isResizingSidePanel}
+                onPointerDown={startSidePanelResize}
+                onDoubleClick={resetSidePanelWidth}
+                onKeyDown={handleSidePanelKeyDown}
+              />
               <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
                 <span className="text-xs font-semibold text-slate-800 truncate">
                   Schritt {activeStep}: {stepMeta.short}
@@ -8688,12 +8701,13 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
 
               const handleRunHarmonyOcr = async (useManualBands: boolean) => {
                 if (!session || isHarmonyOcrLoading) return;
+                const payloadBands =
+                  useManualBands && hasManualBands ? session.harmonySearchBands : undefined;
+                setShowHarmonySearchBands(false);
                 setIsHarmonyOcrLoading(true);
                 setHarmonyError(null);
                 setHarmonyStatusMessage(null);
                 try {
-                  const payloadBands =
-                    useManualBands && hasManualBands ? session.harmonySearchBands : undefined;
                   const resp = await fetch('/api/omr/guided/harmonies', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -9060,13 +9074,16 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
 
               const handleRunLyricsOcr = async (useManualBands: boolean) => {
                 if (!session || isLyricsOcrLoading) return;
+                const payloadBands =
+                  useManualBands && hasManualBands ? session.lyricSearchBands : undefined;
+                setShowLyricsSearchBands(false);
+                setSelectedLyricBandIds([]);
+                setAnchorLyricBandId(null);
                 setIsLyricsOcrLoading(true);
                 setLyricError(null);
                 setLyricsStatusMessage(null);
                 setEditingLyricCell(null);
                 try {
-                  const payloadBands =
-                    useManualBands && hasManualBands ? session.lyricSearchBands : undefined;
                   const resp = await fetch('/api/omr/guided/lyrics', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -9496,7 +9513,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                     {showLyricsSearchBands && (
                       <div className="text-[10px] text-emerald-900 bg-emerald-50/80 border border-emerald-200 rounded px-2.5 py-1.5 space-y-1">
                         <p>
-                          Suchbereich und erkannte Zeilenstreifen sind in Y-Richtung verschiebbar. Zeilen, Strophen und Wiederholungen lassen sich bereits hier bearbeiten.
+                          Suchbereich und erkannte Zeilenstreifen sind in Y-Richtung verschiebbar. Klicke dann auf <strong>Liedtext suchen</strong> oder <strong>Suchbereich bestätigen</strong>.
                         </p>
                         <p className="text-emerald-800">
                           <strong>Mehrfachauswahl:</strong> Klick / Strg+Klick / Shift+Ziehen / Strg+A

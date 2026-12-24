@@ -2,6 +2,7 @@ node_modules/
 build/
 dist/
 dist-desktop/
+dist-electron-app/
 dist-installer/
 dist-portable/
 coverage/

@@ -7,15 +7,7 @@ export function normalizeUiLanguage(raw: unknown): UiLanguage {
 }
 
 export interface AppShellStrings {
-  nav: {
-    omr: string;
-    prd: string;
-  };
-  breadcrumbPrefix: string;
-  mainNavAria: string;
-  openNavAria: string;
   closeMenuAria: string;
-  sidebarFooterTitle: string;
   settings: string;
   settingsTitle: string;
   languageLabel: string;
@@ -30,19 +22,26 @@ export interface AppShellStrings {
   musescoreSaved: string;
   musescoreAutoDetected: string;
   musescoreNotDetected: string;
+  updatesSectionTitle: string;
+  updatesCurrentVersion: string;
+  updatesAutoLabel: string;
+  updatesAutoDefaultHint: string;
+  updatesCheckButton: string;
+  updatesCheckingButton: string;
+  updatesHintAuto: string;
+  updatesHintManual: string;
+  updatesAvailableTitle: string;
+  updatesUpToDateTitle: string;
+  updatesNoReleasesTitle: string;
+  updatesOpenRelease: string;
+  updatesDownloadInstaller: string;
+  updatesDownloadPortable: string;
+  updatesDismissAria: string;
 }
 
 const STRINGS: Record<UiLanguage, AppShellStrings> = {
   en: {
-    nav: {
-      omr: 'OMR Workbench',
-      prd: 'PRD Document',
-    },
-    breadcrumbPrefix: 'ScoreBridge OMR',
-    mainNavAria: 'Main navigation',
-    openNavAria: 'Open navigation',
     closeMenuAria: 'Close menu',
-    sidebarFooterTitle: 'Offline Desktop App',
     settings: 'Settings',
     settingsTitle: 'Settings',
     languageLabel: 'Language',
@@ -57,17 +56,24 @@ const STRINGS: Record<UiLanguage, AppShellStrings> = {
     musescoreSaved: 'Saved',
     musescoreAutoDetected: 'Detected:',
     musescoreNotDetected: 'Not found automatically — .musicxml download remains available.',
+    updatesSectionTitle: 'App Updates (GitHub)',
+    updatesCurrentVersion: 'Installed',
+    updatesAutoLabel: 'Check automatically on startup',
+    updatesAutoDefaultHint: 'Default: Active',
+    updatesCheckButton: 'Check for updates',
+    updatesCheckingButton: 'Checking…',
+    updatesHintAuto: 'Checks github.com/mic-ra/ScoreBridge-OMR on startup or manually.',
+    updatesHintManual: 'Checks github.com/mic-ra/ScoreBridge-OMR only when clicked.',
+    updatesAvailableTitle: 'Update available',
+    updatesUpToDateTitle: 'You are up to date',
+    updatesNoReleasesTitle: 'No GitHub release or version tag found yet.',
+    updatesOpenRelease: 'Open on GitHub',
+    updatesDownloadInstaller: 'Installer (.exe)',
+    updatesDownloadPortable: 'Portable (.exe)',
+    updatesDismissAria: 'Dismiss update notice',
   },
   de: {
-    nav: {
-      omr: 'OMR-Workbench',
-      prd: 'PRD-Dokument',
-    },
-    breadcrumbPrefix: 'ScoreBridge OMR',
-    mainNavAria: 'Hauptnavigation',
-    openNavAria: 'Navigation öffnen',
     closeMenuAria: 'Menü schließen',
-    sidebarFooterTitle: 'Lokale Desktop-App',
     settings: 'Einstellungen',
     settingsTitle: 'Einstellungen',
     languageLabel: 'Sprache',
@@ -82,6 +88,21 @@ const STRINGS: Record<UiLanguage, AppShellStrings> = {
     musescoreSaved: 'Gespeichert',
     musescoreAutoDetected: 'Erkannt:',
     musescoreNotDetected: 'Nicht automatisch gefunden — .musicxml-Download bleibt verfügbar.',
+    updatesSectionTitle: 'Programm-Updates (GitHub)',
+    updatesCurrentVersion: 'Installiert',
+    updatesAutoLabel: 'Beim Start automatisch nach Updates suchen',
+    updatesAutoDefaultHint: 'Standard: Aktiv',
+    updatesCheckButton: 'Nach Updates suchen',
+    updatesCheckingButton: 'Prüfe…',
+    updatesHintAuto: 'Prüft github.com/mic-ra/ScoreBridge-OMR automatisch beim Start oder manuell.',
+    updatesHintManual: 'Prüft github.com/mic-ra/ScoreBridge-OMR nur nach Klick.',
+    updatesAvailableTitle: 'Update verfügbar',
+    updatesUpToDateTitle: 'App ist aktuell',
+    updatesNoReleasesTitle: 'Noch kein GitHub-Release oder Versions-Tag gefunden.',
+    updatesOpenRelease: 'Auf GitHub öffnen',
+    updatesDownloadInstaller: 'Installer (.exe)',
+    updatesDownloadPortable: 'Portable (.exe)',
+    updatesDismissAria: 'Update-Hinweis schließen',
   },
 };
 

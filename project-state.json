@@ -1,17 +1,17 @@
 {
-  "prdVersion": "2.0.0",
+  "prdVersion": "2.1.0",
   "lastUpdated": "2026-12-24",
   "productName": "ScoreBridge OMR — Standalone Offline Desktop App",
   "vision": "Eine vollständig offline lauffähige Standalone-Desktop-App (Windows, macOS, Linux), die gedruckte oder fotografierte Notenblätter (PNG, JPG, WEBP) sowie PDF-Partituren ohne KI-Modelle und ohne Internetverbindung in einem semiautomatischen, geführten 15-Schritte-Workflow erkennt, nach jedem Schritt interaktive Korrekturen direkt auf dem Notenblatt erlaubt (sodass jeder Folgeschritt auf den korrigierten Daten des vorherigen aufbaut), valides MusicXML 4.0 exportiert und fertige Partituren per Klick direkt in MuseScore öffnet.",
   "musescoreRepoUrl": "https://github.com/musescore/musescore",
-  "architectureSummary": "ScoreBridge OMR läuft vollständig lokal als eigenständige Desktop-Anwendung (`dist-desktop/scorebridge-desktop.mjs` auf `127.0.0.1` + gebaute React-/Canvas-Oberfläche in `dist/`, gestartet im rahmenlosen Edge-/Chrome-App-Fenster ohne Konsole und ohne Plugin-Sandbox). Auf dem Major-Branch feature/lyrics-v5 (v5.0.0–v5.0.4, aufbauend auf feature/chord-symbols-v4 v4.0.0–v4.0.5) arbeitet ScoreBridge OMR vollständig ohne Cloud-APIs oder neuronale Netze in einem geführten 15-Schritte-Workflow mit durchgängiger, automatisch zum aktiven Tab scrollender Breadcrumb-Navigation, ein-/ausklappbarem rechtem Schritt-Menü (auch außerhalb von Fullscreen, inkl. fixierter ← zurück / weiter → Fußzeile) und `← Vorherige` / `Nächste →`-Elementwahl (im Fullscreen oben über die gesamte Seitenbreite inkl. Seiten-Sprungfeld bei mehrseitigen PDFs): (1) Upload (Bild/PDF/Beispiel & Seitenwahl), (2) Notenlinien inkl. Akkoladen, Spuren, Instrumentennamen-OCR, Abkürzung & Transposition, (3) Taktstriche/Wiederholungen/Endzeichen (inkl. Akkoladen-Kopplung), (4) Notenschlüssel, (5) Tonart, (6) Taktangabe, (7) Notenköpfe, (8) Notenwert & Punktierungen (CV-Füllungsprüfung, 1/1–1/64, Punktierungen, Balken, Fähnchen +70 %, 4 Stimmen, Taktkontrollfelder), (9) Pausen (inkl. Pausen-Punktierungen), (10) Bögen (Stimmen 1–4), (11) Vorzeichen (lokale Einzelnoten-Vorzeichen), (12) Akkorde (offline 2D-OCR in DE/EN inkl. geklammerter Akkordsymbole, anpassbarem Suchbereich, X/Y-Verschiebung & Inline-Eingabe), (13) Kontrolle (Spur-gebündelte Takt-Matrix, Stimmen-Filter/Highlight-Switch, direkte Kopfdaten- & Akkord-Korrektur), (14) Liedtext (Noten-Slot-Tabelle mit Inline-Silben-Eingabe, `-`-Auto-Sprung & kontextueller Silbentrennung/Extender, Zeilen für Strophen/Wiederholungen per Menü, bearbeitbarem Strophentext-Fenster mit Zahlen-Tabs sowie zeilenunterteiltem, mehrfachauswählbarem Suchbereich) sowie (15) Partitur (mehrspurige Partitur-Vorschau mit Strophen-Liedtexten & Akkordsymbolen, Mute/Solo-Mixer, Konzertstimmungs-AudioPlayer, `.musicxml`-Export und direktem Start in MuseScore).",
+  "architectureSummary": "ScoreBridge OMR läuft vollständig lokal als eigenständige, browserunabhängige Electron-Desktop-Anwendung (`electron/main.ts` + `dist-desktop/scorebridge-desktop.mjs` auf `127.0.0.1` + gebaute React-/Canvas-Oberfläche in `dist/`, gestartet im eigenen nativen Anwendungsfenster ohne Edge/Chrome, ohne Konsole und ohne Plugin-Sandbox). Auf dem Major-Branch feature/lyrics-v5 (v5.0.0–v5.0.4, aufbauend auf feature/chord-symbols-v4 v4.0.0–v4.0.5) arbeitet ScoreBridge OMR vollständig ohne Cloud-APIs oder neuronale Netze in einem geführten 15-Schritte-Workflow mit durchgängiger, automatisch zum aktiven Tab scrollender Breadcrumb-Navigation, ein-/ausklappbarem rechtem Schritt-Menü (auch außerhalb von Fullscreen, inkl. fixierter ← zurück / weiter → Fußzeile) und `← Vorherige` / `Nächste →`-Elementwahl (im Fullscreen oben über die gesamte Seitenbreite inkl. Seiten-Sprungfeld bei mehrseitigen PDFs): (1) Upload (Bild/PDF/Beispiel & Seitenwahl), (2) Notenlinien inkl. Akkoladen, Spuren, Instrumentennamen-OCR, Abkürzung & Transposition, (3) Taktstriche/Wiederholungen/Endzeichen (inkl. Akkoladen-Kopplung), (4) Notenschlüssel, (5) Tonart, (6) Taktangabe, (7) Notenköpfe, (8) Notenwert & Punktierungen (CV-Füllungsprüfung, 1/1–1/64, Punktierungen, Balken, Fähnchen +70 %, 4 Stimmen, Taktkontrollfelder), (9) Pausen (inkl. Pausen-Punktierungen), (10) Bögen (Stimmen 1–4), (11) Vorzeichen (lokale Einzelnoten-Vorzeichen), (12) Akkorde (offline 2D-OCR in DE/EN inkl. geklammerter Akkordsymbole, anpassbarem Suchbereich, X/Y-Verschiebung & Inline-Eingabe), (13) Kontrolle (Spur-gebündelte Takt-Matrix, Stimmen-Filter/Highlight-Switch, direkte Kopfdaten- & Akkord-Korrektur), (14) Liedtext (Noten-Slot-Tabelle mit Inline-Silben-Eingabe, `-`-Auto-Sprung & kontextueller Silbentrennung/Extender, Zeilen für Strophen/Wiederholungen per Menü, bearbeitbarem Strophentext-Fenster mit Zahlen-Tabs sowie zeilenunterteiltem, mehrfachauswählbarem Suchbereich) sowie (15) Partitur (mehrspurige Partitur-Vorschau mit Strophen-Liedtexten & Akkordsymbolen, Mute/Solo-Mixer, Konzertstimmungs-AudioPlayer, `.musicxml`-Export und direktem Start in MuseScore).",
   "nonFunctionalReqs": [
     "Verarbeitungszeit pro einzelner Notenseite unter 8 Sekunden bei Standard-Auflösung (150–300 DPI).",
     "100 % valides MusicXML 4.0 (score-partwise) kompatibel mit src/importexport/musicxml/ im MuseScore-Repository.",
     "Fehlertolerante Taktprüfung: Takte mit abweichender Schlagzahl werden markiert statt still verworfen.",
     "Semiautomatischer 15-Schritte-Workflow mit sofortiger manueller Korrektur vor jedem Folgeschritt und direkter Öffnung der fertigen Partitur in MuseScore (4.x & 3.6).",
     "Datenschutz & Transparenz: Rein lokale Verarbeitung auf 127.0.0.1 ohne Cloud-Server und ohne Telemetrie.",
-    "Veröffentlichungs- und Betriebsmodell: Ausschließlich als lokale Standalone-Desktop-App (Windows-Installer `.exe`, portables Windows-ZIP ohne Installation sowie lokales Desktop-Bundle); das frühere MuseScore-QML-Plugin wurde verworfen."
+    "Veröffentlichungs- und Betriebsmodell: Ausschließlich als eigenständige Electron-Desktop-App im eigenen Anwendungsfenster (direkt ausführbare portable `.exe` ohne Installation sowie Benutzer-Installer `.exe`); ohne Systembrowser-Abhängigkeit und ohne QML-Plugin."
   ],
   "milestones": [
     {
@@ -121,14 +121,14 @@
     {
       "id": "req-7",
       "code": "REQ-007",
-      "title": "Eigenständiges Desktop-Bundle (scorebridge-desktop.mjs) & Windows-Starter",
+      "title": "Eigenständige Electron-Desktop-App (.exe im eigenen Fenster)",
       "category": "Desktop-App",
       "priority": "Soll",
-      "status": "Implementiert",
-      "description": "Per `npm run build:desktop` (`vite build` + `esbuild`) erzeugtes Standalone-Paket (`dist/` + `dist-desktop/scorebridge-desktop.mjs`) ohne TypeScript-Abhängigkeit zur Laufzeit. Bindet im `--desktop`-Modus strikt an `127.0.0.1` mit dynamisch freiem Port (`--port=0`), prüft `Host`-/`Origin`-Header, schreibt `desktop-session.json`, öffnet über `Launch-ScoreBridgeOMR.vbs` / `.ps1` ein rahmenloses Edge-/Chrome-App-Fenster ohne Konsole, beendet sich mit `--auto-exit` nach Schließen des Fensters automatisch und prüft im `--check`-Modus Node.js, `dist/index.html`, `deu`/`eng`-Sprachdaten, MuseScore-Erkennung sowie `manifest.sha256`.",
-      "acceptanceCriteria": "Startet per Desktop-/Startmenü-Verknüpfung ohne schwarzes Konsolenfenster auf `127.0.0.1`; `--check` meldet `ok: true`, `distReady: true`, `deu`/`eng` und gültige SHA-256-Integrität.",
-      "museScoreRef": "server.ts & installer/windows/Launch-ScoreBridgeOMR.ps1",
-      "updatedAt": "2026-12-23"
+      "status": "Verifiziert",
+      "description": "Per `npm run build:desktop` (`vite build` + `esbuild` + `scripts/prepare-electron-app.mjs`) erzeugtes, in Electron gebündeltes Desktop-Paket (`electron-main.cjs`, `electron-preload.cjs`, `scorebridge-desktop.mjs`, `dist/`, `tessdata/`). Startet das lokale Backend per `utilityProcess.fork` strikt auf `127.0.0.1` mit dynamisch freiem Port (`--port=0`), prüft `Host`-/`Origin`-Header, öffnet die Anwendung direkt im eigenen isolierten Electron-Fenster (`contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`) ohne Chrome/Edge und beendet den lokalen Server beim Schließen sofort. Im `--check`-Modus prüft `scorebridge-desktop.mjs` Node.js, `dist/index.html`, `deu`/`eng`-Sprachdaten, MuseScore-Erkennung sowie `manifest.sha256`.",
+      "acceptanceCriteria": "Die App startet als native `.exe` im eigenen Anwendungsfenster (ohne Systembrowser und ohne Konsolenfenster); `--check` meldet `ok: true`, `distReady: true`, `deu`/`eng` und gültige SHA-256-Integrität.",
+      "museScoreRef": "electron/main.ts, electron/preload.ts & server.ts",
+      "updatedAt": "2026-12-24"
     },
     {
       "id": "req-8",
@@ -241,29 +241,85 @@
     {
       "id": "req-17",
       "code": "REQ-017",
-      "title": "Gehärteter Windows-Installer (.exe) & portables Windows-ZIP ohne Installation",
+      "title": "Eigenständige Portable EXE & Windows Setup EXE (Electron, ohne Browser)",
       "category": "Desktop-App",
       "priority": "Soll",
       "status": "Implementiert",
-      "description": "Bereitstellung von installer/windows/install-scorebridge.ps1, build-portable.ps1, Launch-ScoreBridgeOMR.ps1/.vbs, uninstall-cleanup.ps1, ScoreBridgeOMR.iss (Inno Setup, PrivilegesRequired=lowest nach %LOCALAPPDATA%\\ScoreBridgeOMR\\app) und .github/workflows/build-windows-installer.yml. Erzeugt sowohl den Benutzer-Installer (ScoreBridgeOMR-Setup-v2.0.0-x64.exe) als auch ein direkt startbares portables ZIP-Paket (ScoreBridgeOMR-Portable-v2.0.0-win-x64.zip mit gebündeltem Node.js 22, Offline-OCR deu/eng, ScoreBridgeOMR.vbs / Start-ScoreBridgeOMR.cmd und lokalem data/-Ordner ohne Systemänderungen). Beide Varianten laden Node.js ausschließlich über HTTPS mit zwingender SHA-256-Prüfung, installieren Pakete mit npm --ignore-scripts und prüfen manifest.sha256 sowie --check.",
-      "acceptanceCriteria": "Downloads ohne passende SHA-256-Prüfsumme brechen ab; alle Verzeichnisse unter %LOCALAPPDATA%\\ScoreBridgeOMR erlauben nur dem aktuellen Windows-Benutzer und SYSTEM Zugriff; GitHub Actions erzeugt sowohl ScoreBridgeOMR-Windows-Installer (Setup .exe + .sha256) als auch ScoreBridgeOMR-Windows-Portable (Portable .zip + .sha256).",
-      "museScoreRef": "installer/windows/ & .github/workflows/build-windows-installer.yml",
+      "description": "Bereitstellung von `electron-builder.yml`, `scripts/generate-icon.mjs`, `scripts/prepare-electron-app.mjs`, `scripts/build-electron-win.mjs` und `.github/workflows/build-windows-installer.yml`. Erzeugt zwei vollständig eigenständige, offline lauffähige Windows-Anwendungen ohne Systembrowser-Abhängigkeit: (1) Eine direkt startbare portable Einzeldatei (`ScoreBridgeOMR-Portable-v2.1.0-x64.exe`, speichert Einstellungen und Exporte neben der `.exe` in `ScoreBridgeOMR-data/` mit Fallback auf `%LOCALAPPDATA%\\ScoreBridgeOMR\\data`), und (2) einen optionalen per-User-Setup-Installer (`ScoreBridgeOMR-Setup-v2.1.0-x64.exe`, Englisch/Deutsch, ohne Admin-Rechte). Beide bündeln Chromium, Node.js, die 15-Schritte-UI, `scorebridge-desktop.mjs` und Offline-OCR (`deu`/`eng`) inklusive `.sha256`-Prüfsummen und `manifest.sha256`.",
+      "acceptanceCriteria": "Nutzer können `ScoreBridgeOMR-Portable-v2.1.0-x64.exe` direkt herunterladen und im eigenen App-Fenster ohne Installation und ohne Webbrowser starten; GitHub Actions erzeugt `ScoreBridgeOMR-Windows-Portable` (`*-Portable-*.exe` + `.sha256`) sowie `ScoreBridgeOMR-Windows-Installer` (`*-Setup-*.exe` + `.sha256`).",
+      "museScoreRef": "electron/main.ts, electron-builder.yml & .github/workflows/build-windows-installer.yml",
       "updatedAt": "2026-12-24"
     },
     {
       "id": "req-18",
       "code": "REQ-018",
-      "title": "Einstellungsmenü, Sprachauswahl (English / Deutsch) & MuseScore-Programmpfad",
+      "title": "Einstellungsmenü, Sprachauswahl, MuseScore-Pfad & GitHub-Update-Prüfung",
       "category": "Qualität & UX",
       "priority": "Soll",
       "status": "Implementiert",
-      "description": "Durchgängiges Einstellungsmenü in der Desktop-App (App.tsx, gespeichert über POST /api/desktop/settings in runtime-config.json sowie localStorage) zur Umschaltung der UI-Sprache zwischen English (Standard) und Deutsch sowie zur optionalen Konfiguration des lokalen MuseScore-Programmpfads (`musescorePath`, inkl. automatischer Erkennung), ergänzt durch den Sprachdialog im Windows-Installer (ScoreBridgeOMR.iss mit ShowLanguageDialog=yes).",
-      "acceptanceCriteria": "Standardmäßig starten Desktop-App und Installer auf English; Sprache und optionaler MuseScore-Pfad werden validiert und atomar in runtime-config.json gespeichert, ohne manifest.sha256 zu verletzen.",
-      "museScoreRef": "server.ts (/api/desktop/settings), installer/windows/ & src/App.tsx",
-      "updatedAt": "2026-12-23"
+      "description": "Durchgängiges Einstellungsmenü in der Desktop-App (`App.tsx`, gespeichert über `POST /api/desktop/settings` in `runtime-config.json` sowie `localStorage`) zur Umschaltung der UI-Sprache zwischen English (Standard) und Deutsch, zur optionalen Konfiguration des lokalen MuseScore-Programmpfads (`musescorePath`, inkl. automatischer Erkennung) sowie zur GitHub-Update-Prüfung gegen das fest hinterlegte Repository `mic-ra/ScoreBridge-OMR` (`POST /api/desktop/check-updates` über `src/utils/githubUpdateChecker.ts`). Enthält einen Switch „Beim Start automatisch nach Updates suchen“ (Standard: Aktiv, `autoCheckUpdates: true`): Bei aktiviertem Switch prüft die App beim Start einmalig still auf neue Releases (ohne störende Offline-Fehlermeldungen) und blendet bei verfügbarem Update ein schließbares Hinweis-Banner mit Download-Links für Installer (`.exe`) und Portable (`.exe`) ein.",
+      "acceptanceCriteria": "Standardmäßig ist `autoCheckUpdates` aktiv (`true`) und sucht beim Start genau einmal still nach Updates; bei deaktiviertem Switch erfolgen ohne manuellen Klick keinerlei ausgehende Netzwerkanfragen; Änderungen am Switch werden in `runtime-config.json` und `localStorage` persistiert.",
+      "museScoreRef": "server.ts (/api/desktop/check-updates), src/utils/githubUpdateChecker.ts & src/App.tsx",
+      "updatedAt": "2026-12-24"
     }
   ],
   "changelog": [
+    {
+      "id": "chg-86",
+      "timestamp": "2026-12-24 02:29",
+      "version": "2.1.0",
+      "summary": "Komfort-Verbesserungen für Suche & rechtes Seitenpanel: (1) Beim Klick auf **Akkorde suchen** (Schritt 12) bzw. **Liedtext suchen** (Schritt 14) wird ein aktiver Suchbereich nun automatisch bestätigt (`showHarmonySearchBands` / `showLyricsSearchBands` wird deaktiviert), sodass erkannte Akkorde bzw. Silben sofort bearbeitbar sind. (2) Neues Modul `SidePanelResizeHandle.tsx` (`useSidePanelWidth`) macht das rechte Seitenpanel (`<aside>` in Schritt 2–15) per Drag-and-Drop am linken Rand (280–760 px, max. 65 % Fensterbreite, Doppelklick auf Standard 360 px, Tastatursteuerung per Pfeiltasten und Speicherung in `localStorage`) stufenlos verstellbar.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-85b",
+      "timestamp": "2026-12-24 02:24",
+      "version": "2.1.0",
+      "summary": "Fenstertitel einheitlich auf `ScoreBridge OMR - <Version>` (z. B. `ScoreBridge OMR - 2.1.0`) umgestellt (`index.html`, `vite.config.ts`, `src/App.tsx` und `electron/main.ts` direkt aus `package.json` gespeist).",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-85",
+      "timestamp": "2026-12-24 02:22",
+      "version": "2.1.0",
+      "summary": "UI-Vollflächen-Layout & Bereinigung der finalen App von PRD-Laufzeitcode: (1) Linkes Navigationspanel, mobile Schublade, oberer `ScoreBridge OMR / OMR Workbench`-Kopf sowie die untere linke Versionsanzeige wurden entfernt; die Versionsangabe steht ausschließlich kompakt im Settings-Menü (`Installiert v2.1.0`). (2) Die PRD-Ansicht (`PrdDocumentView.tsx`), `projectDefaults.ts`, PRD-Laufzeittypen (`ProjectState`) sowie `/api/project` wurden komplett aus `src/` und `server.ts` entfernt (`PRD.md` und `project-state.json` verbleiben ausschließlich als Arbeitsdokumentation im Repository). (3) Der Step-Breadcrumb spannt nun über die gesamte Fensterbreite (mit rechts angedocktem `Settings`-Button), das rechte Schritt-Menü schließt bündig am rechten Fensterrand über die volle Höhe unterhalb des Breadcrumbs an, und der Überlagerungs-Editor (`GuidedOverlayCanvas`) sowie Schritt 15 (`ConfirmedScoreWorkspace`) nutzen die gesamte verbleibende Fensterfläche ohne Maximalbreiten- oder Höhenbegrenzung.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-84",
+      "timestamp": "2026-12-24 02:10",
+      "version": "2.1.0",
+      "summary": "Umstellung auf eine echte browserunabhängige Electron-Desktop-App mit eigener ausführbarer Portable-EXE (`ScoreBridgeOMR-Portable-v2.1.0-x64.exe`): (1) `electron/main.ts` und `electron/preload.ts` (`contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`) starten `scorebridge-desktop.mjs` per `utilityProcess.fork` strikt auf `127.0.0.1` und öffnen die Workbench im eigenen nativen Anwendungsfenster ohne Edge/Chrome, speichern portable Daten unter `<PORTABLE_EXECUTABLE_DIR>/ScoreBridgeOMR-data` (mit schreibgeschütztem Fallback) und erzwingen HTTPS-Allowlisting für externe GitHub-Links. (2) `scripts/generate-icon.mjs`, `scripts/prepare-electron-app.mjs`, `scripts/build-electron-win.mjs` und `electron-builder.yml` erzeugen eigenständige Windows-x64-Artefakte (Portable `.exe` + NSIS-Setup `.exe` + `.sha256`); veraltete Edge-/PowerShell-/InnoSetup-Starter unter `installer/windows/` wurden entfernt. (3) `githubUpdateChecker.ts` und `i18n.ts` ordnen portable `.exe`-Releases korrekt als `Portable (.exe)` zu.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-83",
+      "timestamp": "2026-12-24 02:00",
+      "version": "2.1.0",
+      "summary": "Release-Version einheitlich auf `2.1.0` erhöht (`package.json`, `ScoreBridgeOMR.iss` → `ScoreBridgeOMR-Setup-v2.1.0-x64.exe`, `install-scorebridge.ps1`, `build-portable.ps1` → `ScoreBridgeOMR-Portable-v2.1.0-win-x64.zip`, `.github/workflows/build-windows-installer.yml`, `server.ts`, `githubUpdateChecker.ts`, `README.md`, `project-state.json` und `PRD.md`) inklusive Portabler Windows-ZIP-Unterstützung und automatischer GitHub-Update-Prüfung gegen `mic-ra/ScoreBridge-OMR`.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-82",
+      "timestamp": "2026-12-24 01:58",
+      "version": "2.0.0",
+      "summary": "Switch „Beim Start automatisch nach Updates suchen“ (Standard: Aktiv) ergänzt: (1) `server.ts` und `src/types/omr.ts` speichern `autoCheckUpdates` (Standard `true`) persistent in `runtime-config.json` sowie `desktopConfig` und liefern den Wert über `GET /api/desktop/status` / `POST /api/desktop/settings` aus. (2) `App.tsx` und `i18n.ts` ergänzen einen barrierefreien `role=\"switch\"`-Schalter im Einstellungsmenü, führen bei aktiviertem Schalter genau eine stille Startprüfung gegen `mic-ra/ScoreBridge-OMR` aus (ohne Offline-Fehlermeldungen) und zeigen bei neuer Version ein schließbares Update-Banner oberhalb der Workbench an.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-81",
+      "timestamp": "2026-12-24 01:51",
+      "version": "2.0.0",
+      "summary": "GitHub-Update-Prüfung fest auf das offizielle Repository `mic-ra/ScoreBridge-OMR` (`https://github.com/mic-ra/ScoreBridge-OMR`) fixiert: (1) `src/utils/githubUpdateChecker.ts` exportiert `FIXED_GITHUB_REPO` / `FIXED_GITHUB_REPO_URL`. (2) `server.ts` sperrt `POST /api/desktop/check-updates` strikt auf `mic-ra/ScoreBridge-OMR` (ohne frei editierbare Repository-Eingabe) und liefert `githubRepo: \"mic-ra/ScoreBridge-OMR\"` über `/api/desktop/status`. (3) `App.tsx` und `i18n.ts` ersetzen das Repository-Eingabefeld im Einstellungsmenü durch eine direkte Ein-Klick-Prüfung inklusive Verlinkung auf `mic-ra/ScoreBridge-OMR`; redundante CI-Parameter in `ScoreBridgeOMR.iss`, `install-scorebridge.ps1`, `build-portable.ps1` und `.github/workflows/build-windows-installer.yml` wurden bereinigt.",
+      "author": "ScoreBridge Studio"
+    },
+    {
+      "id": "chg-80",
+      "timestamp": "2026-12-24 01:48",
+      "version": "2.0.0",
+      "summary": "Manuelle GitHub-Update-Prüfung im Einstellungsmenü ergänzt: (1) Neues Modul `src/utils/githubUpdateChecker.ts` mit strikter `owner/repo`-Normalisierung, SemVer-Vergleich (`compareSemver`), HTTPS-GitHub-Allowlist für Release-/Asset-Links sowie Abfrage von GitHub Releases (`/releases/latest`) mit Fallback auf SemVer-Tags. (2) `server.ts` ergänzt `POST /api/desktop/check-updates`, speichert `githubRepo` validiert in `runtime-config.json`, liefert die echte Paketversion (`APP_BUILD_VERSION`) über `/api/desktop/status` und fragt GitHub ausschließlich auf Nutzeraktion mit 8-s-Timeout ab. (3) `App.tsx` und `i18n.ts` erweitern das Einstellungsmenü zweisprachig (`en`/`de`) um Repository-Eingabe, „Check for updates“-Button, Versionsstatus, Release-Hinweise und Download-Links für `.exe`/`.zip`. (4) `.github/workflows/build-windows-installer.yml`, `ScoreBridgeOMR.iss`, `install-scorebridge.ps1` und `build-portable.ps1` übernehmen `${{ github.repository }}` beim CI-Build automatisch in `runtime-config.json`.",
+      "author": "ScoreBridge Studio"
+    },
     {
       "id": "chg-79",
       "timestamp": "2026-12-24 00:25",
@@ -821,6 +877,7 @@
   "desktopConfig": {
     "targetMuseScore": "4.4+",
     "dpiTarget": 300,
-    "uiLanguage": "en"
+    "uiLanguage": "en",
+    "autoCheckUpdates": true
   }
 }

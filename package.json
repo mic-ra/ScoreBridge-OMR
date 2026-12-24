@@ -1,15 +1,17 @@
 {
   "name": "react-example",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.1.0",
   "type": "module",
+  "main": "dist-desktop/electron-main.cjs",
   "scripts": {
     "dev": "tsx server.ts",
     "start": "node server.ts",
     "build": "vite build",
-    "build:desktop": "vite build && esbuild server.ts --bundle --platform=node --format=esm --target=node22 --external:vite --external:tesseract.js --banner:js=\"import { createRequire as __sbCreateRequire } from 'node:module'; const require = __sbCreateRequire(import.meta.url);\" --outfile=dist-desktop/scorebridge-desktop.mjs",
+    "build:desktop": "vite build && esbuild server.ts --bundle --platform=node --format=esm --target=node22 --external:vite --external:tesseract.js --banner:js=\"import { createRequire as __sbCreateRequire } from 'node:module'; const require = __sbCreateRequire(import.meta.url);\" --outfile=dist-desktop/scorebridge-desktop.mjs && esbuild electron/main.ts --bundle --platform=node --format=cjs --target=node22 --external:electron --outfile=dist-desktop/electron-main.cjs && esbuild electron/preload.ts --bundle --platform=node --format=cjs --target=node22 --external:electron --outfile=dist-desktop/electron-preload.cjs && node scripts/generate-icon.mjs && node scripts/prepare-electron-app.mjs",
+    "build:win": "npm run build:desktop && node scripts/build-electron-win.mjs",
     "preview": "vite preview",
-    "clean": "rm -rf dist server.js",
+    "clean": "rm -rf dist dist-desktop dist-electron-app dist-installer server.js",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
@@ -32,14 +34,16 @@
     "vite": "^8.3.0"
   },
   "devDependencies": {
+    "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.25.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
-    "typescript": "^7.0.2",
-    "@types/express": "^4.17.21"
+    "typescript": "^7.0.2"
   }
 }

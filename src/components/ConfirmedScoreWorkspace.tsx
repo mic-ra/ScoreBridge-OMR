@@ -23,6 +23,10 @@ import {
 import { rasterizePdfPageToPng } from '../utils/pdfRasterizer.ts';
 import { ScoreAudioPlayer } from '../utils/audioPlayer.ts';
 import { SheetMusicSvg } from './SheetMusicSvg.tsx';
+import {
+  DEFAULT_SIDE_PANEL_WIDTH,
+  SidePanelResizeHandle,
+} from './SidePanelResizeHandle.tsx';
 
 interface ConfirmedScoreWorkspaceProps {
   score: OmrScoreResult;
@@ -31,6 +35,11 @@ interface ConfirmedScoreWorkspaceProps {
   onToggleFullscreen: () => void;
   isFullscreenPanelOpen: boolean;
   onToggleFullscreenPanel: () => void;
+  sidePanelWidth?: number;
+  isResizingSidePanel?: boolean;
+  onSidePanelResizePointerDown?: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onSidePanelResizeDoubleClick?: () => void;
+  onSidePanelResizeKeyDown?: (e: React.KeyboardEvent<HTMLDivElement>) => void;
   pdfFile: File | null;
   pdfPageCount: number;
   currentPdfPage: number;
@@ -83,6 +92,11 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
   onToggleFullscreen,
   isFullscreenPanelOpen,
   onToggleFullscreenPanel,
+  sidePanelWidth = DEFAULT_SIDE_PANEL_WIDTH,
+  isResizingSidePanel = false,
+  onSidePanelResizePointerDown,
+  onSidePanelResizeDoubleClick,
+  onSidePanelResizeKeyDown,
   pdfFile,
   pdfPageCount,
   currentPdfPage,
@@ -374,23 +388,9 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
 
   return (
     <>
-      {/* Main / Left: Score Preview (replaces Overlay Editor in Step 13) */}
-      <div
-        className={
-          isFullscreen
-            ? 'flex-1 min-w-0 min-h-0 flex flex-col bg-slate-100'
-            : isFullscreenPanelOpen
-              ? 'xl:col-span-8 min-w-0'
-              : 'xl:col-span-12 min-w-0'
-        }
-      >
-        <div
-          className={
-            isFullscreen
-              ? 'flex-1 min-h-0 flex flex-col bg-white overflow-hidden'
-              : 'bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col'
-          }
-        >
+      {/* Main / Left: Score Preview (replaces Overlay Editor in Step 15) */}
+      <div className="flex-1 min-w-0 min-h-0 h-full flex flex-col bg-slate-100">
+        <div className="flex-1 min-h-0 flex flex-col bg-white overflow-hidden">
           {/* Preview Toolbar (matches GuidedOverlayCanvas toolbar pattern) */}
           <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
@@ -450,13 +450,7 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
           </div>
 
           {/* Scrollable Preview Area */}
-          <div
-            className={
-              isFullscreen
-                ? 'flex-1 min-h-0 overflow-y-auto p-5 space-y-5 bg-slate-50/60'
-                : 'p-4 space-y-4'
-            }
-          >
+          <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-5 bg-slate-50/60">
             <div className="flex items-center justify-between">
               <h4 className="text-sm font-semibold text-slate-900">
                 Erkannte Noten (Partitur-Vorschau & Export)
@@ -615,15 +609,23 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
         </div>
       </div>
 
-      {/* Right Side Menu: "Bestätigte Partitur" (collapsible in normal & fullscreen, matches Steps 2..14) */}
+      {/* Right Side Menu: "Bestätigte Partitur" (flush right, full height below breadcrumb, drag-resizable) */}
       {isFullscreenPanelOpen && (
         <aside
-          className={
-            isFullscreen
-              ? 'w-[360px] max-w-[44vw] shrink-0 bg-white border-l border-slate-200 flex flex-col min-h-0 shadow-sm'
-              : 'xl:col-span-4 bg-white border border-slate-200 rounded-xl flex flex-col min-h-0 xl:sticky xl:top-4 xl:h-[calc(100vh-11rem)] xl:min-h-[420px] xl:max-h-[860px] max-h-[82vh] overflow-hidden'
-          }
+          style={{ width: `${sidePanelWidth}px` }}
+          className="relative shrink-0 h-full min-h-0 max-w-[65vw] bg-white border-l border-slate-200 flex flex-col overflow-hidden"
         >
+          {onSidePanelResizePointerDown &&
+            onSidePanelResizeDoubleClick &&
+            onSidePanelResizeKeyDown && (
+              <SidePanelResizeHandle
+                width={sidePanelWidth}
+                isResizing={isResizingSidePanel}
+                onPointerDown={onSidePanelResizePointerDown}
+                onDoubleClick={onSidePanelResizeDoubleClick}
+                onKeyDown={onSidePanelResizeKeyDown}
+              />
+            )}
           <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
             <span className="text-xs font-semibold text-slate-800 truncate">
               Schritt 15: Partitur
