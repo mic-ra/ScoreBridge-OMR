@@ -54,11 +54,13 @@ import {
   formatLyricRawText,
   formatLyricRowLabel,
   formatRowSyllablesToRunningText,
+  getGrandStaffLowerSystemIds,
   getLyricNoteSlotsForSystem,
   parseLyricSyllableInput,
   parseRunningLineToParsedSyllables,
   resolveRowSyllabics,
   sortGuidedLyrics,
+  syncAutoGrandStaffLyricsEnabled,
 } from '../utils/lyricSyllableParser.ts';
 import {
   analyzeGuidedMeasures,
@@ -77,8 +79,11 @@ import {
   getNoteheadVoices,
   getRestVoice,
   getRestVoices,
+  getStandardSingleVoiceStemDirection,
   getSystemGeometryAtX,
   getSystemKeyFifths,
+  getSystemVoiceCount,
+  clampVoicesForSystem,
   isSystemPolyphonicNotes,
   normalizeAccoladeSystems,
   recomputeGuidedNoteheads,
@@ -119,6 +124,7 @@ import {
   SidePanelResizeHandle,
   useSidePanelWidth,
 } from './SidePanelResizeHandle.tsx';
+import { GroupedStaffList, GroupedTrackList } from './StaffGroupList.tsx';
 import {
   GuidedOverlayCanvas,
   type EraseTarget,
@@ -464,6 +470,8 @@ const KeySignatureControl: React.FC<KeySignatureControlProps> = ({
   ariaLabel,
   onChange,
 }) => {
+  const uiLanguage = useUiLanguage();
+  const isEn = uiLanguage === 'en';
   const numVal = value === '' ? 0 : value;
   const isFlat = value !== '' && value < 0;
   const isSharp = value !== '' && value > 0;
@@ -485,15 +493,15 @@ const KeySignatureControl: React.FC<KeySignatureControlProps> = ({
     >
       <div
         role="group"
-        aria-label={`${ariaLabel} Vorzeichen`}
+        aria-label={`${ariaLabel} ${isEn ? 'accidentals' : 'Vorzeichen'}`}
         className="inline-flex items-center rounded-md border border-slate-300 bg-white p-0.5 gap-0.5 shrink-0"
       >
         <button
           type="button"
           disabled={disabled}
           aria-pressed={isFlat}
-          aria-label="b-Vorzeichen (negative Anzahl)"
-          title="b-Vorzeichen (♭, negative Anzahl)"
+          aria-label={isEn ? 'Flat accidental (negative count)' : 'b-Vorzeichen (negative Anzahl)'}
+          title={isEn ? 'Flat accidental (♭, negative count)' : 'b-Vorzeichen (♭, negative Anzahl)'}
           onClick={() => handleSelectKind('flat')}
           className={`inline-flex items-center justify-center rounded transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
             compact ? 'px-1.5 py-1' : 'gap-1 px-2 py-1 text-[11px] font-medium'
@@ -510,8 +518,8 @@ const KeySignatureControl: React.FC<KeySignatureControlProps> = ({
           type="button"
           disabled={disabled}
           aria-pressed={isSharp}
-          aria-label="Kreuz-Vorzeichen (positive Anzahl)"
-          title="Kreuz-Vorzeichen (♯, positive Anzahl)"
+          aria-label={isEn ? 'Sharp accidental (positive count)' : 'Kreuz-Vorzeichen (positive Anzahl)'}
+          title={isEn ? 'Sharp accidental (♯, positive count)' : 'Kreuz-Vorzeichen (♯, positive Anzahl)'}
           onClick={() => handleSelectKind('sharp')}
           className={`inline-flex items-center justify-center rounded transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
             compact ? 'px-1.5 py-1' : 'gap-1 px-2 py-1 text-[11px] font-medium'
@@ -532,7 +540,11 @@ const KeySignatureControl: React.FC<KeySignatureControlProps> = ({
         max={7}
         step={1}
         disabled={disabled}
-        aria-label={`${ariaLabel} Anzahl (-7 bis +7, b = negativ)`}
+        aria-label={
+          isEn
+            ? `${ariaLabel} count (-7 to +7, flat = negative)`
+            : `${ariaLabel} Anzahl (-7 bis +7, b = negativ)`
+        }
         placeholder={value === '' ? '±' : undefined}
         value={value === '' ? '' : String(value)}
         onChange={(e) => {
@@ -548,7 +560,7 @@ const KeySignatureControl: React.FC<KeySignatureControlProps> = ({
       />
       {!compact && value !== '' && (
         <span className="text-[11px] font-medium text-amber-950 truncate">
-          {formatKeySignatureLabel(value)}
+          {formatKeySignatureLabel(value, uiLanguage)}
         </span>
       )}
     </div>
@@ -961,8 +973,13 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
       setEditingHarmonyId(null);
       const cur = sessionRef.current;
       if (cur && (!cur.harmonySearchBands || Object.keys(cur.harmonySearchBands).length === 0)) {
+        const lowerGrandIds = getGrandStaffLowerSystemIds(cur.systems);
         const defaults: Record<string, ChordSearchBand> = {};
         for (const sys of cur.systems) {
+          const isActive =
+            sys.chordsEnabled === true ||
+            (sys.chordsEnabled === undefined && !lowerGrandIds.has(sys.id));
+          if (!isActive) continue;
           const g = getSystemGeometryAtX(sys, (sys.leftX + sys.rightX) / 2);
           const staffTop = Math.min(sys.leftTopY, sys.rightTopY);
           const topY = Math.max(4, Math.round(staffTop - g.lineGap * 6.0));
@@ -985,7 +1002,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         const existingBands = cur.lyricSearchBands ?? {};
         const hasAllRows =
           cur.systems.length > 0 &&
-          cur.systems.every((s) => existingBands[s.id]?.rows !== undefined);
+          cur.systems.every((s) => s.lyricsEnabled === false || existingBands[s.id]?.rows !== undefined);
         if (!hasAllRows) {
           autoFetchingLyricBandsRef.current = true;
           setIsLyricsOcrLoading(true);
@@ -1018,17 +1035,33 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 error?: string;
               };
               if (!resp.ok) {
-                throw new Error(data.error || 'Suchbereich-Erkennung fehlgeschlagen.');
+                throw new Error(
+                  data.error ||
+                    (uiLanguage === 'en'
+                      ? 'Search band detection failed.'
+                      : 'Suchbereich-Erkennung fehlgeschlagen.')
+                );
               }
               if (data.resolvedSearchBands) {
+                const resolved = data.resolvedSearchBands;
                 setSession((prev) =>
-                  prev ? { ...prev, lyricSearchBands: data.resolvedSearchBands } : prev
+                  prev
+                    ? {
+                        ...prev,
+                        systems: syncAutoGrandStaffLyricsEnabled(prev.systems, resolved),
+                        lyricSearchBands: resolved,
+                      }
+                    : prev
                 );
               }
             })
             .catch((err) => {
               setLyricError(
-                err instanceof Error ? err.message : 'Fehler bei der Suchbereich-Analyse.'
+                err instanceof Error
+                  ? err.message
+                  : uiLanguage === 'en'
+                    ? 'Error analyzing search bands.'
+                    : 'Fehler bei der Suchbereich-Analyse.'
               );
             })
             .finally(() => {
@@ -1123,7 +1156,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     if (!session || !omrStep || isHarmonyStep) return;
     if (isLyricsStep) {
       if (showLyricsSearchBands) {
-        const ids = session.systems.map((s) => s.id);
+        const ids = session.systems
+          .filter((s) => s.lyricsEnabled !== false && Boolean(session.lyricSearchBands?.[s.id]))
+          .map((s) => s.id);
         setSelectedLyricBandIds(ids);
         setAnchorLyricBandId(ids[0] ?? null);
       } else {
@@ -2029,7 +2064,11 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     }
 
     if (!onRasterizePdfPage) {
-      setNextPageError('PDF-Seitenrasterung ist nicht verfügbar.');
+      setNextPageError(
+        uiLanguage === 'en'
+          ? 'PDF page rasterization is not available.'
+          : 'PDF-Seitenrasterung ist nicht verfügbar.'
+      );
       return;
     }
 
@@ -2092,7 +2131,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
       setNextPageError(
         err instanceof Error
           ? err.message
-          : `Fehler beim Starten von PDF-Seite ${targetPdfPageNum}.`
+          : uiLanguage === 'en'
+            ? `Failed to start PDF page ${targetPdfPageNum}.`
+            : `Fehler beim Starten von PDF-Seite ${targetPdfPageNum}.`
       );
     } finally {
       setIsNextPageLoading(false);
@@ -2199,7 +2240,13 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
           setPendingAppendPageKey(null);
         }
       } catch (err) {
-        setStepError(err instanceof Error ? err.message : 'Fehler bei der lokalen Vorverarbeitung.');
+        setStepError(
+          err instanceof Error
+            ? err.message
+            : uiLanguage === 'en'
+              ? 'Local preprocessing failed.'
+              : 'Fehler bei der lokalen Vorverarbeitung.'
+        );
       } finally {
         setIsStepLoading(false);
       }
@@ -2236,6 +2283,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         harmonies: session.harmonies ?? [],
         chordNotationMode: session.chordNotationMode ?? 'auto',
         lyrics: session.lyrics ?? [],
+        lang: uiLanguage,
       });
 
       const updatedRecord = buildCurrentPageRecord({
@@ -2324,7 +2372,13 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
       setMaxReachedStep((prevMax) => (nextWorkflowStep > prevMax ? nextWorkflowStep : prevMax));
       setActiveStep(nextWorkflowStep);
     } catch (err) {
-      setStepError(err instanceof Error ? err.message : 'Fehler beim Ausführen des nächsten Schritts.');
+      setStepError(
+        err instanceof Error
+          ? err.message
+          : uiLanguage === 'en'
+            ? 'Error executing the next step.'
+            : 'Fehler beim Ausführen des nächsten Schritts.'
+      );
     }
   };
 
@@ -2337,7 +2391,13 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         await runServerStepDetection(8, patched);
       }
     } catch (err) {
-      setStepError(err instanceof Error ? err.message : 'Fehler bei der erneuten lokalen Erkennung.');
+      setStepError(
+        err instanceof Error
+          ? err.message
+          : uiLanguage === 'en'
+            ? 'Local re-detection failed.'
+            : 'Fehler bei der erneuten lokalen Erkennung.'
+      );
     }
   };
 
@@ -3072,6 +3132,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     transpose?: GuidedStaffSystem['transpose'] | null;
     midiProgram?: number | null;
     staffGroupType?: StaffGroupType;
+    voiceCount?: 1 | 2;
   }) => {
     if (!session || selectedSystemIds.length === 0 || isCurrentLocked) return;
     commitDiscreteMutation();
@@ -3107,11 +3168,51 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
             nextGroupType === 'single' || nextGroupType === 'bracket'
               ? undefined
               : s.grandStaffGroupId,
+          voiceCount: patch.voiceCount ?? s.voiceCount,
         };
       });
+      const nextSystems = shouldNormalize ? normalizeAccoladeSystems(mapped) : mapped;
+      if (patch.voiceCount === 1) {
+        const clampedNoteheads = prev.noteheads.map((nh) => {
+          if (!sel.has(nh.systemId)) return nh;
+          const sys = nextSystems.find((s) => s.id === nh.systemId);
+          const nextVoices = clampVoicesForSystem(getNoteheadVoices(nh), sys);
+          const nextDir = getStandardSingleVoiceStemDirection(nh.staffPos, nh.noteType);
+          const g = sys ? getSystemGeometryAtX(sys, nh.x).lineGap : 12;
+          const stdLen = nh.stemLength > 0 ? nh.stemLength : Math.round(g * 3);
+          return {
+            ...nh,
+            voices: nextVoices,
+            voice: voicesToLegacyVoice(nextVoices),
+            stemDirection: nextDir,
+            stemLength: nextDir === 'none' ? 0 : stdLen,
+            downStemLength: undefined,
+            downBeamLevel: undefined,
+          };
+        });
+        const clampedRests = (prev.rests ?? []).map((r) => {
+          if (!sel.has(r.systemId)) return r;
+          const sys = nextSystems.find((s) => s.id === r.systemId);
+          const nextVoices = clampVoicesForSystem(getRestVoices(r), sys);
+          return { ...r, voices: nextVoices, voice: voicesToLegacyVoice(nextVoices) };
+        });
+        const clampedArcs = (prev.arcs ?? []).map((a) => {
+          if (!sel.has(a.systemId)) return a;
+          const sys = nextSystems.find((s) => s.id === a.systemId);
+          const nextVoices = clampVoicesForSystem(getArcVoices(a), sys);
+          return { ...a, voices: nextVoices, voice: voicesToLegacyVoice(nextVoices) };
+        });
+        return {
+          ...prev,
+          systems: nextSystems,
+          noteheads: clampedNoteheads,
+          rests: clampedRests,
+          arcs: clampedArcs,
+        };
+      }
       return {
         ...prev,
-        systems: shouldNormalize ? normalizeAccoladeSystems(mapped) : mapped,
+        systems: nextSystems,
       };
     });
   };
@@ -3565,24 +3666,10 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         prev.keyFifths,
         prev.keyBoxes
       );
-      const finalRhythm =
-        omrStep === 7 && shouldAutoBeam
-          ? autoBeamFlaggedNotesByRules({
-              systems: prev.systems,
-              barlines: prev.barlines,
-              noteheads: reconciled.noteheads,
-              beams: reconciled.beams,
-              rests: prev.rests ?? [],
-              timeSignature: prev.timeSignature,
-              clefs: prev.clefs,
-              keyFifths: prev.keyFifths,
-              keyBoxes: prev.keyBoxes,
-              onlyForNoteIds: sel,
-            })
-          : reconciled;
+      void shouldAutoBeam;
       return {
         ...prev,
-        ...finalRhythm,
+        ...reconciled,
       };
     });
   };
@@ -3598,17 +3685,21 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
       let nextBeams = [...(prev.beams ?? [])];
       const rawUpdated = prev.noteheads.map((nh) => {
         if (!sel.has(nh.id)) return nh;
+        const sys = prev.systems.find((s) => s.id === nh.systemId);
         const curVoices = getNoteheadVoices(nh);
-        let nextVoices: VoiceNumber[];
+        let rawNextVoices: VoiceNumber[];
         if (shouldAdd) {
-          nextVoices = Array.from(new Set([...curVoices, v])).sort((a, b) => a - b) as VoiceNumber[];
+          rawNextVoices = Array.from(new Set([...curVoices, v])).sort((a, b) => a - b) as VoiceNumber[];
         } else {
           const filtered = curVoices.filter((cv) => cv !== v);
-          nextVoices = filtered.length > 0 ? filtered : curVoices;
+          rawNextVoices = filtered.length > 0 ? filtered : curVoices;
         }
+        const nextVoices = clampVoicesForSystem(rawNextVoices, sys);
         const nextLegacyVoice = voicesToLegacyVoice(nextVoices);
-        const nextDir = deriveStemDirectionFromVoices(nextVoices, nh.noteType);
-        const sys = prev.systems.find((s) => s.id === nh.systemId);
+        const nextDir =
+          getSystemVoiceCount(sys) === 1
+            ? getStandardSingleVoiceStemDirection(nh.staffPos, nh.noteType)
+            : deriveStemDirectionFromVoices(nextVoices, nh.noteType);
         const g = sys ? getSystemGeometryAtX(sys, nh.x).lineGap : 12;
         const stdLen = nh.stemLength > 0 ? nh.stemLength : Math.round(g * 3);
         const idSet = new Set([nh.id]);
@@ -3757,11 +3848,15 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         const sys = prev.systems.find((s) => s.id === nh.systemId);
         const g = sys ? getSystemGeometryAtX(sys, nh.x).lineGap : 12;
         const stdLen = nh.stemLength > 0 ? nh.stemLength : Math.round(g * 3);
-        const nhVoices = getNoteheadVoices(nh);
-        const ensuredDir: StemDirection = deriveStemDirectionFromVoices(
-          nhVoices,
-          targetType === 'whole' ? 'quarter' : targetType
-        );
+        const nhVoices = clampVoicesForSystem(getNoteheadVoices(nh), sys);
+        const ensuredDir: StemDirection =
+          targetType === 'whole'
+            ? 'none'
+            : getSystemVoiceCount(sys) === 1
+              ? nh.stemDirection === 'up' || nh.stemDirection === 'down'
+                ? nh.stemDirection
+                : getStandardSingleVoiceStemDirection(nh.staffPos, targetType)
+              : deriveStemDirectionFromVoices(nhVoices, targetType);
 
         let merged: GuidedNotehead;
         if (targetType === 'whole') {
@@ -3822,24 +3917,11 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         prev.keyFifths,
         prev.keyBoxes
       );
-      const finalRhythm =
-        shouldAutoBeam && targetBeamLevel >= 1
-          ? autoBeamFlaggedNotesByRules({
-              systems: prev.systems,
-              barlines: prev.barlines,
-              noteheads: reconciled.noteheads,
-              beams: reconciled.beams,
-              rests: prev.rests ?? [],
-              timeSignature: prev.timeSignature,
-              clefs: prev.clefs,
-              keyFifths: prev.keyFifths,
-              keyBoxes: prev.keyBoxes,
-              onlyForNoteIds: sel,
-            })
-          : reconciled;
+      void shouldAutoBeam;
+      void targetBeamLevel;
       return {
         ...prev,
-        ...finalRhythm,
+        ...reconciled,
       };
     });
   };
@@ -3891,10 +3973,16 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
       let nextBeams = [...(prev.beams ?? [])];
       const idSet = new Set([noteheadId]);
 
+      const targetSys = prev.systems.find((s) => s.id === target.systemId);
       const pType = stemInputPreset.noteType;
-      const pVoices =
-        stemInputPreset.voices.length > 0 ? stemInputPreset.voices : ([1] as VoiceNumber[]);
-      const pDir = deriveStemDirectionFromVoices(pVoices, pType);
+      const pVoices = clampVoicesForSystem(
+        stemInputPreset.voices.length > 0 ? stemInputPreset.voices : ([1] as VoiceNumber[]),
+        targetSys
+      );
+      const pDir =
+        getSystemVoiceCount(targetSys) === 1
+          ? getStandardSingleVoiceStemDirection(target.staffPos, pType)
+          : deriveStemDirectionFromVoices(pVoices, pType);
       const pBeamLevel: 0 | 1 | 2 | 3 | 4 =
         pType === '64th'
           ? 4
@@ -3996,24 +4084,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         prev.keyFifths,
         prev.keyBoxes
       );
-      const shouldAutoBeam = omrStep === 7 && pBeamLevel >= 1;
-      const finalRhythm = shouldAutoBeam
-        ? autoBeamFlaggedNotesByRules({
-            systems: prev.systems,
-            barlines: prev.barlines,
-            noteheads: reconciled.noteheads,
-            beams: reconciled.beams,
-            rests: prev.rests ?? [],
-            timeSignature: prev.timeSignature,
-            clefs: prev.clefs,
-            keyFifths: prev.keyFifths,
-            keyBoxes: prev.keyBoxes,
-            onlyForNoteIds: idSet,
-          })
-        : reconciled;
       return {
         ...prev,
-        ...finalRhythm,
+        ...reconciled,
       };
     });
 
@@ -4103,7 +4176,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         const t = (sx - startX) / spanX;
         const lineY = startY + (endY - startY) * t;
         const len = Math.max(Math.round(g * 1.5), Math.round(Math.abs(lineY - nh.y)));
-        const isBoth = nh.stemDirection === 'both';
+        const isBoth = nh.stemDirection === 'both' && getSystemVoiceCount(sys) === 2;
         const merged: GuidedNotehead =
           stemSide === 'up'
             ? {
@@ -4248,7 +4321,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         const t = (sx - newBeam.startX) / spanX;
         const lineY = newBeam.startY + (newBeam.endY - newBeam.startY) * t;
         const len = Math.max(Math.round(nhG * 1.5), Math.round(Math.abs(lineY - nh.y)));
-        const isBoth = nh.stemDirection === 'both';
+        const isBoth = nh.stemDirection === 'both' && getSystemVoiceCount(sys) === 2;
         const merged: GuidedNotehead =
           stemSide === 'up'
             ? {
@@ -4410,11 +4483,12 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
           const sx = getNoteheadStemX(nh, stemSide, getSystemGeometryAtX(sys, nh.x).lineGap);
           const lineY = startY + ((endY - startY) * (sx - startX)) / spanX;
           const len = Math.max(Math.round(g * 1.5), Math.round(Math.abs(lineY - nh.y)));
+          const allowBoth = nh.stemDirection === 'both' && getSystemVoiceCount(sys) === 2;
           noteUpdates.set(nh.id, {
-            stemDirection: nh.stemDirection === 'both' ? 'both' : stemSide,
+            stemDirection: allowBoth ? 'both' : stemSide,
             ...(stemSide === 'up'
               ? { stemLength: len, beamLevel: bm.beamLevel }
-              : nh.stemDirection === 'both'
+              : allowBoth
                 ? { downStemLength: len, downBeamLevel: bm.beamLevel }
                 : { stemLength: len, beamLevel: bm.beamLevel }),
           });
@@ -4590,12 +4664,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
             ...prev,
             arcs: (prev.arcs ?? []).map((arc) => {
               if (!sel.has(arc.id)) return arc;
+              const sys = prev.systems.find((s) => s.id === arc.systemId);
               const cur = getArcVoices(arc);
-              const nextVoices: VoiceNumber[] = shouldAdd
+              const rawNextVoices: VoiceNumber[] = shouldAdd
                 ? (Array.from(new Set([...cur, v])).sort((a, b) => a - b) as VoiceNumber[])
                 : cur.filter((cv) => cv !== v).length > 0
                   ? (cur.filter((cv) => cv !== v) as VoiceNumber[])
                   : cur;
+              const nextVoices = clampVoicesForSystem(rawNextVoices, sys);
               return { ...arc, voices: nextVoices, voice: voicesToLegacyVoice(nextVoices) };
             }),
           }
@@ -4614,12 +4690,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
             ...prev,
             rests: (prev.rests ?? []).map((r) => {
               if (!sel.has(r.id)) return r;
+              const sys = prev.systems.find((s) => s.id === r.systemId);
               const cur = getRestVoices(r);
-              const nextVoices: VoiceNumber[] = shouldAdd
+              const rawNextVoices: VoiceNumber[] = shouldAdd
                 ? (Array.from(new Set([...cur, v])).sort((a, b) => a - b) as VoiceNumber[])
                 : cur.filter((cv) => cv !== v).length > 0
                   ? (cur.filter((cv) => cv !== v) as VoiceNumber[])
                   : cur;
+              const nextVoices = clampVoicesForSystem(rawNextVoices, sys);
               return { ...r, voices: nextVoices, voice: voicesToLegacyVoice(nextVoices) };
             }),
           }
@@ -4824,7 +4902,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
   const selectedDeleteCount = useMemo(() => {
     if (!session || !omrStep) return 0;
     if (isHarmonyStep) return selectedHarmonyId ? 1 : 0;
-    if (isLyricsStep) return selectedLyricId ? 1 : 0;
+    if (isLyricsStep) {
+      return showLyricsSearchBands ? selectedLyricBandIds.length : selectedLyricId ? 1 : 0;
+    }
     switch (omrStep) {
       case 1:
         return selectedSystemIds.length;
@@ -4844,11 +4924,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
       case 6:
         return selectedNoteheadIds.length;
       case 7:
-        return selectedBeamIds.length > 0
-          ? selectedBeamIds.length
-          : selectedNoteheads.filter(
-              (n) => n.stemDirection !== 'none' || n.beamLevel > 0 || (n.downBeamLevel ?? 0) > 0
-            ).length;
+        return selectedNoteheads.filter(
+          (n) => n.stemDirection !== 'none' || n.beamLevel > 0 || (n.downBeamLevel ?? 0) > 0
+        ).length;
       case 8:
         return selectedNoteheads.filter((n) => n.dots > 0).length;
       case 9:
@@ -4870,6 +4948,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     selectedBarlineIds.length,
     selectedBeamIds.length,
     selectedHarmonyId,
+    selectedLyricBandIds.length,
     selectedLyricId,
     selectedNoteheadIds.length,
     selectedNoteheads,
@@ -4877,38 +4956,62 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     selectedSystemIds.length,
     selectedTimeSignatureSystemIds,
     session,
+    showLyricsSearchBands,
   ]);
 
   const deleteSelectedLabel = useMemo(() => {
-    if (isHarmonyStep) return 'Ausgewähltes Akkordsymbol entfernen';
-    if (isLyricsStep) return 'Ausgewählte Silbe entfernen';
+    const isEn = uiLanguage === 'en';
+    if (isHarmonyStep) {
+      return isEn ? 'Remove selected chord symbol' : 'Ausgewähltes Akkordsymbol entfernen';
+    }
+    if (isLyricsStep) {
+      return showLyricsSearchBands
+        ? selectedLyricBandIds.length > 1
+          ? isEn
+            ? 'Remove selected lyric bands'
+            : 'Ausgewählte Textbereiche entfernen'
+          : isEn
+            ? 'Remove selected lyric band'
+            : 'Ausgewählten Textbereich entfernen'
+        : isEn
+          ? 'Remove selected syllable'
+          : 'Ausgewählte Silbe entfernen';
+    }
     switch (omrStep) {
       case 1:
-        return 'Ausgewählte Notenzeile(n) entfernen';
+        return isEn ? 'Remove selected staff(s)' : 'Ausgewählte Notenzeile(n) entfernen';
       case 2:
-        return 'Ausgewählte Taktstrich(e) entfernen';
+        return isEn ? 'Remove selected barline(s)' : 'Ausgewählte Taktstrich(e) entfernen';
+      case 4:
+        return isEn ? 'Remove selected key signature box(es)' : 'Ausgewählte Tonart-Rahmen entfernen';
       case 5:
-        return 'Ausgewählte Taktangabe(n) entfernen';
+        return isEn ? 'Remove selected time signature(s)' : 'Ausgewählte Taktangabe(n) entfernen';
       case 6:
-        return 'Ausgewählte Note(n) entfernen';
+        return isEn ? 'Remove selected note(s)' : 'Ausgewählte Note(n) entfernen';
       case 7:
-        return selectedBeamIds.length > 0
-          ? 'Ausgewählte(n) Balken lösen'
+        return isEn
+          ? 'Remove stems from selected notes'
           : 'Notenhälse der ausgewählten Noten entfernen';
       case 8:
-        return 'Punktierung der ausgewählten Noten entfernen';
+        return isEn
+          ? 'Remove dots from selected notes'
+          : 'Punktierung der ausgewählten Noten entfernen';
       case 9:
-        return 'Ausgewählte Pause(n) entfernen';
+        return isEn ? 'Remove selected rest(s)' : 'Ausgewählte Pause(n) entfernen';
       case 10:
-        return 'Ausgewählte(n) Bögen entfernen';
+        return isEn ? 'Remove selected arc(s)' : 'Ausgewählte(n) Bögen entfernen';
       case 11:
-        return 'Lokales Vorzeichen der ausgewählten Noten entfernen';
+        return isEn
+          ? 'Remove local accidental from selected notes'
+          : 'Lokales Vorzeichen der ausgewählten Noten entfernen';
       case 12:
-        return 'Ausgewählte Noten/Pausen entfernen';
+        return isEn
+          ? 'Remove selected notes/rests'
+          : 'Ausgewählte Noten/Pausen entfernen';
       default:
-        return 'Ausgewählte Elemente entfernen';
+        return isEn ? 'Remove selected items' : 'Ausgewählte Elemente entfernen';
     }
-  }, [isHarmonyStep, isLyricsStep, omrStep, selectedBeamIds.length]);
+  }, [isHarmonyStep, isLyricsStep, omrStep, selectedLyricBandIds.length, showLyricsSearchBands, uiLanguage]);
 
   const clearTimeSignaturesForSystems = (sysIds: Set<string>) => {
     if (!session || sysIds.size === 0 || isCurrentLocked) return;
@@ -4967,6 +5070,28 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
       return;
     }
     if (isLyricsStep) {
+      if (showLyricsSearchBands) {
+        if (selectedLyricBandIds.length === 0) return;
+        const removeIds = new Set(selectedLyricBandIds);
+        commitDiscreteMutation();
+        setSession((prev) => {
+          if (!prev) return prev;
+          const nextBands: Record<string, LyricSearchBand> = {};
+          for (const [k, v] of Object.entries(prev.lyricSearchBands ?? {})) {
+            if (!removeIds.has(k)) nextBands[k] = v;
+          }
+          return {
+            ...prev,
+            systems: prev.systems.map((s) =>
+              removeIds.has(s.id) ? { ...s, lyricsEnabled: false } : s
+            ),
+            lyricSearchBands: nextBands,
+          };
+        });
+        setSelectedLyricBandIds([]);
+        setAnchorLyricBandId(null);
+        return;
+      }
       if (!selectedLyricId) return;
       commitDiscreteMutation();
       setSession((prev) =>
@@ -4994,20 +5119,17 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
       case 6:
         removeSelectedNoteheads();
         break;
-      case 7:
-        if (selectedBeamIds.length > 0) {
-          removeSelectedBeams();
-        } else {
-          const ids = new Set(
-            selectedNoteheads
-              .filter(
-                (n) => n.stemDirection !== 'none' || n.beamLevel > 0 || (n.downBeamLevel ?? 0) > 0
-              )
-              .map((n) => n.id)
-          );
-          clearNoteheadsStems(ids);
-        }
+      case 7: {
+        const ids = new Set(
+          selectedNoteheads
+            .filter(
+              (n) => n.stemDirection !== 'none' || n.beamLevel > 0 || (n.downBeamLevel ?? 0) > 0
+            )
+            .map((n) => n.id)
+        );
+        clearNoteheadsStems(ids);
         break;
+      }
       case 8: {
         const ids = new Set(selectedNoteheads.filter((n) => n.dots > 0).map((n) => n.id));
         clearNoteheadsDots(ids);
@@ -5093,6 +5215,34 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
           : prev
       );
       if (selectedLyricId === target.id) setSelectedLyricId(null);
+      return;
+    }
+    if (target.kind === 'keybox') {
+      commitDiscreteMutation();
+      setSession((prev) => {
+        if (!prev) return prev;
+        const nextKeyBoxes = prev.keyBoxes.filter((kb) => kb.systemId !== target.id);
+        const firstSysId = prev.systems[0]?.id;
+        const nextGlobalFifths =
+          nextKeyBoxes.length === 0 || firstSysId === target.id
+            ? 0
+            : firstSysId
+              ? getSystemKeyFifths(firstSysId, nextKeyBoxes, 0)
+              : 0;
+        return {
+          ...prev,
+          keyFifths: nextGlobalFifths,
+          keyBoxes: nextKeyBoxes,
+          noteheads: recomputeGuidedNoteheads(
+            prev.noteheads,
+            prev.systems,
+            prev.clefs,
+            nextGlobalFifths,
+            nextKeyBoxes
+          ),
+        };
+      });
+      setSelectedKeyBoxSystemIds((prev) => prev.filter((id) => id !== target.id));
       return;
     }
     if (target.kind === 'timesig') {
@@ -5247,56 +5397,69 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     setSession((prev) => {
       if (!prev) return prev;
       const existingBySys = new Map(prev.keyBoxes.map((kb) => [kb.systemId, kb]));
-      const nextKeyBoxes = prev.systems.map((sys) => {
+      const nextKeyBoxes = prev.systems.flatMap((sys) => {
         const existing = existingBySys.get(sys.id);
         const shouldUpdate = !targetSet || targetSet.has(sys.id);
+        if (!existing && targetSet && !shouldUpdate) {
+          return [];
+        }
         const nextFifths = shouldUpdate
           ? clamped
           : existing && typeof existing.fifths === 'number'
             ? existing.fifths
-            : prev.keyFifths;
+            : 0;
         const g = getSystemGeometryAtX(sys, sys.leftX);
         const firstBarX =
           prev.barlines
             .filter((b) => b.systemId === sys.id && b.x > sys.leftX + g.lineGap * 3)
             .sort((a, b) => a.x - b.x)[0]?.x ?? sys.rightX;
+        const oneAccSpan = Math.round(g.lineGap * 1.4);
         const absNew = Math.abs(nextFifths);
         const minSpanForNew =
           absNew === 0
-            ? Math.round(g.lineGap * 1.2)
-            : Math.round(Math.max(g.lineGap * 1.3, absNew * g.lineGap * 0.85 + g.lineGap * 0.35));
+            ? Math.max(8, Math.round(oneAccSpan / 2))
+            : Math.round(Math.max(oneAccSpan, absNew * g.lineGap * 0.85 + g.lineGap * 0.35));
 
         if (existing) {
           if (!shouldUpdate) {
-            return { ...existing, fifths: nextFifths };
+            return [{ ...existing, fifths: nextFifths }];
           }
           const prevAbs = Math.abs(existing.fifths ?? prev.keyFifths);
           let nextEndX = existing.endX;
-          if (absNew > prevAbs) {
+          if (absNew === 0) {
+            nextEndX = existing.x + minSpanForNew;
+          } else if (absNew > prevAbs) {
             nextEndX = Math.min(firstBarX - 2, Math.max(existing.endX, existing.x + minSpanForNew));
           } else if (absNew < prevAbs) {
             nextEndX = Math.min(firstBarX - 2, existing.x + minSpanForNew);
           }
-          return {
-            ...existing,
-            fifths: nextFifths,
-            endX: Math.max(existing.x + Math.round(g.lineGap * 1.1), nextEndX),
-          };
+          return [
+            {
+              ...existing,
+              fifths: nextFifths,
+              endX:
+                absNew === 0
+                  ? Math.max(existing.x + 8, nextEndX)
+                  : Math.max(existing.x + Math.round(g.lineGap * 1.1), nextEndX),
+            },
+          ];
         }
         const startX = Math.round(sys.leftX + g.lineGap * 2.8);
-        return {
-          systemId: sys.id,
-          fifths: nextFifths,
-          x: startX,
-          endX: Math.min(firstBarX - 2, startX + minSpanForNew),
-          yTop: Math.round(g.topY - g.lineGap * 0.5),
-          yBottom: Math.round(g.bottomY + g.lineGap * 0.5),
-        };
+        return [
+          {
+            systemId: sys.id,
+            fifths: nextFifths,
+            x: startX,
+            endX: Math.min(firstBarX - 2, startX + minSpanForNew),
+            yTop: Math.round(g.topY - g.lineGap * 0.5),
+            yBottom: Math.round(g.bottomY + g.lineGap * 0.5),
+          },
+        ];
       });
       const firstSysId = prev.systems[0]?.id;
       const nextGlobalFifths = targetSet
         ? firstSysId
-          ? getSystemKeyFifths(firstSysId, nextKeyBoxes, prev.keyFifths)
+          ? getSystemKeyFifths(firstSysId, nextKeyBoxes, 0)
           : clamped
         : clamped;
       return {
@@ -5316,6 +5479,53 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
 
   const updateKeyFifthsForSystem = (systemId: string, keyFifths: number) => {
     updateKeyFifths(keyFifths, [systemId]);
+  };
+
+  const handleAddKeyBoxForSystem = (systemId: string) => {
+    const cur = sessionRef.current;
+    if (!cur || isCurrentLocked) return;
+    const sys = cur.systems.find((s) => s.id === systemId);
+    if (!sys) return;
+    commitDiscreteMutation();
+    setSession((prev) => {
+      if (!prev) return prev;
+      if (prev.keyBoxes.some((kb) => kb.systemId === systemId)) return prev;
+      const g = getSystemGeometryAtX(sys, sys.leftX);
+      const clef = prev.clefs.find((c) => c.systemId === systemId);
+      const startX = clef
+        ? Math.round(clef.x + (clef.width ?? g.lineGap * 2.2) + 4)
+        : Math.round(sys.leftX + g.lineGap * 2.8);
+      const span = Math.max(8, Math.round((g.lineGap * 1.4) / 2));
+      const newBox = {
+        systemId,
+        fifths: 0,
+        x: startX,
+        endX: startX + span,
+        yTop: Math.round(g.topY - g.lineGap * 0.5),
+        yBottom: Math.round(g.bottomY + g.lineGap * 0.5),
+      };
+      const nextKeyBoxes = [...prev.keyBoxes, newBox];
+      const firstSysId = prev.systems[0]?.id;
+      const nextGlobalFifths =
+        firstSysId === systemId
+          ? 0
+          : firstSysId
+            ? getSystemKeyFifths(firstSysId, nextKeyBoxes, prev.keyFifths)
+            : prev.keyFifths;
+      return {
+        ...prev,
+        keyFifths: nextGlobalFifths,
+        keyBoxes: nextKeyBoxes,
+        noteheads: recomputeGuidedNoteheads(
+          prev.noteheads,
+          prev.systems,
+          prev.clefs,
+          nextGlobalFifths,
+          nextKeyBoxes
+        ),
+      };
+    });
+    setSelectedKeyBoxSystemIds([systemId]);
   };
 
   const updateTimeSignatures = (
@@ -5452,15 +5662,200 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     processedPageNumbers.length > 0 &&
     (isMultiPagePdf || processedPageNumbers.length > 1 || isAppendingPage);
 
+  const buildFallbackLyricBand = (
+    sys: GuidedStaffSystem,
+    imgHeight: number
+  ): LyricSearchBand => {
+    const g = getSystemGeometryAtX(sys, (sys.leftX + sys.rightX) / 2);
+    const staffBot = Math.max(sys.leftBottomY, sys.rightBottomY);
+    const topY = Math.round(staffBot + g.lineGap * 0.55);
+    const bottomY = Math.min(
+      Math.max(topY + 28, imgHeight - 4),
+      Math.max(topY + 28, Math.round(staffBot + g.lineGap * 5.2))
+    );
+    return { topY, bottomY };
+  };
+
+  const fetchAndMergeLyricBandsForTargets = async (
+    targetSystemIds: string[],
+    systemsOverride?: GuidedStaffSystem[],
+    bandsOverride?: Record<string, LyricSearchBand>
+  ) => {
+    const cur = sessionRef.current;
+    if (!cur || targetSystemIds.length === 0) return;
+    const reqSystems = systemsOverride ?? cur.systems;
+    const baseBands = bandsOverride ?? cur.lyricSearchBands ?? {};
+    const targetSet = new Set(targetSystemIds);
+    const reqBands: Record<string, LyricSearchBand> = {};
+    for (const sys of reqSystems) {
+      if (sys.lyricsEnabled === false) continue;
+      const b = baseBands[sys.id];
+      if (!b) continue;
+      // Omit rows for target systems so the backend clusters fresh text rows inside the new/re-enabled band
+      reqBands[sys.id] = targetSet.has(sys.id)
+        ? { topY: b.topY, bottomY: b.bottomY }
+        : b;
+    }
+    try {
+      const resp = await fetch('/api/omr/guided/lyric-bands', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: cur.sessionId,
+          fileBase64: sourceBase64 ?? undefined,
+          mimeType: sourceMimeType ?? undefined,
+          filename: cur.filename,
+          systems: reqSystems,
+          clefs: cur.clefs,
+          keyBoxes: cur.keyBoxes,
+          timeSignature: cur.timeSignature,
+          timeSignatures: cur.timeSignatures,
+          barlines: cur.barlines,
+          beams: cur.beams ?? [],
+          arcs: cur.arcs ?? [],
+          noteheads: cur.noteheads,
+          harmonies: cur.harmonies ?? [],
+          chordSearchBands: cur.harmonySearchBands,
+          searchBands: Object.keys(reqBands).length > 0 ? reqBands : undefined,
+        }),
+      });
+      if (!resp.ok) return;
+      const data = (await resp.json()) as {
+        resolvedSearchBands?: Record<string, LyricSearchBand>;
+      };
+      if (!data.resolvedSearchBands) return;
+      setSession((prev) => {
+        if (!prev) return prev;
+        const merged: Record<string, LyricSearchBand> = {
+          ...(prev.lyricSearchBands ?? {}),
+        };
+        for (const sysId of targetSystemIds) {
+          const curSys = prev.systems.find((s) => s.id === sysId);
+          if (!curSys || curSys.lyricsEnabled === false) continue;
+          const nextBand = data.resolvedSearchBands?.[sysId];
+          if (!nextBand) continue;
+          merged[sysId] = nextBand;
+        }
+        return { ...prev, lyricSearchBands: merged };
+      });
+    } catch {
+      // Keep fallback/manual band on transient network failure
+    }
+  };
+
+  const handleAddLyricBandForSystem = (systemId: string) => {
+    const cur = sessionRef.current;
+    if (!cur || isCurrentLocked) return;
+    const targetSys = cur.systems.find((s) => s.id === systemId);
+    if (!targetSys) return;
+    const nextSystems = cur.systems.map((s) =>
+      s.id === systemId ? { ...s, lyricsEnabled: true } : s
+    );
+    const nextBands: Record<string, LyricSearchBand> = {
+      ...(cur.lyricSearchBands ?? {}),
+      [systemId]:
+        cur.lyricSearchBands?.[systemId] ??
+        buildFallbackLyricBand(targetSys, cur.imageHeight),
+    };
+    commitDiscreteMutation();
+    setSession((prev) =>
+      prev
+        ? {
+            ...prev,
+            systems: prev.systems.map((s) =>
+              s.id === systemId ? { ...s, lyricsEnabled: true } : s
+            ),
+            lyricSearchBands: {
+              ...(prev.lyricSearchBands ?? {}),
+              [systemId]: nextBands[systemId],
+            },
+          }
+        : prev
+    );
+    setSelectedLyricBandIds([systemId]);
+    setAnchorLyricBandId(systemId);
+    setLyricError(null);
+    void fetchAndMergeLyricBandsForTargets([systemId], nextSystems, nextBands);
+  };
+
+  const handleDeleteLyricBand = (systemId: string) => {
+    const cur = sessionRef.current;
+    if (!cur || isCurrentLocked) return;
+    commitDiscreteMutation();
+    setSession((prev) => {
+      if (!prev) return prev;
+      const nextBands: Record<string, LyricSearchBand> = {};
+      for (const [k, v] of Object.entries(prev.lyricSearchBands ?? {})) {
+        if (k !== systemId) nextBands[k] = v;
+      }
+      return {
+        ...prev,
+        systems: prev.systems.map((s) =>
+          s.id === systemId ? { ...s, lyricsEnabled: false } : s
+        ),
+        lyricSearchBands: nextBands,
+      };
+    });
+    setSelectedLyricBandIds((prev) => prev.filter((id) => id !== systemId));
+    setAnchorLyricBandId((prev) => (prev === systemId ? null : prev));
+    setLyricError(null);
+  };
+
+  const buildFallbackHarmonyBand = (sys: GuidedStaffSystem): ChordSearchBand => {
+    const g = getSystemGeometryAtX(sys, (sys.leftX + sys.rightX) / 2);
+    const staffTop = Math.min(sys.leftTopY, sys.rightTopY);
+    const topY = Math.max(4, Math.round(staffTop - g.lineGap * 6.0));
+    const bottomY = Math.max(topY + 16, Math.round(staffTop - g.lineGap * 0.35));
+    return { topY, bottomY };
+  };
+
+  const handleAddHarmonyBandForSystem = (systemId: string) => {
+    const cur = sessionRef.current;
+    if (!cur || isCurrentLocked) return;
+    const targetSys = cur.systems.find((s) => s.id === systemId);
+    if (!targetSys) return;
+    commitDiscreteMutation();
+    const band = cur.harmonySearchBands?.[systemId] ?? buildFallbackHarmonyBand(targetSys);
+    setSession((prev) =>
+      prev
+        ? {
+            ...prev,
+            systems: prev.systems.map((s) =>
+              s.id === systemId ? { ...s, chordsEnabled: true } : s
+            ),
+            harmonySearchBands: {
+              ...(prev.harmonySearchBands ?? {}),
+              [systemId]: band,
+            },
+          }
+        : prev
+    );
+    setHarmonyError(null);
+  };
+
+  const handleDeleteHarmonyBand = (systemId: string) => {
+    const cur = sessionRef.current;
+    if (!cur || isCurrentLocked) return;
+    commitDiscreteMutation();
+    setSession((prev) => {
+      if (!prev) return prev;
+      const nextBands: Record<string, ChordSearchBand> = {};
+      for (const [k, v] of Object.entries(prev.harmonySearchBands ?? {})) {
+        if (k !== systemId) nextBands[k] = v;
+      }
+      return {
+        ...prev,
+        systems: prev.systems.map((s) =>
+          s.id === systemId ? { ...s, chordsEnabled: false } : s
+        ),
+        harmonySearchBands: nextBands,
+      };
+    });
+    setHarmonyError(null);
+  };
+
   const renderBreadcrumbBar = () => (
     <header className="w-full shrink-0 bg-white border-b border-slate-200 px-3 pt-1.5 pb-1 flex items-start gap-2 relative z-30">
-      <div className="h-8 flex items-center pr-1 shrink-0" title="ScoreBridge OMR">
-        <img
-          src="/favicon.svg"
-          alt="ScoreBridge OMR"
-          className="w-5 h-5 rounded-xs shadow-xs"
-        />
-      </div>
       {showPageJumpControl && (
         <div
           className="h-8 flex items-center gap-1.5 pr-2.5 border-r border-slate-200 shrink-0 text-xs"
@@ -6003,15 +6398,18 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 const g = getSystemGeometryAtX(sys, x).lineGap;
                 const isControlStep = omrStep === 12;
                 const pNoteType: NoteType = isControlStep ? stemInputPreset.noteType : 'quarter';
-                const pVoices: VoiceNumber[] =
+                const pVoices: VoiceNumber[] = clampVoicesForSystem(
                   isControlStep && stemInputPreset.voices.length > 0
                     ? stemInputPreset.voices
-                    : ([1] as VoiceNumber[]);
-                const pStemDir: StemDirection = isControlStep
-                  ? deriveStemDirectionFromVoices(pVoices, pNoteType)
-                  : staffPos >= 4
-                    ? 'down'
-                    : 'up';
+                    : ([1] as VoiceNumber[]),
+                  sys
+                );
+                const pStemDir: StemDirection =
+                  getSystemVoiceCount(sys) === 1
+                    ? getStandardSingleVoiceStemDirection(staffPos, pNoteType)
+                    : isControlStep
+                      ? deriveStemDirectionFromVoices(pVoices, pNoteType)
+                      : getStandardSingleVoiceStemDirection(staffPos, pNoteType);
                 const newNh: GuidedNotehead = {
                   id: `nh-${Date.now()}`,
                   systemId,
@@ -6052,10 +6450,12 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 if (!sys) return;
                 commitDiscreteMutation();
                 const g = getSystemGeometryAtX(sys, x);
-                const pVoices =
+                const pVoices = clampVoicesForSystem(
                   restInputPreset.voices.length > 0
                     ? restInputPreset.voices
-                    : ([1] as VoiceNumber[]);
+                    : ([1] as VoiceNumber[]),
+                  sys
+                );
                 const y =
                   restInputPreset.restType === 'whole'
                     ? Math.round(g.lines[1] + g.lineGap * 0.25)
@@ -6122,7 +6522,11 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 const mode = session.chordNotationMode ?? 'auto';
                 const parsed = parseChordSymbol(nextRawText, mode);
                 if (!parsed) {
-                  setHarmonyError(`Ungültiges Akkordsymbol: „${nextRawText}“`);
+                  setHarmonyError(
+                    uiLanguage === 'en'
+                      ? `Invalid chord symbol: "${nextRawText}"`
+                      : `Ungültiges Akkordsymbol: „${nextRawText}“`
+                  );
                   return false;
                 }
                 const currentList = session.harmonies ?? [];
@@ -6175,7 +6579,11 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 const mode = session.chordNotationMode ?? 'auto';
                 const parsed = parseChordSymbol(harmonyDraftText || 'C', mode);
                 if (!parsed) {
-                  setHarmonyError(`Akkord „${harmonyDraftText}“ konnte nicht erkannt werden.`);
+                  setHarmonyError(
+                    uiLanguage === 'en'
+                      ? `Could not parse chord symbol "${harmonyDraftText}".`
+                      : `Akkord „${harmonyDraftText}“ konnte nicht erkannt werden.`
+                  );
                   return;
                 }
                 const effective = resolveEffectiveChordNotation(mode, [
@@ -6257,6 +6665,11 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 setSelectedLyricBandIds(ids);
                 setAnchorLyricBandId(anchor);
               }}
+              onAddHarmonyBandForSystem={handleAddHarmonyBandForSystem}
+              onDeleteHarmonyBand={handleDeleteHarmonyBand}
+              onAddKeyBoxForSystem={handleAddKeyBoxForSystem}
+              onAddLyricBandForSystem={handleAddLyricBandForSystem}
+              onDeleteLyricBand={handleDeleteLyricBand}
               onResizeLyricBandEnd={async (affectedSystemIds) => {
                 const cur = sessionRef.current;
                 if (!cur || affectedSystemIds.length === 0) return;
@@ -6400,7 +6813,11 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 } else {
                   const parsed = parseLyricSyllableInput(trimmed);
                   if (!parsed) {
-                    setLyricError('Bitte eine gültige Silbe eingeben.');
+                    setLyricError(
+                      uiLanguage === 'en'
+                        ? 'Please enter a valid syllable.'
+                        : 'Bitte eine gültige Silbe eingeben.'
+                    );
                     return false;
                   }
                   const existing = allLyrics.find(matchesCell);
@@ -6419,11 +6836,17 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         y: Math.round(targetRow.yTop),
                         width: w,
                         height: h,
-                        rawText: formatLyricRawText(parsed.text, parsed.syllabic, parsed.extend),
+                        rawText: formatLyricRawText(
+                          parsed.text,
+                          parsed.syllabic,
+                          parsed.extend,
+                          parsed.isExtendContinuation
+                        ),
                         displayText: parsed.displayText,
                         text: parsed.text,
                         syllabic: parsed.syllabic,
                         extend: parsed.extend || undefined,
+                        isExtendContinuation: parsed.isExtendContinuation || undefined,
                         anchorNoteId: slot.anchorNoteId,
                       }
                     : {
@@ -6438,11 +6861,17 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         y: Math.round(targetRow.yTop),
                         width: w,
                         height: h,
-                        rawText: formatLyricRawText(parsed.text, parsed.syllabic, parsed.extend),
+                        rawText: formatLyricRawText(
+                          parsed.text,
+                          parsed.syllabic,
+                          parsed.extend,
+                          parsed.isExtendContinuation
+                        ),
                         displayText: parsed.displayText,
                         text: parsed.text,
                         syllabic: parsed.syllabic,
                         extend: parsed.extend || undefined,
+                        isExtendContinuation: parsed.isExtendContinuation || undefined,
                         anchorNoteId: slot.anchorNoteId,
                         source: 'manual',
                       };
@@ -6460,8 +6889,18 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                       (item.rowId ? item.rowId === targetRow!.id : targetRow!.verses.includes(item.verse))
                   )
                 ).map((item) => {
-                  const raw = formatLyricRawText(item.text, item.syllabic, item.extend);
-                  const disp = formatLyricDisplayText(item.text, item.syllabic, item.extend);
+                  const raw = formatLyricRawText(
+                    item.text,
+                    item.syllabic,
+                    item.extend,
+                    item.isExtendContinuation
+                  );
+                  const disp = formatLyricDisplayText(
+                    item.text,
+                    item.syllabic,
+                    item.extend,
+                    item.isExtendContinuation
+                  );
                   return {
                     ...item,
                     rawText: raw,
@@ -6696,19 +7135,23 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                     <div className="flex items-center justify-between">
                       <span className="font-semibold text-slate-800 tabular-nums">
                         {selectedSystems.length === 1 && selectedSystem
-                          ? `Ausgewählte Zeile (${session.systems.findIndex((s) => s.id === selectedSystem.id) + 1})`
-                          : `${selectedSystems.length} Notenzeilen ausgewählt`}
+                          ? uiLanguage === 'en'
+                            ? `Selected staff (${session.systems.findIndex((s) => s.id === selectedSystem.id) + 1})`
+                            : `Ausgewählte Zeile (${session.systems.findIndex((s) => s.id === selectedSystem.id) + 1})`
+                          : uiLanguage === 'en'
+                            ? `${selectedSystems.length} staves selected`
+                            : `${selectedSystems.length} Notenzeilen ausgewählt`}
                       </span>
                     </div>
                     {selectedSystems.length === 1 && selectedSystem && (
                       <div className="grid grid-cols-2 gap-2 font-mono tabular-nums text-slate-600">
-                        <div>Start X: {selectedSystem.leftX}</div>
-                        <div>Ende X: {selectedSystem.rightX}</div>
+                        <div>{uiLanguage === 'en' ? 'Start X' : 'Start X'}: {selectedSystem.leftX}</div>
+                        <div>{uiLanguage === 'en' ? 'End X' : 'Ende X'}: {selectedSystem.rightX}</div>
                         <div>
-                          Links Y: {selectedSystem.leftTopY}..{selectedSystem.leftBottomY}
+                          {uiLanguage === 'en' ? 'Left Y' : 'Links Y'}: {selectedSystem.leftTopY}..{selectedSystem.leftBottomY}
                         </div>
                         <div>
-                          Rechts Y: {selectedSystem.rightTopY}..{selectedSystem.rightBottomY}
+                          {uiLanguage === 'en' ? 'Right Y' : 'Rechts Y'}: {selectedSystem.rightTopY}..{selectedSystem.rightBottomY}
                         </div>
                       </div>
                     )}
@@ -6716,8 +7159,12 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                       <div className="flex items-center justify-between pt-1">
                         <span className="text-slate-600">
                           {selectedSystems.length > 1
-                            ? 'Zeilenhöhe für alle anpassen:'
-                            : 'Zeilenhöhe anpassen:'}
+                            ? uiLanguage === 'en'
+                              ? 'Adjust height for all:'
+                              : 'Zeilenhöhe für alle anpassen:'
+                            : uiLanguage === 'en'
+                              ? 'Adjust staff height:'
+                              : 'Zeilenhöhe anpassen:'}
                         </span>
                         <div className="flex items-center gap-1">
                           <button
@@ -6794,11 +7241,13 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                           <div className="pt-2 border-t border-slate-200 space-y-2.5">
                             <div className="flex items-center justify-between gap-2">
                               <span className="block font-semibold text-slate-800">
-                                Akkolade & Spur
+                                {uiLanguage === 'en' ? 'Accolade & Track' : 'Akkolade & Spur'}
                               </span>
                               {isMultiSystem && (
                                 <span className="text-[10px] text-slate-500">
-                                  Gilt für {selectedSystems.length} Zeilen
+                                  {uiLanguage === 'en'
+                                    ? `Applies to ${selectedSystems.length} staves`
+                                    : `Gilt für ${selectedSystems.length} Zeilen`}
                                 </span>
                               )}
                             </div>
@@ -6809,14 +7258,20 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                   htmlFor="sys-accolade-input"
                                   className="block text-[11px] text-slate-600 mb-0.5"
                                 >
-                                  Akkolade:
+                                  {uiLanguage === 'en' ? 'Accolade:' : 'Akkolade:'}
                                 </label>
                                 <input
                                   id="sys-accolade-input"
                                   type="number"
                                   min={1}
                                   max={32}
-                                  placeholder={isMixedAccolade ? 'Mehrere…' : undefined}
+                                  placeholder={
+                                    isMixedAccolade
+                                      ? uiLanguage === 'en'
+                                        ? 'Mixed…'
+                                        : 'Mehrere…'
+                                      : undefined
+                                  }
                                   value={sharedAccolade}
                                   onChange={(e) => {
                                     if (e.target.value === '') return;
@@ -6835,14 +7290,20 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                   htmlFor="sys-track-input"
                                   className="block text-[11px] text-slate-600 mb-0.5"
                                 >
-                                  Spur / Stimme:
+                                  {uiLanguage === 'en' ? 'Track / Part:' : 'Spur / Stimme:'}
                                 </label>
                                 <input
                                   id="sys-track-input"
                                   type="number"
                                   min={1}
                                   max={16}
-                                  placeholder={isMixedTrack ? 'Mehrere…' : undefined}
+                                  placeholder={
+                                    isMixedTrack
+                                      ? uiLanguage === 'en'
+                                        ? 'Mixed…'
+                                        : 'Mehrere…'
+                                      : undefined
+                                  }
                                   value={sharedTrack}
                                   onChange={(e) => {
                                     if (e.target.value === '') return;
@@ -6863,14 +7324,20 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                   htmlFor="sys-partname-input"
                                   className="block text-[11px] text-slate-600"
                                 >
-                                  Instrument / Name (optional):
+                                  {uiLanguage === 'en'
+                                    ? 'Instrument / Name (optional):'
+                                    : 'Instrument / Name (optional):'}
                                 </label>
                                 {!isCurrentLocked && (
                                   <button
                                     type="button"
                                     disabled={isDetectingInstruments}
                                     onClick={detectInstrumentsFromScore}
-                                    title="Instrumentennamen links neben den Zeilen offline erkennen"
+                                    title={
+                                      uiLanguage === 'en'
+                                        ? 'Detect instrument names to the left of staves offline'
+                                        : 'Instrumentennamen links neben den Zeilen offline erkennen'
+                                    }
                                     className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:text-blue-900 disabled:text-slate-400 cursor-pointer disabled:cursor-not-allowed shrink-0"
                                   >
                                     {isDetectingInstruments ? (
@@ -6882,7 +7349,13 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                       <ScanText className="w-3 h-3" aria-hidden="true" />
                                     )}
                                     <span>
-                                      {isDetectingInstruments ? 'Erkenne…' : 'OCR erkennen'}
+                                      {isDetectingInstruments
+                                        ? uiLanguage === 'en'
+                                          ? 'Detecting…'
+                                          : 'Erkenne…'
+                                        : uiLanguage === 'en'
+                                          ? 'Detect OCR'
+                                          : 'OCR erkennen'}
                                     </span>
                                   </button>
                                 )}
@@ -6892,8 +7365,12 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                 disabled={isCurrentLocked}
                                 placeholder={
                                   isMixedPartName
-                                    ? 'Mehrere Werte… (überschreibt alle)'
-                                    : 'z. B. Violine, Klavier'
+                                    ? uiLanguage === 'en'
+                                      ? 'Mixed values… (overwrites all)'
+                                      : 'Mehrere Werte… (überschreibt alle)'
+                                    : uiLanguage === 'en'
+                                      ? 'e.g., Violin, Piano'
+                                      : 'z. B. Violine, Klavier'
                                 }
                                 value={sharedPartName}
                                 onChange={(val) => {
@@ -6906,9 +7383,15 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                   <label
                                     htmlFor="sys-partabbr-input"
                                     className="block text-[11px] text-slate-600 mb-1"
-                                    title="Wird für Folgezeilen-Zuordnung und <part-abbreviation> im MusicXML-Export genutzt"
+                                    title={
+                                      uiLanguage === 'en'
+                                        ? 'Used for subsequent staff matching and <part-abbreviation> in MusicXML export'
+                                        : 'Wird für Folgezeilen-Zuordnung und <part-abbreviation> im MusicXML-Export genutzt'
+                                    }
                                   >
-                                    Abkürzung (MusicXML)
+                                    {uiLanguage === 'en'
+                                      ? 'Abbreviation (MusicXML)'
+                                      : 'Abkürzung (MusicXML)'}
                                   </label>
                                   <InstrumentCombobox
                                     id="sys-partabbr-input"
@@ -6917,8 +7400,12 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                     disabled={isCurrentLocked}
                                     placeholder={
                                       isMixedPartAbbr
-                                        ? 'Mehrere Werte… (überschreibt alle)'
-                                        : 'z. B. Fl., Pno., Vl.'
+                                        ? uiLanguage === 'en'
+                                          ? 'Mixed values… (overwrites all)'
+                                          : 'Mehrere Werte… (überschreibt alle)'
+                                        : uiLanguage === 'en'
+                                          ? 'e.g., Fl., Pno., Vl.'
+                                          : 'z. B. Fl., Pno., Vl.'
                                     }
                                     value={sharedPartAbbr}
                                     onChange={(val) => {
@@ -6933,9 +7420,15 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                   <label
                                     htmlFor="sys-transpose-select"
                                     className="block text-[11px] text-slate-600 mb-1"
-                                    title="Exportiert <transpose> in MusicXML und transponiert die Audio-Vorschau in Konzertstimmung"
+                                    title={
+                                      uiLanguage === 'en'
+                                        ? 'Exports <transpose> in MusicXML and transposes audio preview to concert pitch'
+                                        : 'Exportiert <transpose> in MusicXML und transponiert die Audio-Vorschau in Konzertstimmung'
+                                    }
                                   >
-                                    Transposition (Klang)
+                                    {uiLanguage === 'en'
+                                      ? 'Transposition (sounding)'
+                                      : 'Transposition (Klang)'}
                                   </label>
                                   <select
                                     id="sys-transpose-select"
@@ -6952,7 +7445,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                   >
                                     {isMixedTranspose && (
                                       <option value="__mixed__" disabled>
-                                        Mehrere Werte…
+                                        {uiLanguage === 'en' ? 'Mixed values…' : 'Mehrere Werte…'}
                                       </option>
                                     )}
                                     {TRANSPOSE_PRESETS.map((preset) => (
@@ -6972,14 +7465,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
 
                             <div>
                               <span className="block text-[11px] text-slate-600 mb-1">
-                                Klammer-Typ:
+                                {uiLanguage === 'en' ? 'Bracket type:' : 'Klammer-Typ:'}
                               </span>
                               <div className="grid grid-cols-3 gap-1">
                                 {(
                                   [
-                                    { id: 'single', label: 'Einzeln' },
-                                    { id: 'bracket', label: '[ Akkolade' },
-                                    { id: 'grand-staff', label: '{ Klavier' },
+                                    { id: 'single', label: uiLanguage === 'en' ? 'Single' : 'Einzeln' },
+                                    { id: 'bracket', label: uiLanguage === 'en' ? '[ Bracket' : '[ Akkolade' },
+                                    { id: 'grand-staff', label: uiLanguage === 'en' ? '{ Piano' : '{ Klavier' },
                                   ] as const
                                 ).map((opt) => {
                                   const active = sharedGroupType === opt.id;
@@ -7014,6 +7507,42 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                               </div>
                             </div>
 
+                            <div>
+                              <span className="block text-[11px] text-slate-600 mb-1">
+                                {uiLanguage === 'en' ? 'Voices per staff:' : 'Stimmen pro Notenzeile:'}
+                              </span>
+                              <div className="grid grid-cols-2 gap-1">
+                                {([1, 2] as const).map((vc) => {
+                                  const active = selectedSystems.every(
+                                    (s) => getSystemVoiceCount(s) === vc
+                                  );
+                                  return (
+                                    <button
+                                      key={vc}
+                                      type="button"
+                                      disabled={isCurrentLocked}
+                                      onClick={() =>
+                                        updateSelectedSystemsGrouping({ voiceCount: vc })
+                                      }
+                                      className={`px-1.5 py-1 rounded text-[11px] font-medium border cursor-pointer transition-colors ${
+                                        active
+                                          ? 'bg-blue-700 text-white border-blue-700'
+                                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                                      }`}
+                                    >
+                                      {vc === 1
+                                        ? uiLanguage === 'en'
+                                          ? '1 voice (default)'
+                                          : '1 Stimme (Standard)'
+                                        : uiLanguage === 'en'
+                                          ? '2 voices'
+                                          : '2 Stimmen'}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
                         {selectedSystems.length >= 2 && (
                           <div className="flex flex-col gap-1.5 pt-1">
                             <button
@@ -7021,14 +7550,18 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                               onClick={() => groupSelectedSystemsAsAccolade(false)}
                               className="w-full px-2.5 py-1.5 rounded bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 font-medium cursor-pointer"
                             >
-                              [ Auswahl ({selectedSystems.length}) als Akkolade gruppieren
+                              {uiLanguage === 'en'
+                                ? `[ Group selection (${selectedSystems.length}) with bracket`
+                                : `[ Auswahl (${selectedSystems.length}) als Akkolade gruppieren`}
                             </button>
                             <button
                               type="button"
                               onClick={() => groupSelectedSystemsAsAccolade(true)}
                               className="w-full px-2.5 py-1.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 font-medium cursor-pointer"
                             >
-                              {'{'} Als Klavier-Doppelsystem (Grand Staff) koppeln
+                              {uiLanguage === 'en'
+                                ? '{ Group as piano grand staff'
+                                : '{ Als Klavier-Doppelsystem (Grand Staff) koppeln'}
                             </button>
                             </div>
                           )}
@@ -7038,7 +7571,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   </div>
                 ) : (
                   <p className="text-slate-500">
-                    Ziehe die runden weißen Griffe an Zeilen-, Akkoladen- oder Klavierklammern oder ziehe mit Shift einen Auswahlrahmen auf (Strg für Einzel-Umschaltung).
+                    {uiLanguage === 'en'
+                      ? 'Drag the round white handles on staves, brackets, or braces, or Shift-drag to draw a selection box (Ctrl to toggle single items).'
+                      : 'Ziehe die runden weißen Griffe an Zeilen-, Akkoladen- oder Klavierklammern oder ziehe mit Shift einen Auswahlrahmen auf (Strg für Einzel-Umschaltung).'}
                   </p>
                 )}
 
@@ -7063,8 +7598,12 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-slate-800 tabular-nums">
                           {multiCount > 0
-                            ? `${accEntries.length} Akkoladen · max. ${maxTracks} Spuren`
-                            : `${session.systems.length} Einzelzeilen`}
+                            ? uiLanguage === 'en'
+                              ? `${accEntries.length} accolades · max. ${maxTracks} staves`
+                              : `${accEntries.length} Akkoladen · max. ${maxTracks} Spuren`
+                            : uiLanguage === 'en'
+                              ? `${session.systems.length} single staves`
+                              : `${session.systems.length} Einzelzeilen`}
                         </span>
                         {!isCurrentLocked && multiCount > 0 && (
                           <button
@@ -7072,48 +7611,48 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                             onClick={resetAllSystemGrouping}
                             className="text-[11px] font-medium text-slate-600 hover:text-red-700 cursor-pointer"
                           >
-                            Alle lösen
+                            {uiLanguage === 'en' ? 'Ungroup all' : 'Alle lösen'}
                           </button>
                         )}
                       </div>
 
-                      <div className="space-y-1 max-h-40 overflow-y-auto">
+                      <div className="space-y-1 max-h-48 overflow-y-auto">
                         {accEntries.map(([accIdx, list]) => {
                           const sortedList = [...list].sort(
                             (a, b) => (a.trackIndex ?? 1) - (b.trackIndex ?? 1)
                           );
-                          const hasBracket = sortedList.some((s) => s.staffGroupType === 'bracket');
-                          const hasGrand = sortedList.some((s) => s.staffGroupType === 'grand-staff');
-                          const prefixIcon =
-                            hasBracket && hasGrand ? '[{ ' : hasGrand ? '{ ' : hasBracket ? '[ ' : '';
                           return (
                             <button
                               key={`acc-row-${accIdx}`}
                               type="button"
                               onClick={() => selectAccoladeSystems(accIdx)}
-                              className="w-full text-left px-2 py-1 rounded hover:bg-slate-50 border border-slate-100 flex items-center justify-between gap-2 cursor-pointer"
+                              className="w-full text-left px-2 py-1 rounded hover:bg-slate-50 border border-slate-100 flex items-stretch gap-1.5 cursor-pointer"
                             >
-                              <span className="font-mono font-medium text-slate-800 shrink-0 tabular-nums">
+                              <span className="font-mono font-medium text-slate-800 shrink-0 tabular-nums self-center">
                                 {list.length >= 2 ? `A${accIdx}` : `Z${accIdx}`}
                               </span>
-                              <span className="text-[11px] text-slate-600 truncate">
-                                {list.length >= 2
-                                  ? `${prefixIcon}${sortedList
-                                      .map(
-                                        (s) =>
-                                          `${s.staffGroupType === 'grand-staff' ? '{' : s.staffGroupType === 'bracket' ? '[' : ''}S${s.trackIndex ?? 1}${
-                                            s.partName
-                                              ? ` ${s.partName}${s.partAbbreviation ? ` (${s.partAbbreviation})` : ''}`
-                                              : s.partAbbreviation
-                                                ? ` ${s.partAbbreviation}`
-                                                : ''
+                              <div className="flex-1 min-w-0">
+                                <GroupedStaffList
+                                  systems={sortedList}
+                                  className="space-y-0.5"
+                                  renderRow={(s) => (
+                                    <div className="text-[11px] text-slate-600 truncate leading-tight py-0.5">
+                                      {list.length >= 2 ? `S${s.trackIndex ?? 1}` : ''}
+                                      {s.partName
+                                        ? `${list.length >= 2 ? ' · ' : ''}${s.partName}${
+                                            s.partAbbreviation ? ` (${s.partAbbreviation})` : ''
                                           }`
-                                      )
-                                      .join(' · ')}`
-                                  : sortedList[0]?.partName
-                                    ? `${sortedList[0].partName}${sortedList[0].partAbbreviation ? ` (${sortedList[0].partAbbreviation})` : ''}`
-                                    : sortedList[0]?.partAbbreviation || 'Einzelzeile'}
-                              </span>
+                                        : s.partAbbreviation
+                                          ? `${list.length >= 2 ? ' · ' : ''}${s.partAbbreviation}`
+                                          : list.length >= 2
+                                            ? ''
+                                            : uiLanguage === 'en'
+                                              ? 'Single staff'
+                                              : 'Einzelzeile'}
+                                    </div>
+                                  )}
+                                />
+                              </div>
                             </button>
                           );
                         })}
@@ -7129,7 +7668,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
               <div className="space-y-3 text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-slate-700 font-medium tabular-nums">
-                    Taktstriche: {session.barlines.length}
+                    {uiLanguage === 'en' ? 'Barlines' : 'Taktstriche'}: {session.barlines.length}
                   </span>
                   {session.barlines.length > 0 && (
                     <div className="flex items-center gap-1">
@@ -7138,14 +7677,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         onClick={() => selectNeighborBarline(-1)}
                         className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
                       >
-                        ← Vorherige
+                        {uiLanguage === 'en' ? '← Prev' : '← Vorherige'}
                       </button>
                       <button
                         type="button"
                         onClick={() => selectNeighborBarline(1)}
                         className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
                       >
-                        Nächste →
+                        {uiLanguage === 'en' ? 'Next →' : 'Nächste →'}
                       </button>
                     </div>
                   )}
@@ -7154,7 +7693,11 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 <label
                   htmlFor="couple-accolade-barlines"
                   className="flex items-start gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2 cursor-pointer hover:bg-slate-50"
-                  title="Bewegt vertikal ausgerichtete Taktstriche innerhalb derselben Akkolade synchron. Mit Alt-Ziehen lässt sich vorübergehend ein einzelner Taktstrich verschieben."
+                  title={
+                    uiLanguage === 'en'
+                      ? 'Moves vertically aligned barlines within the same accolade together. Hold Alt while dragging to move a single barline.'
+                      : 'Bewegt vertikal ausgerichtete Taktstriche innerhalb derselben Akkolade synchron. Mit Alt-Ziehen lässt sich vorübergehend ein einzelner Taktstrich verschieben.'
+                  }
                 >
                   <input
                     id="couple-accolade-barlines"
@@ -7165,10 +7708,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   />
                   <span className="leading-snug">
                     <span className="block font-medium text-slate-800">
-                      Taktstriche der Akkolade koppeln
+                      {uiLanguage === 'en'
+                        ? 'Link barlines across accolade'
+                        : 'Taktstriche der Akkolade koppeln'}
                     </span>
                     <span className="block text-[11px] text-slate-500">
-                      Ausgerichtete Taktstriche gemeinsam ziehen (Alt löst einzeln).
+                      {uiLanguage === 'en'
+                        ? 'Drag aligned barlines together (Alt detaches one).'
+                        : 'Ausgerichtete Taktstriche gemeinsam ziehen (Alt löst einzeln).'}
                     </span>
                   </span>
                 </label>
@@ -7176,11 +7723,13 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 {!isCurrentLocked && toolMode === 'add' && (
                   <div className="bg-violet-50/80 border border-violet-200 rounded-lg p-3 space-y-2">
                     <span className="block font-semibold text-violet-950">
-                      + Eingabe-Werkzeug
+                      {uiLanguage === 'en' ? '+ Input tool' : '+ Eingabe-Werkzeug'}
                     </span>
                     <div className="space-y-1">
                       <label htmlFor="bar-kind-preset" className="block text-violet-900/80">
-                        Taktstrich-Typ (bleibt aktiv):
+                        {uiLanguage === 'en'
+                          ? 'Barline type (stays active):'
+                          : 'Taktstrich-Typ (bleibt aktiv):'}
                       </label>
                       <select
                         id="bar-kind-preset"
@@ -7203,8 +7752,10 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                     <div className="flex items-center justify-between">
                       <span className="font-semibold text-slate-800 tabular-nums">
                         {selectedBarlines.length === 1 && selectedBarline
-                          ? `Position X: ${selectedBarline.x} px`
-                          : `${selectedBarlines.length} Taktstriche ausgewählt`}
+                          ? `${uiLanguage === 'en' ? 'Position X' : 'Position X'}: ${selectedBarline.x} px`
+                          : uiLanguage === 'en'
+                            ? `${selectedBarlines.length} barlines selected`
+                            : `${selectedBarlines.length} Taktstriche ausgewählt`}
                       </span>
                     </div>
                     {(() => {
@@ -7224,13 +7775,21 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                           }}
                           className="w-full px-2.5 py-1 rounded bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 font-medium cursor-pointer text-[11px]"
                         >
-                          Alle {aligned.length} ausgerichteten Taktstriche wählen
+                          {uiLanguage === 'en'
+                            ? `Select all ${aligned.length} aligned barlines`
+                            : `Alle ${aligned.length} ausgerichteten Taktstriche wählen`}
                         </button>
                       );
                     })()}
                     <div className="space-y-1">
                       <label htmlFor="bar-kind" className="block text-slate-600">
-                        {selectedBarlines.length > 1 ? 'Taktstrich-Typ (für alle)' : 'Taktstrich-Typ'}
+                        {selectedBarlines.length > 1
+                          ? uiLanguage === 'en'
+                            ? 'Barline type (for all)'
+                            : 'Taktstrich-Typ (für alle)'
+                          : uiLanguage === 'en'
+                            ? 'Barline type'
+                            : 'Taktstrich-Typ'}
                       </label>
                       <select
                         id="bar-kind"
@@ -7247,7 +7806,11 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         className="w-full bg-white border border-slate-300 rounded-md px-2.5 py-1.5 text-slate-800"
                       >
                         {!selectedBarlines.every((b) => b.kind === selectedBarlines[0].kind) && (
-                          <option value="">Gemischte Typen — wählen…</option>
+                          <option value="">
+                            {uiLanguage === 'en'
+                              ? 'Mixed types — choose…'
+                              : 'Gemischte Typen — wählen…'}
+                          </option>
                         )}
                         {(Object.keys(BARLINE_LABELS) as BarlineKind[]).map((k) => (
                           <option key={k} value={k}>
@@ -7259,7 +7822,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   </div>
                 ) : toolMode !== 'add' ? (
                   <p className="text-slate-500">
-                    Ziehe einen Taktstrich entlang der Notenzeile oder klicke ihn an (Strg/Shift für Mehrfachauswahl, Alt löst die Kopplung).
+                    {uiLanguage === 'en'
+                      ? 'Drag a barline along the staff or click to select (Ctrl/Shift for multi-select, Alt detaches link).'
+                      : 'Ziehe einen Taktstrich entlang der Notenzeile oder klicke ihn an (Strg/Shift für Mehrfachauswahl, Alt löst die Kopplung).'}
                   </p>
                 ) : null}
               </div>
@@ -7290,7 +7855,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 <div className="space-y-3 text-xs">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium text-slate-700 tabular-nums">
-                      Notenschlüssel: {session.clefs.length}
+                      {uiLanguage === 'en' ? 'Clefs' : 'Notenschlüssel'}: {session.clefs.length}
                     </span>
                     {session.systems.length > 0 && (
                       <div className="flex items-center gap-1 shrink-0">
@@ -7299,14 +7864,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                           onClick={() => selectNeighborClef(-1)}
                           className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
                         >
-                          ← Vorherige
+                          {uiLanguage === 'en' ? '← Prev' : '← Vorherige'}
                         </button>
                         <button
                           type="button"
                           onClick={() => selectNeighborClef(1)}
                           className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
                         >
-                          Nächste →
+                          {uiLanguage === 'en' ? 'Next →' : 'Nächste →'}
                         </button>
                       </div>
                     )}
@@ -7315,16 +7880,26 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                     <div>
                       <span className="block font-semibold text-slate-800 mb-1.5">
                         {hasClefSelection
-                          ? `Für ausgewählte Zeilen übernehmen (${targetSystems.length})`
+                          ? uiLanguage === 'en'
+                            ? `Apply to selected staves (${targetSystems.length})`
+                            : `Für ausgewählte Zeilen übernehmen (${targetSystems.length})`
                           : session.systems.length > 1
-                            ? 'Für alle Zeilen übernehmen'
-                            : 'Notenschlüssel'}
+                            ? uiLanguage === 'en'
+                              ? 'Apply to all staves'
+                              : 'Für alle Zeilen übernehmen'
+                            : uiLanguage === 'en'
+                              ? 'Clef'
+                              : 'Notenschlüssel'}
                       </span>
                       <ClefIconBar
                         ariaLabel={
                           hasClefSelection
-                            ? `Notenschlüssel für ${targetSystems.length} ausgewählte Zeilen`
-                            : 'Notenschlüssel für alle Zeilen'
+                            ? uiLanguage === 'en'
+                              ? `Clef for ${targetSystems.length} selected staves`
+                              : `Notenschlüssel für ${targetSystems.length} ausgewählte Zeilen`
+                            : uiLanguage === 'en'
+                              ? 'Clef for all staves'
+                              : 'Notenschlüssel für alle Zeilen'
                         }
                         disabled={isCurrentLocked || targetSystems.length === 0}
                         value={allMatch ? uniqueClefs[0] : ''}
@@ -7338,8 +7913,12 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                       {!allMatch && (
                         <p className="text-[11px] text-slate-500 mt-1">
                           {uniqueClefs.length > 1
-                            ? `Unterschiedlich (${uniqueClefs.length} Schlüssel) — Symbol zum Angleichen wählen`
-                            : 'Noch kein Schlüssel zugewiesen — Symbol wählen'}
+                            ? uiLanguage === 'en'
+                              ? `Mixed (${uniqueClefs.length} clefs) — choose a symbol to align`
+                              : `Unterschiedlich (${uniqueClefs.length} Schlüssel) — Symbol zum Angleichen wählen`
+                            : uiLanguage === 'en'
+                              ? 'No clef assigned yet — choose a symbol'
+                              : 'Noch kein Schlüssel zugewiesen — Symbol wählen'}
                         </p>
                       )}
                     </div>
@@ -7349,8 +7928,12 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         <div className="flex items-center justify-between gap-2">
                           <span className="block font-semibold text-slate-800">
                             {hasClefSelection
-                              ? `Ausgewählte Notenschlüssel (${targetSystems.length} von ${session.systems.length}):`
-                              : 'Notenschlüssel je Instrument / Zeile:'}
+                              ? uiLanguage === 'en'
+                                ? `Selected clefs (${targetSystems.length} of ${session.systems.length}):`
+                                : `Ausgewählte Notenschlüssel (${targetSystems.length} von ${session.systems.length}):`
+                              : uiLanguage === 'en'
+                                ? 'Clef per instrument / staff:'
+                                : 'Notenschlüssel je Instrument / Zeile:'}
                           </span>
                           {hasClefSelection && (
                             <button
@@ -7358,12 +7941,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                               onClick={() => handleSelectClef(null)}
                               className="text-[11px] font-medium text-blue-700 hover:text-blue-900 underline cursor-pointer shrink-0"
                             >
-                              Alle Zeilen anzeigen
+                              {uiLanguage === 'en' ? 'Show all staves' : 'Alle Zeilen anzeigen'}
                             </button>
                           )}
                         </div>
-                        <div className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5">
-                          {targetSystems.map((sys) => {
+                        <GroupedStaffList
+                          systems={targetSystems}
+                          className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5"
+                          renderRow={(sys) => {
                             const idx = session.systems.findIndex((s) => s.id === sys.id);
                             const existing = session.clefs.find((c) => c.systemId === sys.id);
                             const isSel = selectedClefSystemIds.includes(sys.id);
@@ -7372,11 +7957,10 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                   sys.partName ? ` · ${sys.partName}` : ''
                                 }`
                               : sys.partName
-                                ? `Zeile ${idx + 1} · ${sys.partName}`
-                                : `Zeile ${idx + 1}`;
+                                ? `${uiLanguage === 'en' ? 'Staff' : 'Zeile'} ${idx + 1} · ${sys.partName}`
+                                : `${uiLanguage === 'en' ? 'Staff' : 'Zeile'} ${idx + 1}`;
                             return (
                               <div
-                                key={sys.id}
                                 onClick={() => handleSelectClef(sys.id)}
                                 className={`flex items-center justify-between gap-2 border rounded-md px-2 py-1.5 cursor-pointer transition-colors ${
                                   isSel
@@ -7392,21 +7976,23 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                 </span>
                                 <ClefIconBar
                                   compact
-                                  ariaLabel={`Notenschlüssel für ${sysLabel}`}
+                                  ariaLabel={`${uiLanguage === 'en' ? 'Clef for' : 'Notenschlüssel für'} ${sysLabel}`}
                                   disabled={isCurrentLocked}
                                   value={existing?.clef ?? ''}
                                   onChange={(nextClef) => updateClefForSystem(sys.id, nextClef)}
                                 />
                               </div>
                             );
-                          })}
-                        </div>
+                          }}
+                        />
                       </div>
                     )}
                   </div>
                   {!hasClefSelection && session.systems.length > 1 && (
                     <p className="text-[11px] text-slate-500">
-                      Klicke einen Notenschlüssel im Blatt an (oder Shift + Rahmen), um die Liste zu filtern oder entlang der Notenlinien zu verschieben.
+                      {uiLanguage === 'en'
+                        ? 'Click a clef on the score (or Shift + drag) to filter the list or move it along the staff lines.'
+                        : 'Klicke einen Notenschlüssel im Blatt an (oder Shift + Rahmen), um die Liste zu filtern oder entlang der Notenlinien zu verschieben.'}
                     </p>
                   )}
                 </div>
@@ -7436,7 +8022,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 <div className="space-y-3 text-xs">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium text-slate-700 tabular-nums">
-                      Tonarten: {session.systems.length}
+                      {uiLanguage === 'en' ? 'Key signatures' : 'Tonarten'}: {session.systems.length}
                     </span>
                     {session.systems.length > 0 && (
                       <div className="flex items-center gap-1 shrink-0">
@@ -7445,14 +8031,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                           onClick={() => selectNeighborKeyBox(-1)}
                           className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
                         >
-                          ← Vorherige
+                          {uiLanguage === 'en' ? '← Prev' : '← Vorherige'}
                         </button>
                         <button
                           type="button"
                           onClick={() => selectNeighborKeyBox(1)}
                           className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
                         >
-                          Nächste →
+                          {uiLanguage === 'en' ? 'Next →' : 'Nächste →'}
                         </button>
                       </div>
                     )}
@@ -7464,17 +8050,27 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         className="block font-semibold text-amber-950 mb-1.5"
                       >
                         {hasKeySelection
-                          ? `Für ausgewählte Zeilen übernehmen (${targetSystems.length})`
+                          ? uiLanguage === 'en'
+                            ? `Apply to selected staves (${targetSystems.length})`
+                            : `Für ausgewählte Zeilen übernehmen (${targetSystems.length})`
                           : session.systems.length > 1
-                            ? 'Für alle Zeilen übernehmen'
-                            : 'Tonart / Generalvorzeichen'}
+                            ? uiLanguage === 'en'
+                              ? 'Apply to all staves'
+                              : 'Für alle Zeilen übernehmen'
+                            : uiLanguage === 'en'
+                              ? 'Key signature'
+                              : 'Tonart / Generalvorzeichen'}
                       </label>
                       <KeySignatureControl
                         inputId="key-sig-count"
                         ariaLabel={
                           hasKeySelection
-                            ? `Tonart für ${targetSystems.length} ausgewählte Zeilen`
-                            : 'Tonart für alle Zeilen'
+                            ? uiLanguage === 'en'
+                              ? `Key signature for ${targetSystems.length} selected staves`
+                              : `Tonart für ${targetSystems.length} ausgewählte Zeilen`
+                            : uiLanguage === 'en'
+                              ? 'Key signature for all staves'
+                              : 'Tonart für alle Zeilen'
                         }
                         disabled={isCurrentLocked}
                         value={allMatch ? (uniqueFifths[0] ?? session.keyFifths) : ''}
@@ -7487,11 +8083,15 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                       />
                       {!allMatch ? (
                         <p className="text-[11px] text-amber-900/80 mt-1">
-                          Unterschiedlich ({uniqueFifths.length} Tonarten) — Symbol oder Zahl zum Angleichen wählen
+                          {uiLanguage === 'en'
+                            ? `Mixed (${uniqueFifths.length} keys) — choose a symbol or number to align`
+                            : `Unterschiedlich (${uniqueFifths.length} Tonarten) — Symbol oder Zahl zum Angleichen wählen`}
                         </p>
                       ) : (
                         <p className="text-[10px] text-slate-500 mt-1">
-                          Positive Werte = Kreuze (♯), negative Werte = b (♭), 0 = C-Dur / a-Moll.
+                          {uiLanguage === 'en'
+                            ? 'Positive = sharps (♯), negative = flats (♭), 0 = C major / A minor.'
+                            : 'Positive Werte = Kreuze (♯), negative Werte = b (♭), 0 = C-Dur / a-Moll.'}
                         </p>
                       )}
                     </div>
@@ -7501,8 +8101,12 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         <div className="flex items-center justify-between gap-2">
                           <span className="block font-semibold text-amber-950">
                             {hasKeySelection
-                              ? `Tonart für ausgewählte Zeilen (${targetSystems.length} von ${session.systems.length}):`
-                              : 'Tonart je Instrument / Zeile:'}
+                              ? uiLanguage === 'en'
+                                ? `Key signature for selected staves (${targetSystems.length} of ${session.systems.length}):`
+                                : `Tonart für ausgewählte Zeilen (${targetSystems.length} von ${session.systems.length}):`
+                              : uiLanguage === 'en'
+                                ? 'Key signature per instrument / staff:'
+                                : 'Tonart je Instrument / Zeile:'}
                           </span>
                           {hasKeySelection && (
                             <button
@@ -7510,12 +8114,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                               onClick={() => handleSelectKeyBox(null)}
                               className="text-[11px] font-medium text-amber-900 hover:text-amber-950 underline cursor-pointer shrink-0"
                             >
-                              Alle Zeilen anzeigen
+                              {uiLanguage === 'en' ? 'Show all staves' : 'Alle Zeilen anzeigen'}
                             </button>
                           )}
                         </div>
-                        <div className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5">
-                          {targetSystems.map((sys) => {
+                        <GroupedStaffList
+                          systems={targetSystems}
+                          className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5"
+                          renderRow={(sys) => {
                             const idx = session.systems.findIndex((s) => s.id === sys.id);
                             const sysFifths = getSystemKeyFifths(
                               sys.id,
@@ -7528,11 +8134,10 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                   sys.partName ? ` · ${sys.partName}` : ''
                                 }`
                               : sys.partName
-                                ? `Zeile ${idx + 1} · ${sys.partName}`
-                                : `Zeile ${idx + 1}`;
+                                ? `${uiLanguage === 'en' ? 'Staff' : 'Zeile'} ${idx + 1} · ${sys.partName}`
+                                : `${uiLanguage === 'en' ? 'Staff' : 'Zeile'} ${idx + 1}`;
                             return (
                               <div
-                                key={`key-sys-${sys.id}`}
                                 onClick={() => handleSelectKeyBox(sys.id)}
                                 className={`flex items-center justify-between gap-2 rounded-md px-2 py-1.5 border cursor-pointer transition-colors ${
                                   isKeySel
@@ -7542,13 +8147,13 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                               >
                                 <span
                                   className="text-[11px] font-medium text-slate-700 truncate"
-                                  title={`${sysLabel}: ${formatKeySignatureLabel(sysFifths)}`}
+                                  title={`${sysLabel}: ${formatKeySignatureLabel(sysFifths, uiLanguage)}`}
                                 >
                                   {sysLabel}
                                 </span>
                                 <KeySignatureControl
                                   compact
-                                  ariaLabel={`Tonart für ${sysLabel}`}
+                                  ariaLabel={`${uiLanguage === 'en' ? 'Key signature for' : 'Tonart für'} ${sysLabel}`}
                                   disabled={isCurrentLocked}
                                   value={sysFifths}
                                   onChange={(nextFifths) =>
@@ -7557,14 +8162,16 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                 />
                               </div>
                             );
-                          })}
-                        </div>
+                          }}
+                        />
                       </div>
                     )}
                   </div>
                   {!hasKeySelection && session.systems.length > 1 && (
                     <p className="text-[11px] text-slate-500">
-                      Klicke einen Tonart-Bereich im Blatt an (oder Shift + Rahmen), um die Liste zu filtern.
+                      {uiLanguage === 'en'
+                        ? 'Click a key signature box on the score (or Shift + drag) to filter the list. Use + / Erase to add or remove boxes (removing sets 0 accidentals).'
+                        : 'Klicke einen Tonart-Bereich im Blatt an (oder Shift + Rahmen), um die Liste zu filtern. Mit + / Löschen lassen sich Rahmen hinzufügen oder entfernen (0 Vz.).'}
                     </p>
                   )}
                 </div>
@@ -7598,21 +8205,31 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
               });
 
               const tsSourceLabel = (ts: GuidedTimeSignature) =>
-                ts.cleared
-                  ? 'Entfernt'
-                  : ts.detectedBy === 'header-cv'
-                    ? 'Notenbild'
-                    : ts.detectedBy === 'manual'
-                      ? 'Manuell'
-                      : ts.detectedBy === 'inherited'
-                        ? 'Übernommen'
-                        : 'Analyse';
+                uiLanguage === 'en'
+                  ? ts.cleared
+                    ? 'Removed'
+                    : ts.detectedBy === 'header-cv'
+                      ? 'Score image'
+                      : ts.detectedBy === 'manual'
+                        ? 'Manual'
+                        : ts.detectedBy === 'inherited'
+                          ? 'Inherited'
+                          : 'Analysis'
+                  : ts.cleared
+                    ? 'Entfernt'
+                    : ts.detectedBy === 'header-cv'
+                      ? 'Notenbild'
+                      : ts.detectedBy === 'manual'
+                        ? 'Manuell'
+                        : ts.detectedBy === 'inherited'
+                          ? 'Übernommen'
+                          : 'Analyse';
 
               return (
                 <div className="space-y-3 text-xs">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium text-slate-700 tabular-nums">
-                      Taktangaben: {session.systems.length}
+                      {uiLanguage === 'en' ? 'Time signatures' : 'Taktangaben'}: {session.systems.length}
                     </span>
                     {session.systems.length > 0 && (
                       <div className="flex items-center gap-1 shrink-0">
@@ -7621,14 +8238,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                           onClick={() => selectNeighborTimeSignature(-1)}
                           className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
                         >
-                          ← Vorherige
+                          {uiLanguage === 'en' ? '← Prev' : '← Vorherige'}
                         </button>
                         <button
                           type="button"
                           onClick={() => selectNeighborTimeSignature(1)}
                           className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
                         >
-                          Nächste →
+                          {uiLanguage === 'en' ? 'Next →' : 'Nächste →'}
                         </button>
                       </div>
                     )}
@@ -7636,17 +8253,25 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   <div className="bg-violet-50/70 border border-violet-200 rounded-lg p-3 space-y-2.5">
                     <span className="block font-semibold text-violet-950">
                       {hasTsSelection
-                        ? `Für ausgewählte Zeilen übernehmen (${targetSystems.length})`
+                        ? uiLanguage === 'en'
+                          ? `Apply to selected staves (${targetSystems.length})`
+                          : `Für ausgewählte Zeilen übernehmen (${targetSystems.length})`
                         : session.systems.length > 1
-                          ? 'Für alle Zeilen übernehmen'
+                          ? uiLanguage === 'en'
+                            ? 'Apply to all staves'
+                            : 'Für alle Zeilen übernehmen'
                           : session.timeSignature.cleared
-                            ? 'Taktangabe entfernt (Standard/Manuell wählbar)'
-                            : `Erkannte Taktangabe (${tsSourceLabel(session.timeSignature)})`}
+                            ? uiLanguage === 'en'
+                              ? 'Time signature removed (select default/manual)'
+                              : 'Taktangabe entfernt (Standard/Manuell wählbar)'
+                            : uiLanguage === 'en'
+                              ? `Detected time signature (${tsSourceLabel(session.timeSignature)})`
+                              : `Erkannte Taktangabe (${tsSourceLabel(session.timeSignature)})`}
                     </span>
                     <div className="grid grid-cols-2 gap-2">
                       <div>
                         <label htmlFor="ts-beats" className="block text-slate-600 mb-1">
-                          Zähler
+                          {uiLanguage === 'en' ? 'Numerator' : 'Zähler'}
                         </label>
                         <select
                           id="ts-beats"
@@ -7661,7 +8286,11 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                           }}
                           className="w-full bg-white border border-violet-300 rounded px-2 py-1.5 font-mono"
                         >
-                          {!beatsMatch && <option value="">Unterschiedlich</option>}
+                          {!beatsMatch && (
+                            <option value="">
+                              {uiLanguage === 'en' ? 'Mixed' : 'Unterschiedlich'}
+                            </option>
+                          )}
                           {[2, 3, 4, 5, 6, 7, 9, 12].map((b) => (
                             <option key={b} value={b}>
                               {b}
@@ -7671,7 +8300,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                       </div>
                       <div>
                         <label htmlFor="ts-type" className="block text-slate-600 mb-1">
-                          Nenner
+                          {uiLanguage === 'en' ? 'Denominator' : 'Nenner'}
                         </label>
                         <select
                           id="ts-type"
@@ -7690,7 +8319,11 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                           }}
                           className="w-full bg-white border border-violet-300 rounded px-2 py-1.5 font-mono"
                         >
-                          {!beatTypesMatch && <option value="">Unterschiedlich</option>}
+                          {!beatTypesMatch && (
+                            <option value="">
+                              {uiLanguage === 'en' ? 'Mixed' : 'Unterschiedlich'}
+                            </option>
+                          )}
                           {[2, 4, 8, 16].map((bt) => (
                             <option key={bt} value={bt}>
                               {bt}
@@ -7705,8 +8338,12 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         <div className="flex items-center justify-between gap-2">
                           <span className="block font-semibold text-violet-950">
                             {hasTsSelection
-                              ? `Taktangabe für ausgewählte Zeilen (${targetSystems.length} von ${session.systems.length}):`
-                              : 'Taktangabe je Zeile:'}
+                              ? uiLanguage === 'en'
+                                ? `Time signature for selected staves (${targetSystems.length} of ${session.systems.length}):`
+                                : `Taktangabe für ausgewählte Zeilen (${targetSystems.length} von ${session.systems.length}):`
+                              : uiLanguage === 'en'
+                                ? 'Time signature per staff:'
+                                : 'Taktangabe je Zeile:'}
                           </span>
                           {hasTsSelection && (
                             <button
@@ -7714,12 +8351,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                               onClick={() => handleSelectTimeSignature(null)}
                               className="text-[11px] font-medium text-violet-900 hover:text-violet-950 underline cursor-pointer shrink-0"
                             >
-                              Alle Zeilen anzeigen
+                              {uiLanguage === 'en' ? 'Show all staves' : 'Alle Zeilen anzeigen'}
                             </button>
                           )}
                         </div>
-                        <div className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5">
-                          {targetSystems.map((sys) => {
+                        <GroupedStaffList
+                          systems={targetSystems}
+                          className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5"
+                          renderRow={(sys) => {
                             const idx = session.systems.findIndex((s) => s.id === sys.id);
                             const eff = effMap.get(sys.id);
                             const rawTs = (session.timeSignatures ?? []).find(
@@ -7734,11 +8373,10 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                   sys.partName ? ` · ${sys.partName}` : ''
                                 }`
                               : sys.partName
-                                ? `Zeile ${idx + 1} · ${sys.partName}`
-                                : `Zeile ${idx + 1}`;
+                                ? `${uiLanguage === 'en' ? 'Staff' : 'Zeile'} ${idx + 1} · ${sys.partName}`
+                                : `${uiLanguage === 'en' ? 'Staff' : 'Zeile'} ${idx + 1}`;
                             return (
                               <div
-                                key={`ts-sys-${sys.id}`}
                                 onClick={() => handleSelectTimeSignature(sys.id)}
                                 className={`flex items-center justify-between gap-2 rounded-md px-2 py-1.5 border cursor-pointer transition-colors ${
                                   isTsSel
@@ -7762,7 +8400,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                   onClick={(e) => e.stopPropagation()}
                                 >
                                   <select
-                                    aria-label={`Zähler für ${sysLabel}`}
+                                    aria-label={`${uiLanguage === 'en' ? 'Numerator for' : 'Zähler für'} ${sysLabel}`}
                                     disabled={isCurrentLocked}
                                     value={tsBeats}
                                     onChange={(e) =>
@@ -7781,7 +8419,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                   </select>
                                   <span className="text-slate-400 font-mono">/</span>
                                   <select
-                                    aria-label={`Nenner für ${sysLabel}`}
+                                    aria-label={`${uiLanguage === 'en' ? 'Denominator for' : 'Nenner für'} ${sysLabel}`}
                                     disabled={isCurrentLocked}
                                     value={tsBeatType}
                                     onChange={(e) =>
@@ -7801,8 +8439,8 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                 </div>
                               </div>
                             );
-                          })}
-                        </div>
+                          }}
+                        />
                       </div>
                     )}
                   </div>
@@ -7819,19 +8457,33 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                             className="w-full px-3 py-1.5 flex items-center justify-between tabular-nums hover:bg-slate-50 text-left cursor-pointer"
                           >
                             <span className="text-slate-700 font-mono truncate pr-2">
-                              {m.isPickup ? 'Auftakt' : `Takt ${m.measureNumber}`}
+                              {m.isPickup
+                                ? uiLanguage === 'en'
+                                  ? 'Pickup'
+                                  : 'Auftakt'
+                                : uiLanguage === 'en'
+                                  ? `Measure ${m.measureNumber}`
+                                  : `Takt ${m.measureNumber}`}
                               {measureAnalysis.hasMultiTrack
                                 ? ` · A${m.accoladeIndex}·S${m.trackIndex}${m.partName ? ` ${m.partName}` : ''}`
                                 : ''}
                             </span>
                             <span className={m.ok ? 'text-emerald-700 font-medium shrink-0' : 'text-amber-700 font-medium shrink-0'}>
                               {m.missingSegment
-                                ? 'Fehlender Taktstrich'
+                                ? uiLanguage === 'en'
+                                  ? 'Missing barline'
+                                  : 'Fehlender Taktstrich'
                                 : m.hasVoice2
-                                  ? `St.1: ${m.voice1Beats}/${expB} · St.2: ${m.voice2Beats}/${expB}`
+                                  ? uiLanguage === 'en'
+                                    ? `V1: ${m.voice1Beats}/${expB} · V2: ${m.voice2Beats}/${expB}`
+                                    : `St.1: ${m.voice1Beats}/${expB} · St.2: ${m.voice2Beats}/${expB}`
                                   : m.isPickup
-                                    ? `${m.voice1Beats} / ${expB} Schläge (Auftakt)`
-                                    : `${m.voice1Beats} / ${expB} Schläge`}
+                                    ? uiLanguage === 'en'
+                                      ? `${m.voice1Beats} / ${expB} beats (pickup)`
+                                      : `${m.voice1Beats} / ${expB} Schläge (Auftakt)`
+                                    : uiLanguage === 'en'
+                                      ? `${m.voice1Beats} / ${expB} beats`
+                                      : `${m.voice1Beats} / ${expB} Schläge`}
                             </span>
                           </button>
                         );
@@ -7839,7 +8491,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                     </div>
                   ) : (
                     <p className="text-[11px] text-slate-500">
-                      Notenköpfe und Pausen werden in den nächsten Schritten erkannt; die Schlagzahl-Prüfung je Takt folgt anschließend in Schritt 13 (Kontrolle).
+                      {uiLanguage === 'en'
+                        ? 'Noteheads and rests are detected in the following steps; beat count checking per measure follows in Step 13 (Review).'
+                        : 'Notenköpfe und Pausen werden in den nächsten Schritten erkannt; die Schlagzahl-Prüfung je Takt folgt anschließend in Schritt 13 (Kontrolle).'}
                     </p>
                   )}
                 </div>
@@ -7852,8 +8506,12 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium text-slate-700 tabular-nums">
                     {omrStep === 7
-                      ? `Notenköpfe: ${session.noteheads.length} · Balken: ${(session.beams ?? []).length} · Punktiert: ${session.noteheads.filter((n) => n.dots > 0).length}`
-                      : `Notenköpfe: ${session.noteheads.length}`}
+                      ? uiLanguage === 'en'
+                        ? `Noteheads: ${session.noteheads.length} · Dotted: ${session.noteheads.filter((n) => n.dots > 0).length}`
+                        : `Notenköpfe: ${session.noteheads.length} · Punktiert: ${session.noteheads.filter((n) => n.dots > 0).length}`
+                      : uiLanguage === 'en'
+                        ? `Noteheads: ${session.noteheads.length}`
+                        : `Notenköpfe: ${session.noteheads.length}`}
                   </span>
                   {session.noteheads.length > 0 && (
                     <div className="flex items-center gap-1 shrink-0">
@@ -7862,145 +8520,33 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         onClick={() => selectNeighborNotehead(-1)}
                         className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
                       >
-                        ← Vorherige
+                        {uiLanguage === 'en' ? '← Prev' : '← Vorherige'}
                       </button>
                       <button
                         type="button"
                         onClick={() => selectNeighborNotehead(1)}
                         className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
                       >
-                        Nächste →
+                        {uiLanguage === 'en' ? 'Next →' : 'Nächste →'}
                       </button>
                     </div>
                   )}
                 </div>
 
-                {omrStep === 7 && !isCurrentLocked && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setStemAddToolKind('beam');
-                        setToolMode('add');
-                      }}
-                      className={`px-2.5 py-1 rounded border text-[11px] font-medium cursor-pointer ${
-                        toolMode === 'add' && stemAddToolKind === 'beam'
-                          ? 'bg-violet-700 text-white border-violet-700'
-                          : 'bg-violet-50 text-violet-900 border-violet-200 hover:bg-violet-100'
-                      }`}
-                    >
-                      + Balken (Start → Ende)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={applyNotationRuleBeaming}
-                      title="Verbindet zusammenhängende 1/8- und 1/16-Fähnchen im selben Schlag nach Notationsregeln zu Balken"
-                      className="px-2.5 py-1 rounded border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-[11px] font-medium cursor-pointer"
-                    >
-                      Fähnchen → Balken (Regeln)
-                    </button>
-                  </div>
-                )}
-
                 {omrStep === 7 && !isCurrentLocked && toolMode === 'add' && (
                   <div className="bg-violet-50/80 border border-violet-200 rounded-lg p-3 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-violet-950">
-                        + Eingabe-Werkzeug
+                        {uiLanguage === 'en' ? '+ Add note value' : '+ Eingabe-Werkzeug'}
                       </span>
-                      {stemAddToolKind === 'beam' && pendingBeamStartNoteId && (
-                        <button
-                          type="button"
-                          onClick={() => setPendingBeamStartNoteId(null)}
-                          className="text-[11px] text-violet-700 hover:underline cursor-pointer"
-                        >
-                          Zurücksetzen
-                        </button>
-                      )}
                     </div>
 
-                    <div className="grid grid-cols-2 gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setStemAddToolKind('stem')}
-                        className={`py-1 px-2 rounded border text-center cursor-pointer ${
-                          stemAddToolKind === 'stem'
-                            ? 'bg-violet-700 text-white border-violet-700'
-                            : 'bg-white border-violet-200 text-slate-700'
-                        }`}
-                      >
-                        Notenwert
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setStemAddToolKind('beam')}
-                        className={`py-1 px-2 rounded border text-center cursor-pointer ${
-                          stemAddToolKind === 'beam'
-                            ? 'bg-violet-700 text-white border-violet-700'
-                            : 'bg-white border-violet-200 text-slate-700'
-                        }`}
-                      >
-                        Notenbalken
-                      </button>
-                    </div>
-
-                    {stemAddToolKind === 'beam' ? (
+                    <>
                       <>
                         <div>
                           <span className="block text-violet-900/80 mb-1">
-                            Balken-Stufe (Start- & Endnote anklicken):
+                            {uiLanguage === 'en' ? 'Note value:' : 'Notenwert:'}
                           </span>
-                          <div className="grid grid-cols-2 gap-1">
-                            {([1, 2] as const).map((lvl) => (
-                              <button
-                                key={lvl}
-                                type="button"
-                                onClick={() =>
-                                  setBeamInputPreset((p) => ({ ...p, beamLevel: lvl }))
-                                }
-                                className={`py-1 px-2 rounded border text-center cursor-pointer ${
-                                  beamInputPreset.beamLevel === lvl
-                                    ? 'bg-violet-700 text-white border-violet-700'
-                                    : 'bg-white border-violet-200 text-slate-700'
-                                }`}
-                              >
-                                {lvl === 1 ? 'Einfach (1/8)' : 'Doppelt (1/16)'}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                        <div>
-                          <span className="block text-violet-900/80 mb-1">Hals-Ausrichtung:</span>
-                          <div className="grid grid-cols-3 gap-1">
-                            {(
-                              [
-                                ['auto', 'Auto'],
-                                ['up', 'Oben ↑'],
-                                ['down', 'Unten ↓'],
-                              ] as const
-                            ).map(([side, label]) => (
-                              <button
-                                key={side}
-                                type="button"
-                                onClick={() =>
-                                  setBeamInputPreset((p) => ({ ...p, stemSide: side }))
-                                }
-                                className={`py-1 px-1.5 rounded border text-center cursor-pointer ${
-                                  beamInputPreset.stemSide === side
-                                    ? 'bg-violet-700 text-white border-violet-700'
-                                    : 'bg-white border-violet-200 text-slate-700'
-                                }`}
-                              >
-                                {label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <div>
-                          <span className="block text-violet-900/80 mb-1">Notenwert:</span>
                           <div className="grid grid-cols-7 gap-1">
                             {(
                               [
@@ -8032,9 +8578,15 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         </div>
 
                         <div>
-                          <span className="block text-violet-900/80 mb-1">Stimme:</span>
-                          <div className="grid grid-cols-4 gap-1">
-                            {([1, 2, 3, 4] as VoiceNumber[]).map((v) => {
+                          <span className="block text-violet-900/80 mb-1">
+                            {uiLanguage === 'en' ? 'Voice:' : 'Stimme:'}
+                          </span>
+                          <div className="grid grid-cols-2 gap-1">
+                            {(
+                              (session.systems.some((s) => getSystemVoiceCount(s) === 2)
+                                ? [1, 2]
+                                : [1]) as VoiceNumber[]
+                            ).map((v) => {
                               const active = stemInputPreset.voices.includes(v);
                               const arrow = v === 1 || v === 3 ? '↑' : '↓';
                               return (
@@ -8068,12 +8620,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         </div>
 
                         <div>
-                          <span className="block text-violet-900/80 mb-1">Punktierung:</span>
+                          <span className="block text-violet-900/80 mb-1">
+                            {uiLanguage === 'en' ? 'Augmentation dot:' : 'Punktierung:'}
+                          </span>
                           <div className="grid grid-cols-4 gap-1">
                             {(
                               [
-                                [undefined, 'Behalten'],
-                                [0, 'Ohne'],
+                                [undefined, uiLanguage === 'en' ? 'Keep' : 'Behalten'],
+                                [0, uiLanguage === 'en' ? 'None' : 'Ohne'],
                                 [1, '·'],
                                 [2, '··'],
                               ] as Array<[0 | 1 | 2 | undefined, string]>
@@ -8098,14 +8652,16 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
 
                         <div>
                           <span className="block text-violet-900/80 mb-1">
-                            Halsseite am Notenkopf (Sekunden im Akkord):
+                            {uiLanguage === 'en'
+                              ? 'Stem side on notehead (chords / seconds):'
+                              : 'Halsseite am Notenkopf (Sekunden im Akkord):'}
                           </span>
                           <div className="grid grid-cols-3 gap-1">
                             {(
                               [
-                                ['auto', 'Standard'],
-                                ['left', 'Links'],
-                                ['right', 'Rechts'],
+                                ['auto', uiLanguage === 'en' ? 'Default' : 'Standard'],
+                                ['left', uiLanguage === 'en' ? 'Left' : 'Links'],
+                                ['right', uiLanguage === 'en' ? 'Right' : 'Rechts'],
                               ] as const
                             ).map(([side, label]) => (
                               <button
@@ -8127,22 +8683,26 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         </div>
 
                         <p className="text-[11px] text-violet-900/75">
-                          Halsrichtung ergibt sich aus der Stimme (1/3 ↑, 2/4 ↓). Aufeinanderfolgende 1/8–1/64 im selben Schlag werden automatisch verbalkt.
+                          {uiLanguage === 'en'
+                            ? 'Single-voice staves orient stems automatically by engraving convention. Flagged notes (1/8–1/64) export without beams for automatic beaming in MuseScore.'
+                            : 'Bei einstimmigen Zeilen richten sich Notenhälse nach üblicher Konvention. Fähnchen (1/8–1/64) werden ohne Balken exportiert (MuseScore setzt Balken automatisch).'}
                         </p>
                       </>
-                    )}
+                    </>
                   </div>
                 )}
 
                 {omrStep === 11 && !isCurrentLocked && toolMode === 'add' && (
                   <div className="bg-violet-50/80 border border-violet-200 rounded-lg p-3 space-y-2">
                     <span className="block font-semibold text-violet-950">
-                      Eingabe-Voreinstellung (+ Klick auf Notenkopf)
+                      {uiLanguage === 'en'
+                        ? 'Input preset (+ click on notehead)'
+                        : 'Eingabe-Voreinstellung (+ Klick auf Notenkopf)'}
                     </span>
                     <div className="grid grid-cols-4 gap-1">
                       {(
                         [
-                          ['none', 'Tonart'],
+                          ['none', uiLanguage === 'en' ? 'Key sig' : 'Tonart'],
                           ['sharp', '♯'],
                           ['flat', '♭'],
                           ['natural', '♮'],
@@ -8165,70 +8725,6 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   </div>
                 )}
 
-                {omrStep === 7 && toolMode !== 'add' && selectedBeams.length > 0 && (
-                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-slate-800 tabular-nums">
-                        {selectedBeams.length === 1 && selectedBeam
-                          ? `Notenbalken (${selectedBeam.noteIds.length} Noten · ${
-                              selectedBeam.beamLevel === 2 ? '1/16' : '1/8'
-                            })`
-                          : `${selectedBeams.length} Notenbalken ausgewählt`}
-                      </span>
-                    </div>
-                    {!isCurrentLocked && (
-                      <>
-                        <div>
-                          <span className="block text-slate-600 mb-1">Balken-Stufe (Notenlänge):</span>
-                          <div className="grid grid-cols-2 gap-1">
-                            {([1, 2] as const).map((lvl) => (
-                              <button
-                                key={lvl}
-                                type="button"
-                                onClick={() => updateSelectedBeamsLevel(lvl)}
-                                className={`py-1 px-2 rounded border text-center cursor-pointer ${
-                                  selectedBeams.every((b) => b.beamLevel === lvl)
-                                    ? 'bg-emerald-700 text-white border-emerald-700'
-                                    : 'bg-white border-slate-300 text-slate-700'
-                                }`}
-                              >
-                                {lvl === 1 ? 'Einfach (1/8)' : 'Doppelt (1/16)'}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                        <div>
-                          <span className="block text-slate-600 mb-1">Hals-Ausrichtung:</span>
-                          <div className="grid grid-cols-2 gap-1">
-                            {(
-                              [
-                                ['up', 'Hälse Oben ↑'],
-                                ['down', 'Hälse Unten ↓'],
-                              ] as const
-                            ).map(([side, label]) => (
-                              <button
-                                key={side}
-                                type="button"
-                                onClick={() => flipSelectedBeamsSide(side)}
-                                className={`py-1 px-2 rounded border text-center cursor-pointer ${
-                                  selectedBeams.every((b) => b.stemSide === side)
-                                    ? 'bg-blue-700 text-white border-blue-700'
-                                    : 'bg-white border-slate-300 text-slate-700'
-                                }`}
-                              >
-                                {label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                        <p className="text-[11px] text-slate-500">
-                          Ziehe die runden Endpunkte am Balken vertikal, um alle verbundenen Hälse gemeinsam auszurichten.
-                        </p>
-                      </>
-                    )}
-                  </div>
-                )}
-
                 {toolMode !== 'add' && selectedNoteheads.length > 0 ? (
                   <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-3">
                     <div className="flex items-center justify-between gap-2">
@@ -8236,8 +8732,12 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         {selectedNoteheads.length === 1 && selectedNotehead ? (
                           <>
                             {omrStep >= 11
-                              ? `Endgültig: ${formatPitchLabel(selectedNotehead.finalPitch)}`
-                              : `Tonhöhe: ${formatPitchLabel(selectedNotehead.finalPitch ?? selectedNotehead.preliminaryPitch)}`}
+                              ? uiLanguage === 'en'
+                                ? `Final: ${formatPitchLabel(selectedNotehead.finalPitch)}`
+                                : `Endgültig: ${formatPitchLabel(selectedNotehead.finalPitch)}`
+                              : uiLanguage === 'en'
+                                ? `Pitch: ${formatPitchLabel(selectedNotehead.finalPitch ?? selectedNotehead.preliminaryPitch)}`
+                                : `Tonhöhe: ${formatPitchLabel(selectedNotehead.finalPitch ?? selectedNotehead.preliminaryPitch)}`}
                             {omrStep !== 6 && (
                               <>
                                 {' · '}
@@ -8246,6 +8746,8 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                               </>
                             )}
                           </>
+                        ) : uiLanguage === 'en' ? (
+                          `${selectedNoteheads.length} noteheads selected`
                         ) : (
                           `${selectedNoteheads.length} Notenköpfe ausgewählt`
                         )}
@@ -8255,7 +8757,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                     {omrStep === 6 && !isCurrentLocked && (
                       <div className="space-y-2">
                         <div className="flex items-center justify-between">
-                          <span className="text-slate-600">Linienstufe (Position):</span>
+                          <span className="text-slate-600">
+                            {uiLanguage === 'en' ? 'Staff position:' : 'Linienstufe (Position):'}
+                          </span>
                           <div className="flex items-center gap-1">
                             <button
                               type="button"
@@ -8266,7 +8770,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                               }
                               className="px-2 py-0.5 bg-white border border-slate-300 rounded cursor-pointer"
                             >
-                              Tiefer ↓
+                              {uiLanguage === 'en' ? 'Down ↓' : 'Tiefer ↓'}
                             </button>
                             <button
                               type="button"
@@ -8277,7 +8781,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                               }
                               className="px-2 py-0.5 bg-white border border-slate-300 rounded cursor-pointer"
                             >
-                              Höher ↑
+                              {uiLanguage === 'en' ? 'Up ↑' : 'Höher ↑'}
                             </button>
                           </div>
                         </div>
@@ -8286,7 +8790,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
 
                     {omrStep === 7 && !isCurrentLocked && (
                       <div className="space-y-2.5">
-                        {selectedNoteBeams.length > 0 && (
+                        {false && selectedNoteBeams.length > 0 && (
                           <div className="bg-emerald-50/80 border border-emerald-200 rounded-lg p-2.5 space-y-2">
                             <div className="text-[11px] font-medium text-emerald-950">
                               {selectedNoteBeams.length === 1
@@ -8324,7 +8828,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         )}
 
                         <div>
-                          <span className="block text-slate-600 mb-1">Notenwert:</span>
+                          <span className="block text-slate-600 mb-1">
+                            {uiLanguage === 'en' ? 'Note value:' : 'Notenwert:'}
+                          </span>
                           <div className="grid grid-cols-7 gap-1">
                             {(
                               [
@@ -8354,7 +8860,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         </div>
 
                         <div>
-                          <span className="block text-slate-600 mb-1">Punktierung der Note:</span>
+                          <span className="block text-slate-600 mb-1">
+                            {uiLanguage === 'en' ? 'Augmentation dot:' : 'Punktierung der Note:'}
+                          </span>
                           <div className="grid grid-cols-3 gap-1">
                             {([0, 1, 2] as const).map((d) => {
                               const allMatch = selectedNoteheads.every((n) => n.dots === d);
@@ -8369,41 +8877,38 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                       : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
                                   }`}
                                 >
-                                  {d === 0 ? 'Ohne' : d === 1 ? '1 Punkt (·)' : '2 Punkte (··)'}
+                                  {d === 0
+                                    ? uiLanguage === 'en'
+                                      ? 'None'
+                                      : 'Ohne'
+                                    : d === 1
+                                      ? uiLanguage === 'en'
+                                        ? '1 dot (·)'
+                                        : '1 Punkt (·)'
+                                      : uiLanguage === 'en'
+                                        ? '2 dots (··)'
+                                        : '2 Punkte (··)'}
                                 </button>
                               );
                             })}
                           </div>
                         </div>
 
-                        {selectedNoteheads.length >= 2 && (
-                          <div>
-                            <span className="block text-slate-600 mb-1">
-                              Auswahl mit Notenbalken verbinden:
-                            </span>
-                            <div className="grid grid-cols-2 gap-1">
-                              <button
-                                type="button"
-                                onClick={() => beamSelectedNoteheads(1)}
-                                className="py-1 px-2 rounded border border-slate-300 bg-white hover:bg-emerald-50 hover:border-emerald-600 text-slate-800 text-center cursor-pointer"
-                              >
-                                Balken 1/8
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => beamSelectedNoteheads(2)}
-                                className="py-1 px-2 rounded border border-slate-300 bg-white hover:bg-emerald-50 hover:border-emerald-600 text-slate-800 text-center cursor-pointer"
-                              >
-                                Balken 1/16
-                              </button>
-                            </div>
-                          </div>
-                        )}
-
                         <div>
-                          <span className="block text-slate-600 mb-1">Stimme:</span>
-                          <div className="grid grid-cols-4 gap-1">
-                            {([1, 2, 3, 4] as VoiceNumber[]).map((v) => {
+                          <span className="block text-slate-600 mb-1">
+                            {uiLanguage === 'en' ? 'Voice:' : 'Stimme:'}
+                          </span>
+                          <div className="grid grid-cols-2 gap-1">
+                            {(
+                              (selectedNoteheads.some(
+                                (nh) =>
+                                  getSystemVoiceCount(
+                                    session.systems.find((s) => s.id === nh.systemId)
+                                  ) === 2
+                              )
+                                ? [1, 2]
+                                : [1]) as VoiceNumber[]
+                            ).map((v) => {
                               const allActive = selectedNoteheads.every((n) =>
                                 getNoteheadVoices(n).includes(v)
                               );
@@ -8431,21 +8936,25 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                             })}
                           </div>
                           <p className="text-[11px] text-slate-500 mt-1">
-                            Stimme 1 &amp; 3: Hals ↑ · Stimme 2 &amp; 4: Hals ↓ (mehrfach aktivierbar)
+                            {uiLanguage === 'en'
+                              ? 'Single-voice staves allow Voice 1 only (automatic stem direction). Enable 2 voices in Step 1 if needed.'
+                              : 'Bei einstimmigen Zeilen ist nur Stimme 1 verfügbar (automatische Halsrichtung). 2 Stimmen in Schritt 1 aktivierbar.'}
                           </p>
                         </div>
 
                         {selectedNoteheads.some((n) => n.stemDirection !== 'none') && (
                           <div>
                             <span className="block text-slate-600 mb-1">
-                              Halsseite am Notenkopf (für Akkord-Sekunden / überlappende Hälse):
+                              {uiLanguage === 'en'
+                                ? 'Stem side on notehead (chords / overlapping stems):'
+                                : 'Halsseite am Notenkopf (für Akkord-Sekunden / überlappende Hälse):'}
                             </span>
                             <div className="grid grid-cols-3 gap-1">
                               {(
                                 [
-                                  ['auto', 'Standard'],
-                                  ['left', 'Links'],
-                                  ['right', 'Rechts'],
+                                  ['auto', uiLanguage === 'en' ? 'Default' : 'Standard'],
+                                  ['left', uiLanguage === 'en' ? 'Left' : 'Links'],
+                                  ['right', uiLanguage === 'en' ? 'Right' : 'Rechts'],
                                 ] as const
                               ).map(([side, label]) => {
                                 const isActiveSide = selectedNoteheads.every((n) => {
@@ -8478,11 +8987,15 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
 
                     {omrStep === 11 && !isCurrentLocked && (
                       <div className="space-y-2">
-                        <span className="block text-slate-600">Lokales Vorzeichen an dieser Note:</span>
+                        <span className="block text-slate-600">
+                          {uiLanguage === 'en'
+                            ? 'Local accidental on this note:'
+                            : 'Lokales Vorzeichen an dieser Note:'}
+                        </span>
                         <div className="grid grid-cols-4 gap-1">
                           {(
                             [
-                              ['none', 'Tonart'],
+                              ['none', uiLanguage === 'en' ? 'Key sig' : 'Tonart'],
                               ['sharp', '♯'],
                               ['flat', '♭'],
                               ['natural', '♮'],
@@ -8505,13 +9018,23 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                       </div>
                     )}
                   </div>
-                ) : toolMode === 'add' || (omrStep === 7 && selectedBeams.length > 0) ? null : (
+                ) : toolMode === 'add' ? null : (
                   <p className="text-slate-500">
-                    Klicke auf einen Notenkopf{omrStep === 7 ? ' oder Notenbalken' : ''} in der Vorlage (Strg/Shift für Mehrfachauswahl)
-                    {omrStep === 7 &&
-                      ' oder nutze „+“ für Notenwert bzw. „+ Balken (Start → Ende)“.'}
-                    {omrStep === 11 &&
-                      ' oder nutze „+“ für direkte Vorzeichen-Eingabe (♯ / ♭ / ♮).'}
+                    {uiLanguage === 'en'
+                      ? `Click a notehead in the score (Ctrl/Shift for multi-select)${
+                          omrStep === 7 ? ' or use "+" to assign note values.' : ''
+                        }${
+                          omrStep === 11
+                            ? ' or use "+" for direct accidental input (♯ / ♭ / ♮).'
+                            : ''
+                        }`
+                      : `Klicke auf einen Notenkopf in der Vorlage (Strg/Shift für Mehrfachauswahl)${
+                          omrStep === 7 ? ' oder nutze „+“ für Notenwert.' : ''
+                        }${
+                          omrStep === 11
+                            ? ' oder nutze „+“ für direkte Vorzeichen-Eingabe (♯ / ♭ / ♮).'
+                            : ''
+                        }`}
                   </p>
                 )}
               </div>
@@ -8522,7 +9045,8 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
               <div className="space-y-3 text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium text-slate-700 tabular-nums">
-                    Punktierte Noten: {session.noteheads.filter((n) => n.dots > 0).length}
+                    {uiLanguage === 'en' ? 'Dotted notes' : 'Punktierte Noten'}:{' '}
+                    {session.noteheads.filter((n) => n.dots > 0).length}
                   </span>
                   {session.noteheads.length > 0 && (
                     <div className="flex items-center gap-1 shrink-0">
@@ -8531,14 +9055,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         onClick={() => selectNeighborNotehead(-1)}
                         className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
                       >
-                        ← Vorherige
+                        {uiLanguage === 'en' ? '← Prev' : '← Vorherige'}
                       </button>
                       <button
                         type="button"
                         onClick={() => selectNeighborNotehead(1)}
                         className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
                       >
-                        Nächste →
+                        {uiLanguage === 'en' ? 'Next →' : 'Nächste →'}
                       </button>
                     </div>
                   )}
@@ -8547,7 +9071,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 {!isCurrentLocked && toolMode === 'add' && (
                   <div className="bg-violet-50/80 border border-violet-200 rounded-lg p-3 space-y-2">
                     <span className="block font-semibold text-violet-950">
-                      Eingabe-Voreinstellung (+ Klick auf Note)
+                      {uiLanguage === 'en'
+                        ? 'Input preset (+ click on note)'
+                        : 'Eingabe-Voreinstellung (+ Klick auf Note)'}
                     </span>
                     <div className="grid grid-cols-3 gap-1">
                       {([0, 1, 2] as const).map((d) => (
@@ -8561,7 +9087,17 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                               : 'bg-white border-violet-200 text-slate-700'
                           }`}
                         >
-                          {d === 0 ? 'Ohne' : d === 1 ? '1 Punkt (·)' : '2 Punkte (··)'}
+                          {d === 0
+                            ? uiLanguage === 'en'
+                              ? 'None'
+                              : 'Ohne'
+                            : d === 1
+                              ? uiLanguage === 'en'
+                                ? '1 dot (·)'
+                                : '1 Punkt (·)'
+                              : uiLanguage === 'en'
+                                ? '2 dots (··)'
+                                : '2 Punkte (··)'}
                         </button>
                       ))}
                     </div>
@@ -8572,13 +9108,17 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2.5">
                     <span className="block font-semibold text-slate-800 tabular-nums">
                       {selectedNoteheads.length === 1 && selectedNotehead
-                        ? `Note: ${formatPitchLabel(selectedNotehead.finalPitch)} · ${NOTE_TYPE_DE[selectedNotehead.noteType]}${selectedNotehead.dots > 0 ? '.'.repeat(selectedNotehead.dots) : ''}`
-                        : `${selectedNoteheads.length} Notenköpfe ausgewählt`}
+                        ? `${uiLanguage === 'en' ? 'Note' : 'Note'}: ${formatPitchLabel(selectedNotehead.finalPitch)} · ${NOTE_TYPE_DE[selectedNotehead.noteType]}${selectedNotehead.dots > 0 ? '.'.repeat(selectedNotehead.dots) : ''}`
+                        : uiLanguage === 'en'
+                          ? `${selectedNoteheads.length} noteheads selected`
+                          : `${selectedNoteheads.length} Notenköpfe ausgewählt`}
                     </span>
 
                     {!isCurrentLocked && (
                       <div className="space-y-2.5">
-                        <span className="block text-slate-600">Punktierung der Note:</span>
+                        <span className="block text-slate-600">
+                          {uiLanguage === 'en' ? 'Augmentation dot:' : 'Punktierung der Note:'}
+                        </span>
                         <div className="grid grid-cols-3 gap-1">
                           {([0, 1, 2] as const).map((d) => {
                             const allMatch = selectedNoteheads.every((n) => n.dots === d);
@@ -8593,14 +9133,26 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                     : 'bg-white border-slate-300 text-slate-700'
                                 }`}
                               >
-                                {d === 0 ? 'Ohne' : d === 1 ? '1 Punkt (·)' : '2 Punkte (··)'}
+                                {d === 0
+                                  ? uiLanguage === 'en'
+                                    ? 'None'
+                                    : 'Ohne'
+                                  : d === 1
+                                    ? uiLanguage === 'en'
+                                      ? '1 dot (·)'
+                                      : '1 Punkt (·)'
+                                    : uiLanguage === 'en'
+                                      ? '2 dots (··)'
+                                      : '2 Punkte (··)'}
                               </button>
                             );
                           })}
                         </div>
                         {selectedNoteheads.length === 1 && selectedNotehead && (
                           <p className="text-slate-600 tabular-nums">
-                            Dauer: {selectedNotehead.durationBeats} Viertelschläge
+                            {uiLanguage === 'en'
+                              ? `Duration: ${selectedNotehead.durationBeats} quarter beats`
+                              : `Dauer: ${selectedNotehead.durationBeats} Viertelschläge`}
                           </p>
                         )}
                       </div>
@@ -8608,7 +9160,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   </div>
                 ) : toolMode !== 'add' ? (
                   <p className="text-slate-500">
-                    Klicke auf einen Notenkopf in der Vorlage (Strg/Shift für Mehrfachauswahl) oder nutze „+“ für direkte Klick-Eingabe. Pausen und deren Punktierungen folgen in Schritt 9.
+                    {uiLanguage === 'en'
+                      ? 'Click a notehead on the score (Ctrl/Shift for multi-select) or use "+" for direct click input. Rests and their dots follow in Step 9.'
+                      : 'Klicke auf einen Notenkopf in der Vorlage (Strg/Shift für Mehrfachauswahl) oder nutze „+“ für direkte Klick-Eingabe. Pausen und deren Punktierungen folgen in Schritt 9.'}
                   </p>
                 ) : null}
               </div>
@@ -8619,7 +9173,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
               <div className="space-y-3 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="font-medium text-slate-700 tabular-nums">
-                    Pausen: {(session.rests ?? []).length} · Punktiert: {(session.rests ?? []).filter((r) => r.dots > 0).length}
+                    {uiLanguage === 'en'
+                      ? `Rests: ${(session.rests ?? []).length} · Dotted: ${(session.rests ?? []).filter((r) => r.dots > 0).length}`
+                      : `Pausen: ${(session.rests ?? []).length} · Punktiert: ${(session.rests ?? []).filter((r) => r.dots > 0).length}`}
                   </span>
                   {(session.rests ?? []).length > 0 && (
                     <div className="flex items-center gap-1">
@@ -8628,14 +9184,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         onClick={() => selectNeighborRest(-1)}
                         className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
                       >
-                        ← Vorherige
+                        {uiLanguage === 'en' ? '← Prev' : '← Vorherige'}
                       </button>
                       <button
                         type="button"
                         onClick={() => selectNeighborRest(1)}
                         className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
                       >
-                        Nächste →
+                        {uiLanguage === 'en' ? 'Next →' : 'Nächste →'}
                       </button>
                     </div>
                   )}
@@ -8644,11 +9200,13 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 {!isCurrentLocked && toolMode === 'add' && (
                   <div className="bg-violet-50/80 border border-violet-200 rounded-lg p-3 space-y-2.5">
                     <span className="block font-semibold text-violet-950">
-                      + Eingabe-Werkzeug
+                      {uiLanguage === 'en' ? '+ Input tool' : '+ Eingabe-Werkzeug'}
                     </span>
 
                     <div>
-                      <span className="block text-violet-900/80 mb-1">Notenwert:</span>
+                      <span className="block text-violet-900/80 mb-1">
+                        {uiLanguage === 'en' ? 'Rest value:' : 'Notenwert:'}
+                      </span>
                       <div className="grid grid-cols-7 gap-1">
                         {(
                           [
@@ -8678,7 +9236,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                     </div>
 
                     <div>
-                      <span className="block text-violet-900/80 mb-1">Punktierung:</span>
+                      <span className="block text-violet-900/80 mb-1">
+                        {uiLanguage === 'en' ? 'Augmentation dot:' : 'Punktierung:'}
+                      </span>
                       <div className="grid grid-cols-3 gap-1">
                         {([0, 1, 2] as const).map((d) => (
                           <button
@@ -8691,16 +9251,32 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                 : 'bg-white border-violet-200 text-slate-700'
                             }`}
                           >
-                            {d === 0 ? 'Ohne' : d === 1 ? '1 Punkt (·)' : '2 Punkte (··)'}
+                            {d === 0
+                              ? uiLanguage === 'en'
+                                ? 'None'
+                                : 'Ohne'
+                              : d === 1
+                                ? uiLanguage === 'en'
+                                  ? '1 dot (·)'
+                                  : '1 Punkt (·)'
+                                : uiLanguage === 'en'
+                                  ? '2 dots (··)'
+                                  : '2 Punkte (··)'}
                           </button>
                         ))}
                       </div>
                     </div>
 
                     <div>
-                      <span className="block text-violet-900/80 mb-1">Stimme:</span>
-                      <div className="grid grid-cols-4 gap-1">
-                        {([1, 2, 3, 4] as VoiceNumber[]).map((v) => {
+                      <span className="block text-violet-900/80 mb-1">
+                        {uiLanguage === 'en' ? 'Voice:' : 'Stimme:'}
+                      </span>
+                      <div className="grid grid-cols-2 gap-1">
+                        {(
+                          (session.systems.some((s) => getSystemVoiceCount(s) === 2)
+                            ? [1, 2]
+                            : [1]) as VoiceNumber[]
+                        ).map((v) => {
                           const active = restInputPreset.voices.includes(v);
                           const arrow = v === 1 || v === 3 ? '↑' : '↓';
                           return (
@@ -8734,7 +9310,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                     </div>
 
                     <p className="text-[11px] text-violet-900/75">
-                      Einstellungen bleiben nach jedem Klick aktiv für schnelles Mehrfachsetzen.
+                      {uiLanguage === 'en'
+                        ? 'Settings stay active after each click for rapid placement.'
+                        : 'Einstellungen bleiben nach jedem Klick aktiv für schnelles Mehrfachsetzen.'}
                     </p>
                   </div>
                 )}
@@ -8744,15 +9322,21 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-slate-800 tabular-nums">
                         {selectedRests.length === 1 && selectedRest
-                          ? `${NOTE_TYPE_DE[selectedRest.restType]}${selectedRest.dots > 0 ? '.'.repeat(selectedRest.dots) : ''}-Pause (X: ${selectedRest.x} px)`
-                          : `${selectedRests.length} Pausen ausgewählt`}
+                          ? uiLanguage === 'en'
+                            ? `${NOTE_TYPE_DE[selectedRest.restType]}${selectedRest.dots > 0 ? '.'.repeat(selectedRest.dots) : ''} rest (X: ${selectedRest.x} px)`
+                            : `${NOTE_TYPE_DE[selectedRest.restType]}${selectedRest.dots > 0 ? '.'.repeat(selectedRest.dots) : ''}-Pause (X: ${selectedRest.x} px)`
+                          : uiLanguage === 'en'
+                            ? `${selectedRests.length} rests selected`
+                            : `${selectedRests.length} Pausen ausgewählt`}
                       </span>
                     </div>
 
                     {!isCurrentLocked && (
                       <div className="space-y-2.5">
                         <div>
-                          <span className="block text-slate-600 mb-1">Notenwert:</span>
+                          <span className="block text-slate-600 mb-1">
+                            {uiLanguage === 'en' ? 'Rest value:' : 'Notenwert:'}
+                          </span>
                           <div className="grid grid-cols-7 gap-1">
                             {(
                               [
@@ -8782,7 +9366,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         </div>
 
                         <div>
-                          <span className="block text-slate-600 mb-1">Punktierung:</span>
+                          <span className="block text-slate-600 mb-1">
+                            {uiLanguage === 'en' ? 'Augmentation dot:' : 'Punktierung:'}
+                          </span>
                           <div className="grid grid-cols-3 gap-1">
                             {([0, 1, 2] as const).map((d) => (
                               <button
@@ -8795,16 +9381,37 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                     : 'bg-white border-slate-300 text-slate-700'
                                 }`}
                               >
-                                {d === 0 ? 'Ohne' : d === 1 ? '1 Punkt (·)' : '2 Punkte (··)'}
+                                {d === 0
+                                  ? uiLanguage === 'en'
+                                    ? 'None'
+                                    : 'Ohne'
+                                  : d === 1
+                                    ? uiLanguage === 'en'
+                                      ? '1 dot (·)'
+                                      : '1 Punkt (·)'
+                                    : uiLanguage === 'en'
+                                      ? '2 dots (··)'
+                                      : '2 Punkte (··)'}
                               </button>
                             ))}
                           </div>
                         </div>
 
                         <div>
-                          <span className="block text-slate-600 mb-1">Stimme:</span>
-                          <div className="grid grid-cols-4 gap-1">
-                            {([1, 2, 3, 4] as VoiceNumber[]).map((v) => {
+                          <span className="block text-slate-600 mb-1">
+                            {uiLanguage === 'en' ? 'Voice:' : 'Stimme:'}
+                          </span>
+                          <div className="grid grid-cols-2 gap-1">
+                            {(
+                              (selectedRests.some(
+                                (r) =>
+                                  getSystemVoiceCount(
+                                    session.systems.find((s) => s.id === r.systemId)
+                                  ) === 2
+                              )
+                                ? [1, 2]
+                                : [1]) as VoiceNumber[]
+                            ).map((v) => {
                               const allActive = selectedRests.every((r) =>
                                 getRestVoices(r).includes(v)
                               );
@@ -8832,13 +9439,17 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                             })}
                           </div>
                           <p className="text-[11px] text-slate-500 mt-1">
-                            Stimme 1 &amp; 3: ↑ · Stimme 2 &amp; 4: ↓ (mehrfach aktivierbar)
+                            {uiLanguage === 'en'
+                              ? 'Single-voice staves allow Voice 1 only (enable 2 voices in Step 1).'
+                              : 'Bei einstimmigen Zeilen ist nur Stimme 1 verfügbar (2 Stimmen in Schritt 1 aktivierbar).'}
                           </p>
                         </div>
 
                         {selectedRest && (
                           <p className="text-slate-600 tabular-nums">
-                            Dauer: {selectedRest.durationBeats} Viertelschläge
+                            {uiLanguage === 'en'
+                              ? `Duration: ${selectedRest.durationBeats} quarter beats`
+                              : `Dauer: ${selectedRest.durationBeats} Viertelschläge`}
                           </p>
                         )}
                       </div>
@@ -8846,7 +9457,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   </div>
                 ) : toolMode !== 'add' ? (
                   <p className="text-slate-500">
-                    Ziehe eine Pause entlang der Notenzeile, klicke sie zur Korrektur von Notenwert oder Punktierung an (Strg/Shift für Mehrfachauswahl) oder nutze das „+“-Werkzeug.
+                    {uiLanguage === 'en'
+                      ? 'Drag a rest along the staff, click to adjust its value or dots (Ctrl/Shift for multi-select), or use the "+" tool.'
+                      : 'Ziehe eine Pause entlang der Notenzeile, klicke sie zur Korrektur von Notenwert oder Punktierung an (Strg/Shift für Mehrfachauswahl) oder nutze das „+“-Werkzeug.'}
                   </p>
                 ) : null}
               </div>
@@ -8857,7 +9470,8 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
               <div className="space-y-3 text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium text-slate-700 tabular-nums">
-                    Erkannte Bögen: {(session.arcs ?? []).length}
+                    {uiLanguage === 'en' ? 'Detected arcs' : 'Erkannte Bögen'}:{' '}
+                    {(session.arcs ?? []).length}
                   </span>
                   {(session.arcs ?? []).length > 0 && (
                     <div className="flex items-center gap-1 shrink-0">
@@ -8866,14 +9480,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         onClick={() => selectNeighborArc(-1)}
                         className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
                       >
-                        ← Vorherige
+                        {uiLanguage === 'en' ? '← Prev' : '← Vorherige'}
                       </button>
                       <button
                         type="button"
                         onClick={() => selectNeighborArc(1)}
                         className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
                       >
-                        Nächste →
+                        {uiLanguage === 'en' ? 'Next →' : 'Nächste →'}
                       </button>
                     </div>
                   )}
@@ -8883,20 +9497,24 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   <div className="bg-violet-50/80 border border-violet-200 rounded-lg p-3 space-y-2.5">
                     <div className="space-y-0.5">
                       <span className="block font-semibold text-violet-950">
-                        Bogen-Eingabe (+ Werkzeug)
+                        {uiLanguage === 'en' ? 'Arc input (+ tool)' : 'Bogen-Eingabe (+ Werkzeug)'}
                       </span>
                       <p className="text-[11px] text-violet-900/75">
-                        Klick auf eine Note setzt einen Bogen zur nächsten. Mit gehaltener Maustaste über mehrere Noten ziehen.
+                        {uiLanguage === 'en'
+                          ? 'Click a note to add an arc to the next note. Drag across multiple notes to span them.'
+                          : 'Klick auf eine Note setzt einen Bogen zur nächsten. Mit gehaltener Maustaste über mehrere Noten ziehen.'}
                       </p>
                     </div>
                     <div>
-                      <span className="block text-violet-900/80 mb-1">Bogen-Typ:</span>
+                      <span className="block text-violet-900/80 mb-1">
+                        {uiLanguage === 'en' ? 'Arc type:' : 'Bogen-Typ:'}
+                      </span>
                       <div className="grid grid-cols-3 gap-1">
                         {(
                           [
                             ['auto', 'Auto'],
-                            ['tie', 'Haltebogen'],
-                            ['slur', 'Bindebogen'],
+                            ['tie', uiLanguage === 'en' ? 'Tie' : 'Haltebogen'],
+                            ['slur', uiLanguage === 'en' ? 'Slur' : 'Bindebogen'],
                           ] as const
                         ).map(([k, label]) => (
                           <button
@@ -8915,13 +9533,15 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                       </div>
                     </div>
                     <div>
-                      <span className="block text-violet-900/80 mb-1">Bogenlage:</span>
+                      <span className="block text-violet-900/80 mb-1">
+                        {uiLanguage === 'en' ? 'Placement:' : 'Bogenlage:'}
+                      </span>
                       <div className="grid grid-cols-3 gap-1">
                         {(
                           [
                             ['auto', 'Auto'],
-                            ['above', 'Oben ◠'],
-                            ['below', 'Unten ◡'],
+                            ['above', uiLanguage === 'en' ? 'Above ◠' : 'Oben ◠'],
+                            ['below', uiLanguage === 'en' ? 'Below ◡' : 'Unten ◡'],
                           ] as const
                         ).map(([pl, label]) => (
                           <button
@@ -8948,21 +9568,35 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                       <span className="font-semibold text-slate-800 tabular-nums">
                         {selectedArcs.length === 1 && selectedArc
                           ? selectedArc.kind === 'tie'
-                            ? 'Haltebogen (H)'
-                            : 'Bindebogen (B)'
-                          : `${selectedArcs.length} Bögen ausgewählt`}
+                            ? uiLanguage === 'en'
+                              ? 'Tie (duration)'
+                              : 'Haltebogen (H)'
+                            : uiLanguage === 'en'
+                              ? 'Slur (legato)'
+                              : 'Bindebogen (B)'
+                          : uiLanguage === 'en'
+                            ? `${selectedArcs.length} arcs selected`
+                            : `${selectedArcs.length} Bögen ausgewählt`}
                       </span>
                     </div>
 
                     {!isCurrentLocked && (
                       <div className="space-y-2.5">
                         <div>
-                          <span className="block text-slate-600 mb-1">Typ:</span>
+                          <span className="block text-slate-600 mb-1">
+                            {uiLanguage === 'en' ? 'Type:' : 'Typ:'}
+                          </span>
                           <div className="grid grid-cols-2 gap-1">
                             {(
                               [
-                                ['tie', 'Haltebogen (Tondauer)'],
-                                ['slur', 'Bindebogen (Legato)'],
+                                [
+                                  'tie',
+                                  uiLanguage === 'en' ? 'Tie (duration)' : 'Haltebogen (Tondauer)',
+                                ],
+                                [
+                                  'slur',
+                                  uiLanguage === 'en' ? 'Slur (legato)' : 'Bindebogen (Legato)',
+                                ],
                               ] as [ArcKind, string][]
                             ).map(([k, label]) => (
                               <button
@@ -8982,12 +9616,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         </div>
 
                         <div>
-                          <span className="block text-slate-600 mb-1">Bogenlage:</span>
+                          <span className="block text-slate-600 mb-1">
+                            {uiLanguage === 'en' ? 'Placement:' : 'Bogenlage:'}
+                          </span>
                           <div className="grid grid-cols-2 gap-1">
                             {(
                               [
-                                ['above', 'Oben ◠'],
-                                ['below', 'Unten ◡'],
+                                ['above', uiLanguage === 'en' ? 'Above ◠' : 'Oben ◠'],
+                                ['below', uiLanguage === 'en' ? 'Below ◡' : 'Unten ◡'],
                               ] as [ArcPlacement, string][]
                             ).map(([pl, label]) => (
                               <button
@@ -9007,7 +9643,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         </div>
 
                         <div className="flex items-center justify-between">
-                          <span className="text-slate-600">Bogenwölbung:</span>
+                          <span className="text-slate-600">
+                            {uiLanguage === 'en' ? 'Arc height:' : 'Bogenwölbung:'}
+                          </span>
                           <div className="flex items-center gap-1">
                             <button
                               type="button"
@@ -9038,9 +9676,20 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         </div>
 
                         <div>
-                          <span className="block text-slate-600 mb-1">Stimme:</span>
-                          <div className="grid grid-cols-4 gap-1">
-                            {([1, 2, 3, 4] as VoiceNumber[]).map((v) => {
+                          <span className="block text-slate-600 mb-1">
+                            {uiLanguage === 'en' ? 'Voice:' : 'Stimme:'}
+                          </span>
+                          <div className="grid grid-cols-2 gap-1">
+                            {(
+                              (selectedArcs.some(
+                                (a) =>
+                                  getSystemVoiceCount(
+                                    session.systems.find((s) => s.id === a.systemId)
+                                  ) === 2
+                              )
+                                ? [1, 2]
+                                : [1]) as VoiceNumber[]
+                            ).map((v) => {
                               const allActive = selectedArcs.every((a) =>
                                 getArcVoices(a).includes(v)
                               );
@@ -9068,7 +9717,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                             })}
                           </div>
                           <p className="text-[11px] text-slate-500 mt-1">
-                            Stimme 1 &amp; 3: ↑ · Stimme 2 &amp; 4: ↓ (mehrfach aktivierbar)
+                            {uiLanguage === 'en'
+                              ? 'Single-voice staves allow Voice 1 only (enable 2 voices in Step 1).'
+                              : 'Bei einstimmigen Zeilen ist nur Stimme 1 verfügbar (2 Stimmen in Schritt 1 aktivierbar).'}
                           </p>
                         </div>
                       </div>
@@ -9076,7 +9727,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   </div>
                 ) : toolMode !== 'add' ? (
                   <p className="text-slate-500">
-                    Klicke auf einen Bogen zur Anpassung (Wölbungs-Griff ziehen, Typ/Lage ändern) oder wähle „+“ und klicke Start- sowie Endnote nacheinander an.
+                    {uiLanguage === 'en'
+                      ? 'Click an arc to adjust it (drag arch handle, change type/placement) or choose "+" and click start and end notes.'
+                      : 'Klicke auf einen Bogen zur Anpassung (Wölbungs-Griff ziehen, Typ/Lage ändern) oder wähle „+“ und klicke Start- sowie Endnote nacheinander an.'}
                   </p>
                 ) : null}
               </div>
@@ -9147,7 +9800,12 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                     error?: string;
                   };
                   if (!resp.ok) {
-                    throw new Error(data.error || 'Akkorderkennung fehlgeschlagen.');
+                    throw new Error(
+                      data.error ||
+                        (uiLanguage === 'en'
+                          ? 'Chord detection failed.'
+                          : 'Akkorderkennung fehlgeschlagen.')
+                    );
                   }
                   const found = Array.isArray(data.harmonies) ? data.harmonies : [];
                   commitDiscreteMutation();
@@ -9167,27 +9825,96 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   setHarmonyEditText(found[0]?.rawText ?? '');
                   setHarmonyStatusMessage(
                     found.length > 0
-                      ? `${found.length} Akkord${found.length === 1 ? '' : 'e'} erkannt (${(data.detectedNotation ?? effectiveNotation).toUpperCase()})`
-                      : `Keine Akkordsymbole gefunden (${data.scannedClusters ?? 0} Bereiche geprüft).`
+                      ? uiLanguage === 'en'
+                        ? `${found.length} chord${found.length === 1 ? '' : 's'} detected (${(data.detectedNotation ?? effectiveNotation).toUpperCase()})`
+                        : `${found.length} Akkord${found.length === 1 ? '' : 'e'} erkannt (${(data.detectedNotation ?? effectiveNotation).toUpperCase()})`
+                      : uiLanguage === 'en'
+                        ? `No chord symbols found (${data.scannedClusters ?? 0} regions checked).`
+                        : `Keine Akkordsymbole gefunden (${data.scannedClusters ?? 0} Bereiche geprüft).`
                   );
                 } catch (err) {
                   setHarmonyError(
-                    err instanceof Error ? err.message : 'Fehler bei der Akkorderkennung.'
+                    err instanceof Error
+                      ? err.message
+                      : uiLanguage === 'en'
+                        ? 'Error during chord detection.'
+                        : 'Fehler bei der Akkorderkennung.'
                   );
                 } finally {
                   setIsHarmonyOcrLoading(false);
                 }
               };
 
+              const isEn = uiLanguage === 'en';
+              const lowerGrandIds = getGrandStaffLowerSystemIds(session.systems);
+              const isSystemChordActive = (sys: GuidedStaffSystem): boolean => {
+                if (sys.chordsEnabled === true) return true;
+                if (sys.chordsEnabled === false) return false;
+                return !lowerGrandIds.has(sys.id);
+              };
+              const hasAnyActiveChordSystem = session.systems.some(isSystemChordActive);
+              const hasExplicitChordToggle = session.systems.some(
+                (s) => s.chordsEnabled !== undefined
+              );
+              const chordTrackMap = new Map<number, GuidedStaffSystem[]>();
+              for (const sys of [...session.systems].sort((a, b) => a.leftTopY - b.leftTopY)) {
+                const trackNum = sys.trackIndex ?? 1;
+                const list = chordTrackMap.get(trackNum) ?? [];
+                list.push(sys);
+                chordTrackMap.set(trackNum, list);
+              }
+              const chordTracks = Array.from(chordTrackMap.entries()).sort((a, b) => a[0] - b[0]);
+
+              const handleToggleChordTrack = (
+                trackSystems: GuidedStaffSystem[],
+                enable: boolean
+              ) => {
+                if (isCurrentLocked || isHarmonyOcrLoading) return;
+                const targetSet = new Set(trackSystems.map((s) => s.id));
+                commitDiscreteMutation();
+                if (!enable) {
+                  setSession((prev) => {
+                    if (!prev) return prev;
+                    const nextBands: Record<string, ChordSearchBand> = {};
+                    for (const [k, v] of Object.entries(prev.harmonySearchBands ?? {})) {
+                      if (!targetSet.has(k)) nextBands[k] = v;
+                    }
+                    return {
+                      ...prev,
+                      systems: prev.systems.map((s) =>
+                        targetSet.has(s.id) ? { ...s, chordsEnabled: false } : s
+                      ),
+                      harmonySearchBands: nextBands,
+                    };
+                  });
+                  return;
+                }
+                setSession((prev) => {
+                  if (!prev) return prev;
+                  const nextBands: Record<string, ChordSearchBand> = {
+                    ...(prev.harmonySearchBands ?? {}),
+                  };
+                  for (const sys of trackSystems) {
+                    if (!nextBands[sys.id]) {
+                      nextBands[sys.id] = buildFallbackHarmonyBand(sys);
+                    }
+                  }
+                  return {
+                    ...prev,
+                    systems: prev.systems.map((s) =>
+                      targetSet.has(s.id) ? { ...s, chordsEnabled: true } : s
+                    ),
+                    harmonySearchBands: nextBands,
+                  };
+                });
+              };
+
               const ensureDefaultSearchBands = () => {
                 if (hasManualBands) return;
                 const defaults: Record<string, ChordSearchBand> = {};
                 for (const sys of session.systems) {
-                  const g = getSystemGeometryAtX(sys, (sys.leftX + sys.rightX) / 2);
-                  const staffTop = Math.min(sys.leftTopY, sys.rightTopY);
-                  const topY = Math.max(4, Math.round(staffTop - g.lineGap * 6.0));
-                  const bottomY = Math.max(topY + 16, Math.round(staffTop - g.lineGap * 0.35));
-                  defaults[sys.id] = { topY, bottomY };
+                  if (!isSystemChordActive(sys)) continue;
+                  defaults[sys.id] = buildFallbackHarmonyBand(sys);
                 }
                 setSession((prev) =>
                   prev ? { ...prev, harmonySearchBands: defaults } : prev
@@ -9202,7 +9929,8 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         Notation (H/B &amp; ♯/♭)
                       </span>
                       <span className="text-[10px] font-medium text-emerald-700">
-                        Aktiv: {effectiveNotation === 'de' ? 'DE (H/B)' : 'EN (B/Bb)'}
+                        {isEn ? 'Active:' : 'Aktiv:'}{' '}
+                        {effectiveNotation === 'de' ? 'DE (H/B)' : 'EN (B/Bb)'}
                       </span>
                     </div>
                     <div className="grid grid-cols-3 gap-1">
@@ -9234,19 +9962,21 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   <div className="space-y-1.5">
                     <button
                       type="button"
-                      disabled={isCurrentLocked || isHarmonyOcrLoading}
+                      disabled={isCurrentLocked || isHarmonyOcrLoading || !hasAnyActiveChordSystem}
                       onClick={() => handleRunHarmonyOcr(showHarmonySearchBands || hasManualBands)}
                       className="w-full py-2 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
                     >
                       {isHarmonyOcrLoading ? (
                         <>
                           <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                          <span>Suche Akkorde offline…</span>
+                          <span>
+                            {isEn ? 'Searching chords offline…' : 'Suche Akkorde offline…'}
+                          </span>
                         </>
                       ) : (
                         <>
                           <ScanText className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Akkorde suchen</span>
+                          <span>{isEn ? 'Find chords' : 'Akkorde suchen'}</span>
                         </>
                       )}
                     </button>
@@ -9258,6 +9988,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         onClick={() => {
                           const next = !showHarmonySearchBands;
                           if (next) ensureDefaultSearchBands();
+                          setToolMode('select');
                           setShowHarmonySearchBands(next);
                         }}
                         className={`flex-1 py-1.5 px-2.5 rounded-lg border text-[11px] font-medium cursor-pointer transition-colors ${
@@ -9266,29 +9997,145 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                             : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
                         }`}
                       >
-                        {showHarmonySearchBands ? 'Suchbereich bestätigen' : 'Suchbereich anpassen'}
+                        {showHarmonySearchBands
+                          ? isEn
+                            ? 'Confirm search band'
+                            : 'Suchbereich bestätigen'
+                          : isEn
+                            ? 'Adjust search band'
+                            : 'Suchbereich anpassen'}
                       </button>
-                      {hasManualBands && (
+                      {(hasManualBands || hasExplicitChordToggle) && (
                         <button
                           type="button"
                           disabled={isCurrentLocked}
                           onClick={() => {
                             commitDiscreteMutation();
                             setSession((prev) =>
-                              prev ? { ...prev, harmonySearchBands: undefined } : prev
+                              prev
+                                ? {
+                                    ...prev,
+                                    systems: prev.systems.map((s) =>
+                                      s.chordsEnabled === undefined
+                                        ? s
+                                        : { ...s, chordsEnabled: undefined }
+                                    ),
+                                    harmonySearchBands: undefined,
+                                  }
+                                : prev
                             );
                             setShowHarmonySearchBands(false);
                           }}
                           className="py-1.5 px-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] text-slate-600 cursor-pointer"
-                          title="Suchbereich auf Automatik zurücksetzen"
+                          title={
+                            isEn
+                              ? 'Reset search bands and staff selection to automatic'
+                              : 'Suchbereich & Zeilenauswahl auf Automatik zurücksetzen'
+                          }
                         >
                           Auto
                         </button>
                       )}
                     </div>
+
+                    {/* Track-based chord search toggle list */}
+                    {chordTracks.length > 0 && (
+                      <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-slate-800 text-[11px]">
+                            {isEn ? 'Chord staves' : 'Akkord-Zeilen'}
+                          </span>
+                          {!hasAnyActiveChordSystem && (
+                            <span className="text-[10px] text-amber-800 font-medium">
+                              {isEn ? 'No staff active' : 'Keine Spur aktiv'}
+                            </span>
+                          )}
+                        </div>
+                        <GroupedTrackList
+                          tracks={chordTracks}
+                          className="space-y-1 max-h-32 overflow-y-auto pr-0.5"
+                          renderRow={(trackNum, trackSystems) => {
+                            const enabledCount = trackSystems.filter(isSystemChordActive).length;
+                            const allChecked = enabledCount === trackSystems.length;
+                            const isMixed = enabledCount > 0 && !allChecked;
+                            const partNames = Array.from(
+                              new Set(
+                                trackSystems
+                                  .map((s) => s.partName?.trim())
+                                  .filter((name): name is string => Boolean(name))
+                              )
+                            );
+                            const label = `S${trackNum}${partNames.length > 0 ? ` · ${partNames.join(' / ')}` : ''}`;
+                            const isLowerGrand = trackSystems.every((s) => lowerGrandIds.has(s.id));
+                            return (
+                              <label
+                                key={`chord-track-${trackNum}`}
+                                className="flex items-center justify-between gap-2 px-1.5 py-1 rounded hover:bg-white cursor-pointer select-none"
+                                title={
+                                  isMixed
+                                    ? isEn
+                                      ? `${enabledCount} of ${trackSystems.length} staves active — click enables all`
+                                      : `${enabledCount} von ${trackSystems.length} Systemen aktiv — Klick aktiviert alle`
+                                    : isLowerGrand
+                                      ? isEn
+                                        ? 'Lower staff of a piano brace (off by default)'
+                                        : 'Untere Zeile einer Klavierklammer (standardmäßig aus)'
+                                      : isEn
+                                        ? `Toggle ${trackSystems.length} ${trackSystems.length === 1 ? 'staff' : 'staves'}`
+                                        : `${trackSystems.length} ${trackSystems.length === 1 ? 'System' : 'Systeme'} umschalten`
+                                }
+                              >
+                                <span className="flex items-center gap-1.5 min-w-0">
+                                  <input
+                                    type="checkbox"
+                                    checked={allChecked}
+                                    ref={(el) => {
+                                      if (el) el.indeterminate = isMixed;
+                                    }}
+                                    disabled={isCurrentLocked || isHarmonyOcrLoading}
+                                    onChange={() =>
+                                      handleToggleChordTrack(trackSystems, !allChecked)
+                                    }
+                                    className="w-3.5 h-3.5 accent-emerald-700 cursor-pointer shrink-0 disabled:cursor-not-allowed"
+                                  />
+                                  <span className="text-[11px] text-slate-800 truncate">
+                                    {label}
+                                  </span>
+                                </span>
+                                <span className="text-[10px] text-slate-500 shrink-0 tabular-nums">
+                                  {isMixed
+                                    ? `${enabledCount}/${trackSystems.length}`
+                                    : isLowerGrand && !allChecked
+                                      ? isEn
+                                        ? 'Auto off'
+                                        : 'Auto aus'
+                                      : trackSystems.length > 1
+                                        ? `${trackSystems.length} Syst.`
+                                        : ''}
+                                </span>
+                              </label>
+                            );
+                          }}
+                        />
+                      </div>
+                    )}
+
                     {showHarmonySearchBands && (
                       <p className="text-[10px] text-emerald-800 bg-emerald-50/70 border border-emerald-200 rounded px-2 py-1">
-                        Ziehe den Suchbereich im Blatt nach oben/unten oder skaliere die Kanten. Akkorde sind währenddessen gesperrt. Klicke dann auf <strong>Akkorde suchen</strong> oder <strong>Suchbereich bestätigen</strong>.
+                        {isEn ? (
+                          <>
+                            Add bands with <strong>+</strong>, remove them with the{' '}
+                            <strong>Erase</strong> tool, or drag edges to resize. Then click{' '}
+                            <strong>Find chords</strong> or <strong>Confirm search band</strong>.
+                          </>
+                        ) : (
+                          <>
+                            Bereiche mit <strong>+</strong> hinzufügen, mit dem{' '}
+                            <strong>Lösch-Werkzeug</strong> entfernen oder Kanten ziehen. Klicke
+                            dann auf <strong>Akkorde suchen</strong> oder{' '}
+                            <strong>Suchbereich bestätigen</strong>.
+                          </>
+                        )}
                       </p>
                     )}
                   </div>
@@ -9310,18 +10157,36 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                       htmlFor="harmony-draft-input"
                       className="block font-medium text-slate-700 text-[11px]"
                     >
-                      Vorlage für „+“-Klick über einer Notenzeile:
+                      {isEn
+                        ? 'Template for "+" click above a staff:'
+                        : 'Vorlage für „+“-Klick über einer Notenzeile:'}
                     </label>
                     <input
                       id="harmony-draft-input"
                       type="text"
                       value={harmonyDraftText}
                       onChange={(e) => setHarmonyDraftText(e.target.value)}
-                      placeholder="z.B. C, (Gm), Am7, H7, B, Fis, Es/B"
+                      placeholder={
+                        isEn
+                          ? 'e.g. C, (Gm), Am7, Bb, F#, Eb/Bb'
+                          : 'z.B. C, (Gm), Am7, H7, B, Fis, Es/B'
+                      }
                       className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
                     <p className="text-[10px] text-slate-500">
-                      Nach dem Hinzufügen öffnet sich direkt die Inline-Eingabe (markiert zum Überschreiben). Chips lassen sich frei (X/Y) verschieben, per Doppelklick bearbeiten und mit <span className="font-mono">(...)</span> klammern.
+                      {isEn ? (
+                        <>
+                          After adding, inline editing opens immediately. Chips can be dragged
+                          freely (X/Y), double-clicked to edit, and wrapped in{' '}
+                          <span className="font-mono">(...)</span>.
+                        </>
+                      ) : (
+                        <>
+                          Nach dem Hinzufügen öffnet sich direkt die Inline-Eingabe (markiert zum
+                          Überschreiben). Chips lassen sich frei (X/Y) verschieben, per Doppelklick
+                          bearbeiten und mit <span className="font-mono">(...)</span> klammern.
+                        </>
+                      )}
                     </p>
                   </div>
 
@@ -9329,7 +10194,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   <div className="space-y-1 max-h-48 overflow-y-auto pr-0.5">
                     {currentHarmonies.length === 0 ? (
                       <p className="text-[11px] text-slate-500 py-2 text-center border border-dashed border-slate-200 rounded-lg">
-                        Noch keine Akkordsymbole vorhanden.
+                        {isEn ? 'No chord symbols yet.' : 'Noch keine Akkordsymbole vorhanden.'}
                       </p>
                     ) : (
                       currentHarmonies.map((h) => {
@@ -9349,7 +10214,11 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                               setEditingHarmonyId(h.id);
                               setHarmonyError(null);
                             }}
-                            title="Klick: Auswählen · Doppelklick: Inline im Blatt bearbeiten"
+                            title={
+                              isEn
+                                ? 'Click: Select · Double-click: Edit inline on score'
+                                : 'Klick: Auswählen · Doppelklick: Inline im Blatt bearbeiten'
+                            }
                             className={`w-full px-2.5 py-1.5 rounded border text-left flex items-center justify-between gap-2 cursor-pointer ${
                               isSel
                                 ? 'bg-red-50 border-red-400 text-red-950'
@@ -9360,7 +10229,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                             <span className="text-[10px] text-slate-500">
                               {h.source === 'ocr' && typeof h.confidence === 'number'
                                 ? `OCR ${h.confidence}%`
-                                : 'Manuell'}
+                                : isEn
+                                  ? 'Manual'
+                                  : 'Manuell'}
                             </span>
                           </button>
                         );
@@ -9369,7 +10240,18 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   </div>
 
                   <p className="text-[10px] text-slate-500 border-t border-slate-200 pt-2">
-                    Exportiert als MusicXML-4.0-<code className="font-mono">&lt;harmony&gt;</code>. Liedtexte folgen in Schritt 14.
+                    {isEn ? (
+                      <>
+                        Exported as MusicXML 4.0 <code className="font-mono">&lt;harmony&gt;</code>.
+                        Lyrics follow in Step 14.
+                      </>
+                    ) : (
+                      <>
+                        Exportiert als MusicXML-4.0-
+                        <code className="font-mono">&lt;harmony&gt;</code>. Liedtexte folgen in
+                        Schritt 14.
+                      </>
+                    )}
                   </p>
                 </div>
               );
@@ -9437,7 +10319,10 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
               const allFlatRowsSelected =
                 flatRows.length > 0 && selectedRowCtxs.length === flatRows.length;
 
-              const fetchLyricBands = async (overrideBands?: Record<string, LyricSearchBand>) => {
+              const fetchLyricBands = async (
+                overrideBands?: Record<string, LyricSearchBand>,
+                overrideSystems?: GuidedStaffSystem[]
+              ) => {
                 setIsLyricsOcrLoading(true);
                 setLyricError(null);
                 try {
@@ -9449,7 +10334,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                       fileBase64: sourceBase64 ?? undefined,
                       mimeType: sourceMimeType ?? undefined,
                       filename: session.filename,
-                      systems: session.systems,
+                      systems: overrideSystems ?? session.systems,
                       clefs: session.clefs,
                       keyBoxes: session.keyBoxes,
                       timeSignature: session.timeSignature,
@@ -9468,16 +10353,32 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                     error?: string;
                   };
                   if (!resp.ok) {
-                    throw new Error(data.error || 'Suchbereich-Erkennung fehlgeschlagen.');
+                    throw new Error(
+                      data.error ||
+                        (uiLanguage === 'en'
+                          ? 'Search band detection failed.'
+                          : 'Suchbereich-Erkennung fehlgeschlagen.')
+                    );
                   }
                   if (data.resolvedSearchBands) {
-                    setSession((prev) =>
-                      prev ? { ...prev, lyricSearchBands: data.resolvedSearchBands } : prev
-                    );
+                    const resolved = data.resolvedSearchBands;
+                    setSession((prev) => {
+                      if (!prev) return prev;
+                      const baseSystems = overrideSystems ?? prev.systems;
+                      return {
+                        ...prev,
+                        systems: syncAutoGrandStaffLyricsEnabled(baseSystems, resolved),
+                        lyricSearchBands: resolved,
+                      };
+                    });
                   }
                 } catch (err) {
                   setLyricError(
-                    err instanceof Error ? err.message : 'Fehler bei der Suchbereich-Analyse.'
+                    err instanceof Error
+                      ? err.message
+                      : uiLanguage === 'en'
+                        ? 'Search band analysis failed.'
+                        : 'Fehler bei der Suchbereich-Analyse.'
                   );
                 } finally {
                   setIsLyricsOcrLoading(false);
@@ -9528,20 +10429,27 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                     error?: string;
                   };
                   if (!resp.ok) {
-                    throw new Error(data.error || 'Liedtexterkennung fehlgeschlagen.');
+                    throw new Error(
+                      data.error ||
+                        (uiLanguage === 'en'
+                          ? 'Lyric recognition failed.'
+                          : 'Liedtexterkennung fehlgeschlagen.')
+                    );
                   }
                   const found = Array.isArray(data.lyrics) ? data.lyrics : [];
                   commitDiscreteMutation();
-                  setSession((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          lyrics: found,
-                          lyricSearchBands:
-                            data.resolvedSearchBands ?? prev.lyricSearchBands,
-                        }
-                      : prev
-                  );
+                  setSession((prev) => {
+                    if (!prev) return prev;
+                    const resolved = data.resolvedSearchBands;
+                    return {
+                      ...prev,
+                      systems: resolved
+                        ? syncAutoGrandStaffLyricsEnabled(prev.systems, resolved)
+                        : prev.systems,
+                      lyrics: found,
+                      lyricSearchBands: resolved ?? prev.lyricSearchBands,
+                    };
+                  });
                   const firstRowId =
                     found[0]?.rowId ??
                     (data.resolvedSearchBands
@@ -9554,12 +10462,20 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   const verses = data.verseCount ?? 0;
                   setLyricsStatusMessage(
                     found.length > 0
-                      ? `${found.length} Silbe${found.length === 1 ? '' : 'n'} erkannt (${verses} ${verses === 1 ? 'Zeile' : 'Zeilen'})`
-                      : `Keine Textsilben gefunden (${data.scannedClusters ?? 0} Textzeilen geprüft).`
+                      ? uiLanguage === 'en'
+                        ? `${found.length} syllable${found.length === 1 ? '' : 's'} detected (${verses} ${verses === 1 ? 'line' : 'lines'})`
+                        : `${found.length} Silbe${found.length === 1 ? '' : 'n'} erkannt (${verses} ${verses === 1 ? 'Zeile' : 'Zeilen'})`
+                      : uiLanguage === 'en'
+                        ? `No lyric syllables found (${data.scannedClusters ?? 0} text lines scanned).`
+                        : `Keine Textsilben gefunden (${data.scannedClusters ?? 0} Textzeilen geprüft).`
                   );
                 } catch (err) {
                   setLyricError(
-                    err instanceof Error ? err.message : 'Fehler bei der Liedtexterkennung.'
+                    err instanceof Error
+                      ? err.message
+                      : uiLanguage === 'en'
+                        ? 'Lyric recognition error.'
+                        : 'Fehler bei der Liedtexterkennung.'
                   );
                 } finally {
                   setIsLyricsOcrLoading(false);
@@ -9772,6 +10688,11 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   });
                   return {
                     ...prev,
+                    systems: prev.systems.map((s) =>
+                      s.id === targetSys.id && s.lyricsEnabled === false
+                        ? { ...s, lyricsEnabled: true }
+                        : s
+                    ),
                     lyricSearchBands: bands,
                     lyrics: syncedLyrics,
                   };
@@ -9818,6 +10739,88 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
 
               const lyricOcrLanguage: LyricOcrLanguage = session.lyricOcrLanguage ?? 'deu+eng';
 
+              const lowerGrandIds = getGrandStaffLowerSystemIds(sortedSystems);
+              const tracksMap = new Map<number, GuidedStaffSystem[]>();
+              const accPosCounter = new Map<number, number>();
+              for (const sys of sortedSystems) {
+                const accKey = sys.accoladeIndex ?? 1;
+                const posInAcc = (accPosCounter.get(accKey) ?? 0) + 1;
+                accPosCounter.set(accKey, posInAcc);
+                const trackNum = sys.trackIndex ?? posInAcc;
+                const list = tracksMap.get(trackNum) ?? [];
+                list.push(sys);
+                tracksMap.set(trackNum, list);
+              }
+              const lyricTracks = Array.from(tracksMap.entries()).sort((a, b) => a[0] - b[0]);
+              const isSystemLyricActive = (sys: GuidedStaffSystem): boolean => {
+                if (sys.lyricsEnabled === false) return false;
+                if (sys.lyricsEnabled === true) return true;
+                if (Object.prototype.hasOwnProperty.call(currentBands, sys.id)) return true;
+                return !lowerGrandIds.has(sys.id);
+              };
+              const hasAnyActiveLyricSystem = sortedSystems.some(isSystemLyricActive);
+              const hasExplicitLyricToggle = sortedSystems.some(
+                (s) => s.lyricsEnabled !== undefined
+              );
+
+              const handleToggleLyricTrack = (
+                trackSystems: GuidedStaffSystem[],
+                enable: boolean
+              ) => {
+                if (isCurrentLocked || isLyricsOcrLoading || trackSystems.length === 0) return;
+                const targetIds = trackSystems.map((s) => s.id);
+                const targetSet = new Set(targetIds);
+                commitDiscreteMutation();
+                if (!enable) {
+                  setSession((prev) => {
+                    if (!prev) return prev;
+                    const nextBands: Record<string, LyricSearchBand> = {};
+                    for (const [k, v] of Object.entries(prev.lyricSearchBands ?? {})) {
+                      if (!targetSet.has(k)) nextBands[k] = v;
+                    }
+                    return {
+                      ...prev,
+                      systems: prev.systems.map((s) =>
+                        targetSet.has(s.id) ? { ...s, lyricsEnabled: false } : s
+                      ),
+                      lyricSearchBands: nextBands,
+                    };
+                  });
+                  setSelectedLyricBandIds((prev) => prev.filter((id) => !targetSet.has(id)));
+                  setAnchorLyricBandId((prev) => (prev && targetSet.has(prev) ? null : prev));
+                  return;
+                }
+
+                const cur = sessionRef.current;
+                if (!cur) return;
+                const nextSystems = cur.systems.map((s) =>
+                  targetSet.has(s.id) ? { ...s, lyricsEnabled: true } : s
+                );
+                const nextBands: Record<string, LyricSearchBand> = {
+                  ...(cur.lyricSearchBands ?? {}),
+                };
+                for (const sys of trackSystems) {
+                  if (!nextBands[sys.id]) {
+                    nextBands[sys.id] = buildFallbackLyricBand(sys, cur.imageHeight);
+                  }
+                }
+                setSession((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        systems: prev.systems.map((s) =>
+                          targetSet.has(s.id) ? { ...s, lyricsEnabled: true } : s
+                        ),
+                        lyricSearchBands: {
+                          ...(prev.lyricSearchBands ?? {}),
+                          ...Object.fromEntries(targetIds.map((id) => [id, nextBands[id]])),
+                        },
+                      }
+                    : prev
+                );
+                void fetchAndMergeLyricBandsForTargets(targetIds, nextSystems, nextBands);
+              };
+
               return (
                 <div className="space-y-3 text-xs">
                   {/* Primary OCR & Search-band controls */}
@@ -9827,7 +10830,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         htmlFor="lyric-ocr-language"
                         className="text-[11px] font-medium text-slate-700 shrink-0"
                       >
-                        Sprache
+                        {uiLanguage === 'en' ? 'Language' : 'Sprache'}
                       </label>
                       <select
                         id="lyric-ocr-language"
@@ -9845,27 +10848,39 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         }}
                         className="flex-1 min-w-0 py-1.5 px-2 rounded-lg border border-slate-300 bg-white text-[11px] text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 disabled:bg-slate-100 disabled:text-slate-400 cursor-pointer disabled:cursor-not-allowed"
                       >
-                        <option value="deu+eng">Auto (Deutsch + Englisch)</option>
-                        <option value="deu">Deutsch</option>
-                        <option value="eng">Englisch</option>
+                        <option value="deu+eng">
+                          {uiLanguage === 'en'
+                            ? 'Auto (German + English)'
+                            : 'Auto (Deutsch + Englisch)'}
+                        </option>
+                        <option value="deu">
+                          {uiLanguage === 'en' ? 'German' : 'Deutsch'}
+                        </option>
+                        <option value="eng">
+                          {uiLanguage === 'en' ? 'English' : 'Englisch'}
+                        </option>
                       </select>
                     </div>
 
                     <button
                       type="button"
-                      disabled={isCurrentLocked || isLyricsOcrLoading}
+                      disabled={isCurrentLocked || isLyricsOcrLoading || !hasAnyActiveLyricSystem}
                       onClick={() => handleRunLyricsOcr(showLyricsSearchBands || hasManualBands)}
                       className="w-full py-2 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
                     >
                       {isLyricsOcrLoading ? (
                         <>
                           <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                          <span>Suche Liedtext offline…</span>
+                          <span>
+                            {uiLanguage === 'en'
+                              ? 'Searching lyrics offline…'
+                              : 'Suche Liedtext offline…'}
+                          </span>
                         </>
                       ) : (
                         <>
                           <ScanText className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Liedtext suchen</span>
+                          <span>{uiLanguage === 'en' ? 'Find lyrics' : 'Liedtext suchen'}</span>
                         </>
                       )}
                     </button>
@@ -9881,7 +10896,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                           setShowLyricsSearchBands(next);
                           if (next) {
                             const hasAllRows = session.systems.every(
-                              (s) => currentBands[s.id]?.rows !== undefined
+                              (s) =>
+                                s.lyricsEnabled === false ||
+                                currentBands[s.id]?.rows !== undefined
                             );
                             if (!hasManualBands || !hasAllRows) {
                               void fetchLyricBands(hasManualBands ? currentBands : undefined);
@@ -9897,46 +10914,165 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                             : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
                         }`}
                       >
-                        {showLyricsSearchBands ? 'Suchbereich bestätigen' : 'Suchbereich anpassen'}
+                        {showLyricsSearchBands
+                          ? uiLanguage === 'en'
+                            ? 'Confirm search band'
+                            : 'Suchbereich bestätigen'
+                          : uiLanguage === 'en'
+                            ? 'Adjust search band'
+                            : 'Suchbereich anpassen'}
                       </button>
-                      {hasManualBands && (
+                      {(hasManualBands || hasExplicitLyricToggle) && (
                         <button
                           type="button"
                           disabled={isCurrentLocked || isLyricsOcrLoading}
                           onClick={() => {
+                            const resetSystems = session.systems.map((s) =>
+                              s.lyricsEnabled === undefined ? s : { ...s, lyricsEnabled: undefined }
+                            );
                             commitDiscreteMutation();
                             setSelectedLyricBandIds([]);
                             setAnchorLyricBandId(null);
                             if (showLyricsSearchBands) {
-                              void fetchLyricBands(undefined);
+                              setSession((prev) =>
+                                prev
+                                  ? { ...prev, systems: resetSystems, lyricSearchBands: undefined }
+                                  : prev
+                              );
+                              void fetchLyricBands(undefined, resetSystems);
                             } else {
                               setSession((prev) =>
-                                prev ? { ...prev, lyricSearchBands: undefined } : prev
+                                prev
+                                  ? { ...prev, systems: resetSystems, lyricSearchBands: undefined }
+                                  : prev
                               );
                             }
                           }}
                           className="py-1.5 px-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] text-slate-600 cursor-pointer"
-                          title="Suchbereich & Zeilenerkennung auf Automatik zurücksetzen"
+                          title={
+                            uiLanguage === 'en'
+                              ? 'Reset search band, staff selection & line detection to automatic'
+                              : 'Suchbereich, Zeilenauswahl & Zeilenerkennung auf Automatik zurücksetzen'
+                          }
                         >
                           Auto
                         </button>
                       )}
                     </div>
+
+                    {/* Track-based lyric search toggle list */}
+                    {lyricTracks.length > 0 && (
+                      <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-slate-800 text-[11px]">
+                            {uiLanguage === 'en' ? 'Lyric staves' : 'Liedtext-Zeilen'}
+                          </span>
+                          {!hasAnyActiveLyricSystem && (
+                            <span className="text-[10px] text-amber-800 font-medium">
+                              {uiLanguage === 'en' ? 'No staff active' : 'Keine Spur aktiv'}
+                            </span>
+                          )}
+                        </div>
+                        <GroupedTrackList
+                          tracks={lyricTracks}
+                          className="space-y-1 max-h-32 overflow-y-auto pr-0.5"
+                          renderRow={(trackNum, trackSystems) => {
+                            const enabledCount = trackSystems.filter(isSystemLyricActive).length;
+                            const allChecked = enabledCount === trackSystems.length;
+                            const isMixed = enabledCount > 0 && !allChecked;
+                            const partNames = Array.from(
+                              new Set(
+                                trackSystems
+                                  .map((s) => s.partName?.trim())
+                                  .filter((name): name is string => Boolean(name))
+                              )
+                            );
+                            const label = `S${trackNum}${partNames.length > 0 ? ` · ${partNames.join(' / ')}` : ''}`;
+                            const isLowerGrand = trackSystems.every((s) => lowerGrandIds.has(s.id));
+                            return (
+                              <label
+                                key={`lyric-track-${trackNum}`}
+                                className="flex items-center justify-between gap-2 px-1.5 py-1 rounded hover:bg-white cursor-pointer select-none"
+                                title={
+                                  isMixed
+                                    ? uiLanguage === 'en'
+                                      ? `${enabledCount} of ${trackSystems.length} staves active — click enables all`
+                                      : `${enabledCount} von ${trackSystems.length} Systemen aktiv — Klick aktiviert alle`
+                                    : isLowerGrand
+                                      ? uiLanguage === 'en'
+                                        ? 'Lower staff of a piano brace (auto-enabled only if text is found)'
+                                        : 'Untere Zeile einer Klavierklammer (nur bei erkanntem Text automatisch aktiv)'
+                                      : uiLanguage === 'en'
+                                        ? `Toggle ${trackSystems.length} ${trackSystems.length === 1 ? 'staff' : 'staves'}`
+                                        : `${trackSystems.length} ${trackSystems.length === 1 ? 'System' : 'Systeme'} umschalten`
+                                }
+                              >
+                                <span className="flex items-center gap-1.5 min-w-0">
+                                  <input
+                                    type="checkbox"
+                                    checked={allChecked}
+                                    ref={(el) => {
+                                      if (el) el.indeterminate = isMixed;
+                                    }}
+                                    disabled={isCurrentLocked || isLyricsOcrLoading}
+                                    onChange={() => handleToggleLyricTrack(trackSystems, !allChecked)}
+                                    className="w-3.5 h-3.5 accent-emerald-700 cursor-pointer shrink-0 disabled:cursor-not-allowed"
+                                  />
+                                  <span className="text-[11px] text-slate-800 truncate">
+                                    {label}
+                                  </span>
+                                </span>
+                                <span className="text-[10px] text-slate-500 shrink-0 tabular-nums">
+                                  {isMixed
+                                    ? `${enabledCount}/${trackSystems.length}`
+                                    : isLowerGrand && !allChecked
+                                      ? uiLanguage === 'en'
+                                        ? 'Auto off'
+                                        : 'Auto aus'
+                                      : trackSystems.length > 1
+                                        ? `${trackSystems.length} Syst.`
+                                        : ''}
+                                </span>
+                              </label>
+                            );
+                          }}
+                        />
+                      </div>
+                    )}
+
                     {showLyricsSearchBands && (
                       <div className="text-[10px] text-emerald-900 bg-emerald-50/80 border border-emerald-200 rounded px-2.5 py-1.5 space-y-1">
                         <p>
-                          Suchbereich und erkannte Zeilenstreifen sind in Y-Richtung verschiebbar. Klicke dann auf <strong>Liedtext suchen</strong> oder <strong>Suchbereich bestätigen</strong>.
+                          {uiLanguage === 'en' ? (
+                            <>
+                              Add bands with <strong>+</strong>, remove them with the{' '}
+                              <strong>Erase</strong> tool, or drag vertically.
+                            </>
+                          ) : (
+                            <>
+                              Bereiche mit <strong>+</strong> hinzufügen, mit dem{' '}
+                              <strong>Lösch-Werkzeug</strong> entfernen oder in Y-Richtung
+                              verschieben.
+                            </>
+                          )}
                         </p>
                         <p className="text-emerald-800">
-                          <strong>Mehrfachauswahl:</strong> Klick / Strg+Klick / Shift+Ziehen / Strg+A
+                          <strong>
+                            {uiLanguage === 'en' ? 'Multi-select:' : 'Mehrfachauswahl:'}
+                          </strong>{' '}
+                          {uiLanguage === 'en'
+                            ? 'Click / Ctrl+Click / Shift+Drag / Ctrl+A'
+                            : 'Klick / Strg+Klick / Shift+Ziehen / Strg+A'}
                           {selectedLyricBandIds.length > 0 && (
                             <span className="ml-1 font-semibold text-red-700">
-                              ({selectedLyricBandIds.length} Bereiche)
+                              ({selectedLyricBandIds.length}{' '}
+                              {uiLanguage === 'en' ? 'bands' : 'Bereiche'})
                             </span>
                           )}
                           {selectedRowCtxs.length > 1 && (
                             <span className="ml-1 font-semibold text-red-700">
-                              ({selectedRowCtxs.length} Zeilen)
+                              ({selectedRowCtxs.length}{' '}
+                              {uiLanguage === 'en' ? 'lines' : 'Zeilen'})
                             </span>
                           )}
                         </p>
@@ -9959,15 +11095,26 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-slate-800 text-[11px]">
-                        Textzeilen, Strophen &amp; Wiederholungen
+                        {uiLanguage === 'en'
+                          ? 'Lyric lines, verses & repeats'
+                          : 'Textzeilen, Strophen & Wiederholungen'}
                       </span>
                       {selectedRows.length > 1 ? (
                         <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-red-100 text-red-900">
-                          {selectedRows.length} Zeilen gewählt
+                          {uiLanguage === 'en'
+                            ? `${selectedRows.length} lines selected`
+                            : `${selectedRows.length} Zeilen gewählt`}
                         </span>
                       ) : selectedRowCtx ? (
                         <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900">
-                          Z{selectedRowCtx.sysIdx + 1} · {formatLyricRowLabel(selectedRow!.verses, selectedRow!.repeats, selectedRow!.label)}
+                          {uiLanguage === 'en' ? 'S' : 'Z'}
+                          {selectedRowCtx.sysIdx + 1} ·{' '}
+                          {formatLyricRowLabel(
+                            selectedRow!.verses,
+                            selectedRow!.repeats,
+                            selectedRow!.label,
+                            uiLanguage
+                          )}
                         </span>
                       ) : null}
                     </div>
@@ -9980,7 +11127,11 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         className="w-full py-1.5 px-2.5 rounded-md border border-emerald-300 bg-white hover:bg-emerald-50 text-emerald-900 font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                       >
                         <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Erste Textzeile hinzufügen</span>
+                        <span>
+                          {uiLanguage === 'en'
+                            ? 'Add first lyric line'
+                            : 'Erste Textzeile hinzufügen'}
+                        </span>
                       </button>
                     ) : (
                       <>
@@ -9990,19 +11141,27 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                             type="button"
                             disabled={isCurrentLocked}
                             onClick={() => addRowRelative('above')}
-                            title="Neue Textzeile direkt über der ausgewählten Zeile hinzufügen"
+                            title={
+                              uiLanguage === 'en'
+                                ? 'Add new lyric line directly above selected line'
+                                : 'Neue Textzeile direkt über der ausgewählten Zeile hinzufügen'
+                            }
                             className="py-1 px-1.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-[10px] font-medium cursor-pointer disabled:opacity-45"
                           >
-                            + Zeile darüber
+                            {uiLanguage === 'en' ? '+ Line above' : '+ Zeile darüber'}
                           </button>
                           <button
                             type="button"
                             disabled={isCurrentLocked}
                             onClick={() => addRowRelative('below')}
-                            title="Neue Textzeile direkt unter der ausgewählten Zeile hinzufügen"
+                            title={
+                              uiLanguage === 'en'
+                                ? 'Add new lyric line directly below selected line'
+                                : 'Neue Textzeile direkt unter der ausgewählten Zeile hinzufügen'
+                            }
                             className="py-1 px-1.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-[10px] font-medium cursor-pointer disabled:opacity-45"
                           >
-                            + Zeile darunter
+                            {uiLanguage === 'en' ? '+ Line below' : '+ Zeile darunter'}
                           </button>
                           <button
                             type="button"
@@ -10010,20 +11169,48 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                             onClick={removeSelectedRows}
                             title={
                               selectedRows.length > 1
-                                ? `${selectedRows.length} ausgewählte Textzeilen entfernen`
-                                : 'Ausgewählte Textzeile inklusive ihrer Silben entfernen'
+                                ? uiLanguage === 'en'
+                                  ? `Remove ${selectedRows.length} selected lyric lines`
+                                  : `${selectedRows.length} ausgewählte Textzeilen entfernen`
+                                : uiLanguage === 'en'
+                                  ? 'Remove selected lyric line and its syllables'
+                                  : 'Ausgewählte Textzeile inklusive ihrer Silben entfernen'
                             }
                             className="py-1 px-1.5 rounded border border-red-200 bg-white hover:bg-red-50 text-red-700 text-[10px] font-medium inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45"
                           >
                             <Trash2 className="w-3 h-3" aria-hidden="true" />
-                            <span>{selectedRows.length > 1 ? `Weg (${selectedRows.length})` : 'Zeile weg'}</span>
+                            <span>
+                              {selectedRows.length > 1
+                                ? uiLanguage === 'en'
+                                  ? `Remove (${selectedRows.length})`
+                                  : `Weg (${selectedRows.length})`
+                                : uiLanguage === 'en'
+                                  ? 'Remove'
+                                  : 'Zeile weg'}
+                            </span>
                           </button>
                         </div>
 
                         {/* Verse assignment (single-click exclusive; Ctrl/Cmd+Click multi-select) */}
                         <div className="space-y-1">
                           <span className="block text-[10px] text-slate-600">
-                            Strophe(n) <span className="text-slate-400">(Strg+Klick für Mehrfachauswahl)</span>:
+                            {uiLanguage === 'en' ? (
+                              <>
+                                Verse(s){' '}
+                                <span className="text-slate-400">
+                                  (Ctrl+Click for multi-select)
+                                </span>
+                                :
+                              </>
+                            ) : (
+                              <>
+                                Strophe(n){' '}
+                                <span className="text-slate-400">
+                                  (Strg+Klick für Mehrfachauswahl)
+                                </span>
+                                :
+                              </>
+                            )}
                           </span>
                           <div className="grid grid-cols-4 gap-1">
                             {[1, 2, 3, 4].map((v) => {
@@ -10058,7 +11245,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                         : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
                                   }`}
                                 >
-                                  Str. {v}
+                                  {uiLanguage === 'en' ? 'V.' : 'Str.'} {v}
                                 </button>
                               );
                             })}
@@ -10068,7 +11255,23 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         {/* Repeat pass assignment (single-click exclusive; Ctrl/Cmd+Click multi-select) */}
                         <div className="space-y-1">
                           <span className="block text-[10px] text-slate-600">
-                            Wiederholung <span className="text-slate-400">(Strg+Klick für Mehrfachauswahl)</span>:
+                            {uiLanguage === 'en' ? (
+                              <>
+                                Repeat{' '}
+                                <span className="text-slate-400">
+                                  (Ctrl+Click for multi-select)
+                                </span>
+                                :
+                              </>
+                            ) : (
+                              <>
+                                Wiederholung{' '}
+                                <span className="text-slate-400">
+                                  (Strg+Klick für Mehrfachauswahl)
+                                </span>
+                                :
+                              </>
+                            )}
                           </span>
                           <div className="grid grid-cols-4 gap-1">
                             {([0, 1, 2, 3] as const).map((rep) => {
@@ -10108,7 +11311,13 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                         : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
                                   }`}
                                 >
-                                  {rep === 0 ? 'Alle' : `${rep}. Mal`}
+                                  {rep === 0
+                                    ? uiLanguage === 'en'
+                                      ? 'All'
+                                      : 'Alle'
+                                    : uiLanguage === 'en'
+                                      ? `${rep}x`
+                                      : `${rep}. Mal`}
                                 </button>
                               );
                             })}
@@ -10221,7 +11430,12 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                           if (parsed.length === 0) continue;
 
                           const rowVerses = row.verses.length > 0 ? row.verses : [effVerse];
-                          const rowLabel = formatLyricRowLabel(rowVerses, row.repeats, row.label);
+                          const rowLabel = formatLyricRowLabel(
+                            rowVerses,
+                            row.repeats,
+                            row.label,
+                            uiLanguage
+                          );
                           const built: GuidedLyricItem[] = [];
                           const fallbackStartX =
                             slots.length > 0 ? slots[0].x : sys.leftX + Math.round(avgGap * 3);
@@ -10255,6 +11469,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                               syllabic: p.syllabic,
                               text: p.text,
                               extend: p.extend || undefined,
+                              isExtendContinuation: p.isExtendContinuation || undefined,
                               anchorNoteId: slot?.anchorNoteId,
                               source: 'manual',
                             });
@@ -10282,7 +11497,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                       setIsVerseDraftDirty(false);
                       setLyricError(null);
                       setLyricsStatusMessage(
-                        `${appliedCount} Silbe${appliedCount === 1 ? '' : 'n'} in Strophe ${effVerse} übernommen.`
+                        uiLanguage === 'en'
+                          ? `${appliedCount} syllable${appliedCount === 1 ? '' : 's'} applied to verse ${effVerse}.`
+                          : `${appliedCount} Silbe${appliedCount === 1 ? '' : 'n'} in Strophe ${effVerse} übernommen.`
                       );
                     };
 
@@ -10290,9 +11507,13 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                       <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-2">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-semibold text-slate-800 text-[11px]">
-                            Strophentext bearbeiten
+                            {uiLanguage === 'en' ? 'Edit verse text' : 'Strophentext bearbeiten'}
                           </span>
-                          <div className="flex items-center gap-1" role="tablist" aria-label="Strophen">
+                          <div
+                            className="flex items-center gap-1"
+                            role="tablist"
+                            aria-label={uiLanguage === 'en' ? 'Verses' : 'Strophen'}
+                          >
                             {verseEditorInfo.verseNumbers.map((vNum) => {
                               const isActiveTab = vNum === verseEditorInfo.effectiveVerse;
                               return (
@@ -10339,7 +11560,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
 
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[10px] text-slate-500">
-                            {draftSyllableCount} Silbe{draftSyllableCount === 1 ? '' : 'n'}
+                            {uiLanguage === 'en'
+                              ? `${draftSyllableCount} syllable${draftSyllableCount === 1 ? '' : 's'}`
+                              : `${draftSyllableCount} Silbe${draftSyllableCount === 1 ? '' : 'n'}`}
                           </span>
                           <div className="flex items-center gap-1.5">
                             {isVerseDraftDirty && (
@@ -10351,7 +11574,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                 }}
                                 className="px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-600 text-[10px] font-medium cursor-pointer"
                               >
-                                Zurücksetzen
+                                {uiLanguage === 'en' ? 'Reset' : 'Zurücksetzen'}
                               </button>
                             )}
                             <button
@@ -10360,20 +11583,50 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                               onClick={handleApplyVerseText}
                               className="px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white text-[10px] font-semibold cursor-pointer disabled:cursor-not-allowed"
                             >
-                              Übernehmen
+                              {uiLanguage === 'en' ? 'Apply' : 'Übernehmen'}
                             </button>
                           </div>
                         </div>
 
                         <p className="text-[10px] text-slate-500">
-                          Eine Textzeile pro Notenzeile. Silben mit <code className="font-mono">-</code> trennen (z.&nbsp;B. <code className="font-mono">Tan-nen-baum</code>).
+                          {uiLanguage === 'en' ? (
+                            <>
+                              One lyric line per staff. Split syllables with{' '}
+                              <code className="font-mono">-</code> (e.g.,{' '}
+                              <code className="font-mono">Si-lent night</code>), extend with{' '}
+                              <code className="font-mono">_</code> (e.g.,{' '}
+                              <code className="font-mono">sing _ _</code>).
+                            </>
+                          ) : (
+                            <>
+                              Eine Textzeile pro Notenzeile. Silben mit{' '}
+                              <code className="font-mono">-</code> trennen (z.&nbsp;B.{' '}
+                              <code className="font-mono">Tan-nen-baum</code>), Melisma mit{' '}
+                              <code className="font-mono">_</code> (z.&nbsp;B.{' '}
+                              <code className="font-mono">neu _ _</code>).
+                            </>
+                          )}
                         </p>
                       </div>
                     );
                   })()}
 
                   <p className="text-[10px] text-slate-500 border-t border-slate-200 pt-2">
-                    Texteingabe direkt in der Tabellenzelle unter den Noten (<code className="font-mono">-</code> am Ende trennt und springt zur nächsten Note, z. B. <code className="font-mono">Tan-</code> <code className="font-mono">nen-</code> <code className="font-mono">baum</code>).
+                    {uiLanguage === 'en' ? (
+                      <>
+                        Type directly into table cells below the notes (trailing{' '}
+                        <code className="font-mono">-</code> splits and jumps to the next note,{' '}
+                        <code className="font-mono">_</code> adds a melisma extender and jumps
+                        next).
+                      </>
+                    ) : (
+                      <>
+                        Texteingabe direkt in der Tabellenzelle unter den Noten (
+                        <code className="font-mono">-</code> am Ende trennt und springt weiter,{' '}
+                        <code className="font-mono">_</code> verlängert die vorherige Silbe als
+                        Melisma und springt weiter).
+                      </>
+                    )}
                   </p>
                 </div>
               );
@@ -10384,20 +11637,30 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
               <div className="space-y-3 text-xs">
                 <div className="grid grid-cols-2 gap-2">
                   <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
-                    <div className="text-slate-500">Takte geprüft</div>
+                    <div className="text-slate-500">
+                      {uiLanguage === 'en' ? 'Measures checked' : 'Takte geprüft'}
+                    </div>
                     <div className="text-sm font-semibold text-slate-900 tabular-nums mt-0.5">
                       {measureAnalysis.okMeasureCount} / {measureAnalysis.measureCount} OK
                     </div>
                   </div>
                   <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
-                    <div className="text-slate-500">Stimmenmodus</div>
+                    <div className="text-slate-500">
+                      {uiLanguage === 'en' ? 'Voice mode' : 'Stimmenmodus'}
+                    </div>
                     <div className="text-sm font-semibold text-slate-900 mt-0.5">
                       {(() => {
                         const used = new Set<VoiceNumber>();
                         session.noteheads.forEach((n) => getNoteheadVoices(n).forEach((v) => used.add(v)));
                         (session.rests ?? []).forEach((r) => getRestVoices(r).forEach((v) => used.add(v)));
                         const count = Math.max(1, used.size);
-                        return count === 1 ? '1 Stimme' : `${count} Stimmen`;
+                        return uiLanguage === 'en'
+                          ? count === 1
+                            ? '1 voice'
+                            : `${count} voices`
+                          : count === 1
+                            ? '1 Stimme'
+                            : `${count} Stimmen`;
                       })()}
                     </div>
                   </div>
@@ -10405,11 +11668,17 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
 
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="block font-medium text-slate-700">Stimmen-Filter im Editor:</span>
+                    <span className="block font-medium text-slate-700">
+                      {uiLanguage === 'en' ? 'Voice filter in editor:' : 'Stimmen-Filter im Editor:'}
+                    </span>
                     <div
                       className="inline-flex rounded border border-slate-300 bg-slate-50 p-0.5 shrink-0"
                       role="group"
-                      aria-label="Darstellung gewählter Stimme"
+                      aria-label={
+                        uiLanguage === 'en'
+                          ? 'Display of selected voice'
+                          : 'Darstellung gewählter Stimme'
+                      }
                     >
                       {(
                         [
@@ -10424,8 +11693,12 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                           aria-pressed={voiceDisplayMode === modeKey}
                           title={
                             modeKey === 'filter'
-                              ? 'Andere Stimmen im Editor ausblenden/abschwächen'
-                              : 'Gewählte Stimme grün hervorheben, alle anderen Stimmen sichtbar lassen'
+                              ? uiLanguage === 'en'
+                                ? 'Dim/hide other voices in the editor'
+                                : 'Andere Stimmen im Editor ausblenden/abschwächen'
+                              : uiLanguage === 'en'
+                                ? 'Highlight selected voice in green while keeping others visible'
+                                : 'Gewählte Stimme grün hervorheben, alle anderen Stimmen sichtbar lassen'
                           }
                           className={`px-2 py-0.5 text-[10px] font-semibold rounded cursor-pointer transition-colors ${
                             voiceDisplayMode === modeKey
@@ -10441,7 +11714,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   <div className="grid grid-cols-5 gap-1">
                     {(
                       [
-                        ['all', 'Alle'],
+                        ['all', uiLanguage === 'en' ? 'All' : 'Alle'],
                         [1, '1 ↑'],
                         [2, '2 ↓'],
                         [3, '3 ↑'],
@@ -10522,11 +11795,15 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                     <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-2">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-slate-800 text-[11px]">
-                          Kopfdaten korrigieren
+                          {uiLanguage === 'en' ? 'Edit header data' : 'Kopfdaten korrigieren'}
                         </span>
                         {session.systems.length > 1 && (
                           <select
-                            aria-label="Zielzeile für Kopfdaten-Korrektur"
+                            aria-label={
+                              uiLanguage === 'en'
+                                ? 'Target staff for header editing'
+                                : 'Zielzeile für Kopfdaten-Korrektur'
+                            }
                             value={activeSysId ?? 'all'}
                             onChange={(e) => {
                               const nextVal = e.target.value;
@@ -10546,15 +11823,19 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                             }}
                             className="bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[11px] text-slate-800 max-w-[155px]"
                           >
-                            <option value="all">Alle Zeilen ({session.systems.length})</option>
+                            <option value="all">
+                              {uiLanguage === 'en'
+                                ? `All staves (${session.systems.length})`
+                                : `Alle Zeilen (${session.systems.length})`}
+                            </option>
                             {session.systems.map((sys, idx) => {
                               const label = hasMultiAcc
                                 ? `A${sys.accoladeIndex ?? idx + 1}·S${sys.trackIndex ?? 1}${
                                     sys.partName ? ` · ${sys.partName}` : ''
                                   }`
                                 : sys.partName
-                                  ? `Zeile ${idx + 1} · ${sys.partName}`
-                                  : `Zeile ${idx + 1}`;
+                                  ? `${uiLanguage === 'en' ? 'Staff' : 'Zeile'} ${idx + 1} · ${sys.partName}`
+                                  : `${uiLanguage === 'en' ? 'Staff' : 'Zeile'} ${idx + 1}`;
                               return (
                                 <option key={sys.id} value={sys.id}>
                                   {label}
@@ -10568,10 +11849,10 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                       <div className="grid grid-cols-4 gap-1">
                         {(
                           [
-                            ['clef', 'Schlüssel'],
-                            ['key', 'Tonart'],
-                            ['time', 'Taktart'],
-                            ['harmony', 'Akkorde'],
+                            ['clef', uiLanguage === 'en' ? 'Clefs' : 'Schlüssel'],
+                            ['key', uiLanguage === 'en' ? 'Key' : 'Tonart'],
+                            ['time', uiLanguage === 'en' ? 'Time' : 'Taktart'],
+                            ['harmony', uiLanguage === 'en' ? 'Chords' : 'Akkorde'],
                           ] as const
                         ).map(([tab, label]) => (
                           <button
@@ -10608,7 +11889,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
 
                       {controlHeaderTab === 'clef' && (
                         <ClefIconBar
-                          ariaLabel="Notenschlüssel korrigieren"
+                          ariaLabel={
+                            uiLanguage === 'en' ? 'Edit clef' : 'Notenschlüssel korrigieren'
+                          }
                           disabled={isCurrentLocked || targetSysList.length === 0}
                           value={clefVal}
                           onChange={(nextClef) =>
@@ -10621,7 +11904,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
 
                       {controlHeaderTab === 'key' && (
                         <KeySignatureControl
-                          ariaLabel="Tonart korrigieren"
+                          ariaLabel={
+                            uiLanguage === 'en' ? 'Edit key signature' : 'Tonart korrigieren'
+                          }
                           disabled={isCurrentLocked || targetSysList.length === 0}
                           value={keyVal}
                           onChange={(nextFifths) =>
@@ -10636,7 +11921,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         <div className="grid grid-cols-2 gap-2">
                           <div>
                             <label htmlFor="ctrl-ts-beats" className="block text-[10px] text-slate-600 mb-0.5">
-                              Zähler
+                              {uiLanguage === 'en' ? 'Numerator' : 'Zähler'}
                             </label>
                             <select
                               id="ctrl-ts-beats"
@@ -10651,7 +11936,11 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                               }}
                               className="w-full bg-white border border-violet-300 rounded px-2 py-1 font-mono text-slate-900"
                             >
-                              {uniqueBeats.length > 1 && <option value="">Gemischt</option>}
+                              {uniqueBeats.length > 1 && (
+                                <option value="">
+                                  {uiLanguage === 'en' ? 'Mixed' : 'Gemischt'}
+                                </option>
+                              )}
                               {[2, 3, 4, 5, 6, 7, 9, 12].map((b) => (
                                 <option key={b} value={b}>
                                   {b}
@@ -10661,7 +11950,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                           </div>
                           <div>
                             <label htmlFor="ctrl-ts-type" className="block text-[10px] text-slate-600 mb-0.5">
-                              Nenner
+                              {uiLanguage === 'en' ? 'Denominator' : 'Nenner'}
                             </label>
                             <select
                               id="ctrl-ts-type"
@@ -10676,7 +11965,11 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                               }}
                               className="w-full bg-white border border-violet-300 rounded px-2 py-1 font-mono text-slate-900"
                             >
-                              {uniqueBeatTypes.length > 1 && <option value="">Gemischt</option>}
+                              {uniqueBeatTypes.length > 1 && (
+                                <option value="">
+                                  {uiLanguage === 'en' ? 'Mixed' : 'Gemischt'}
+                                </option>
+                              )}
                               {[2, 4, 8, 16].map((bt) => (
                                 <option key={bt} value={bt}>
                                   {bt}
@@ -10700,7 +11993,11 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                           if (!sel) return;
                           const parsed = parseChordSymbol(harmonyEditText, mode);
                           if (!parsed) {
-                            setHarmonyError(`Ungültiges Akkordsymbol: „${harmonyEditText}“`);
+                            setHarmonyError(
+                              uiLanguage === 'en'
+                                ? `Invalid chord symbol: "${harmonyEditText}"`
+                                : `Ungültiges Akkordsymbol: „${harmonyEditText}“`
+                            );
                             return;
                           }
                           const eff = resolveEffectiveChordNotation(mode, [
@@ -10781,13 +12078,19 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                   onKeyDown={(e) => {
                                     if (e.key === 'Enter') applyEdit();
                                   }}
-                                  aria-label="Akkord korrigieren"
+                                  aria-label={
+                                    uiLanguage === 'en' ? 'Edit chord' : 'Akkord korrigieren'
+                                  }
                                   className="flex-1 px-2 py-1 bg-white border border-indigo-300 rounded text-xs"
                                 />
                                 <button
                                   type="button"
                                   aria-pressed={Boolean(sel.parenthesized)}
-                                  title="Akkord in Klammern setzen / Klammern entfernen"
+                                  title={
+                                    uiLanguage === 'en'
+                                      ? 'Toggle parentheses around chord'
+                                      : 'Akkord in Klammern setzen / Klammern entfernen'
+                                  }
                                   onClick={() => {
                                     const nextParen = !sel.parenthesized;
                                     const eff = resolveEffectiveChordNotation(mode, list);
@@ -10851,8 +12154,10 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                     setSelectedHarmonyId(null);
                                     setHarmonyEditText('');
                                   }}
-                                  aria-label="Akkord löschen"
-                                  title="Akkord löschen"
+                                  aria-label={
+                                    uiLanguage === 'en' ? 'Delete chord' : 'Akkord löschen'
+                                  }
+                                  title={uiLanguage === 'en' ? 'Delete chord' : 'Akkord löschen'}
                                   className="p-1 text-red-600 hover:bg-red-50 rounded cursor-pointer"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -10867,7 +12172,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                             <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
                               {list.length === 0 ? (
                                 <span className="text-[10px] text-slate-500">
-                                  Keine Akkordsymbole — in Schritt 12 erkennen oder dort ergänzen.
+                                  {uiLanguage === 'en'
+                                    ? 'No chord symbols — detect or add them in Step 12.'
+                                    : 'Keine Akkordsymbole — in Schritt 12 erkennen oder dort ergänzen.'}
                                 </span>
                               ) : (
                                 list.map((h) => (
@@ -10899,13 +12206,13 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 {toolMode === 'add' && (
                   <div className="bg-violet-50/80 border border-violet-200 rounded-lg p-3 space-y-2.5">
                     <span className="block font-semibold text-violet-950">
-                      + Eingabe-Werkzeug
+                      {uiLanguage === 'en' ? '+ Input tool' : '+ Eingabe-Werkzeug'}
                     </span>
                     <div className="grid grid-cols-2 gap-1">
                       {(
                         [
-                          ['note', 'Note'],
-                          ['rest', 'Pause'],
+                          ['note', uiLanguage === 'en' ? 'Note' : 'Note'],
+                          ['rest', uiLanguage === 'en' ? 'Rest' : 'Pause'],
                         ] as const
                       ).map(([kind, label]) => (
                         <button
@@ -10927,7 +12234,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                       <div className="space-y-2">
                         <div>
                           <span className="block text-[11px] text-violet-900/80 mb-1">
-                            Notenwert:
+                            {uiLanguage === 'en' ? 'Note value:' : 'Notenwert:'}
                           </span>
                           <div className="grid grid-cols-7 gap-1">
                             {(
@@ -10960,10 +12267,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         </div>
                         <div>
                           <span className="block text-[11px] text-violet-900/80 mb-1">
-                            Stimme:
+                            {uiLanguage === 'en' ? 'Voice:' : 'Stimme:'}
                           </span>
-                          <div className="grid grid-cols-4 gap-1">
-                            {([1, 2, 3, 4] as VoiceNumber[]).map((v) => {
+                          <div className="grid grid-cols-2 gap-1">
+                            {(
+                              (session.systems.some((s) => getSystemVoiceCount(s) === 2)
+                                ? [1, 2]
+                                : [1]) as VoiceNumber[]
+                            ).map((v) => {
                               const active = stemInputPreset.voices.includes(v);
                               return (
                                 <button
@@ -10981,7 +12292,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                       : 'bg-white border-violet-200 text-violet-900 hover:bg-violet-100'
                                   }`}
                                 >
-                                  St. {v} {v % 2 === 1 ? '↑' : '↓'}
+                                  {uiLanguage === 'en' ? 'V' : 'St.'} {v} {v % 2 === 1 ? '↑' : '↓'}
                                 </button>
                               );
                             })}
@@ -10992,7 +12303,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                       <div className="space-y-2">
                         <div>
                           <span className="block text-[11px] text-violet-900/80 mb-1">
-                            Pausenwert:
+                            {uiLanguage === 'en' ? 'Rest value:' : 'Pausenwert:'}
                           </span>
                           <div className="grid grid-cols-7 gap-1">
                             {(
@@ -11037,12 +12348,16 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                   : 'bg-white border-violet-200 text-violet-900 hover:bg-violet-100'
                               }`}
                             >
-                              {d === 0 ? 'Ohne ·' : `${d}·`}
+                              {d === 0 ? (uiLanguage === 'en' ? 'None ·' : 'Ohne ·') : `${d}·`}
                             </button>
                           ))}
                         </div>
-                        <div className="grid grid-cols-4 gap-1">
-                          {([1, 2, 3, 4] as VoiceNumber[]).map((v) => {
+                        <div className="grid grid-cols-2 gap-1">
+                          {(
+                            (session.systems.some((s) => getSystemVoiceCount(s) === 2)
+                              ? [1, 2]
+                              : [1]) as VoiceNumber[]
+                          ).map((v) => {
                             const active = restInputPreset.voices.includes(v);
                             return (
                               <button
@@ -11060,7 +12375,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                     : 'bg-white border-violet-200 text-violet-900 hover:bg-violet-100'
                                 }`}
                               >
-                                St. {v}
+                                {uiLanguage === 'en' ? 'V' : 'St.'} {v}
                               </button>
                             );
                           })}
@@ -11072,7 +12387,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
 
                 <div className="space-y-1">
                   <span className="block font-medium text-slate-700">
-                    Takt-Checkliste (Klick zentriert Takt):
+                    {uiLanguage === 'en'
+                      ? 'Measure checklist (click centers measure):'
+                      : 'Takt-Checkliste (Klick zentriert Takt):'}
                   </span>
                   <div className="border border-slate-200 rounded-lg max-h-52 overflow-y-auto divide-y divide-slate-100">
                     {!measureAnalysis.hasMultiTrack
@@ -11103,7 +12420,13 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                             className="w-full px-3 py-2 flex items-center justify-between gap-2 tabular-nums hover:bg-slate-50 text-left cursor-pointer"
                           >
                             <span className="font-mono font-medium text-slate-800">
-                              {m.isPickup ? 'Auftakt' : `Takt ${m.measureNumber}`}
+                              {m.isPickup
+                                ? uiLanguage === 'en'
+                                  ? 'Pickup'
+                                  : 'Auftakt'
+                                : uiLanguage === 'en'
+                                  ? `Measure ${m.measureNumber}`
+                                  : `Takt ${m.measureNumber}`}
                             </span>
                             <span
                               className={`font-medium ${
@@ -11111,9 +12434,11 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                               }`}
                             >
                               {m.hasVoice2
-                                ? `St.1: ${m.voice1Beats}/${m.expectedBeats ?? measureAnalysis.expectedBeats} · St.2: ${m.voice2Beats}/${m.expectedBeats ?? measureAnalysis.expectedBeats}`
+                                ? `${uiLanguage === 'en' ? 'V' : 'St.'}1: ${m.voice1Beats}/${m.expectedBeats ?? measureAnalysis.expectedBeats} · ${uiLanguage === 'en' ? 'V' : 'St.'}2: ${m.voice2Beats}/${m.expectedBeats ?? measureAnalysis.expectedBeats}`
                                 : m.isPickup
-                                  ? `${m.voice1Beats} / ${m.expectedBeats ?? measureAnalysis.expectedBeats} (Auftakt)`
+                                  ? uiLanguage === 'en'
+                                    ? `${m.voice1Beats} / ${m.expectedBeats ?? measureAnalysis.expectedBeats} (pickup)`
+                                    : `${m.voice1Beats} / ${m.expectedBeats ?? measureAnalysis.expectedBeats} (Auftakt)`
                                   : `${m.voice1Beats} / ${m.expectedBeats ?? measureAnalysis.expectedBeats}`}
                             </span>
                           </button>
@@ -11180,9 +12505,16 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                   className="w-full flex items-center justify-between gap-2 text-left hover:bg-slate-50 rounded px-1 py-0.5 cursor-pointer"
                                 >
                                   <span className="font-mono font-semibold text-slate-800">
-                                    {g.isPickup ? 'Auftakt' : `Takt ${g.measureNumber}`}{' '}
+                                    {g.isPickup
+                                      ? uiLanguage === 'en'
+                                        ? 'Pickup'
+                                        : 'Auftakt'
+                                      : uiLanguage === 'en'
+                                        ? `Measure ${g.measureNumber}`
+                                        : `Takt ${g.measureNumber}`}{' '}
                                     <span className="text-[11px] font-normal text-slate-500">
-                                      (A{g.accoladeIndex} · {g.cells.length} Spuren)
+                                      (A{g.accoladeIndex} · {g.cells.length}{' '}
+                                      {uiLanguage === 'en' ? 'staves' : 'Spuren'})
                                     </span>
                                   </span>
                                   <span
@@ -11200,10 +12532,12 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                     <button
                                       key={`${g.key}-${c.systemId}`}
                                       type="button"
-                                      title={`${c.partName || `Spur ${c.trackIndex}`}: ${
+                                      title={`${c.partName || (uiLanguage === 'en' ? `Track ${c.trackIndex}` : `Spur ${c.trackIndex}`)}: ${
                                         c.missingSegment
-                                          ? 'Fehlender Taktstrich'
-                                          : `${c.voice1Beats}/${c.expectedBeats ?? measureAnalysis.expectedBeats} Schläge`
+                                          ? uiLanguage === 'en'
+                                            ? 'Missing barline'
+                                            : 'Fehlender Taktstrich'
+                                          : `${c.voice1Beats}/${c.expectedBeats ?? measureAnalysis.expectedBeats} ${uiLanguage === 'en' ? 'beats' : 'Schläge'}`
                                       }`}
                                       onClick={() => {
                                         focusPoint(c.midX, c.badgeY + 40);
@@ -11250,21 +12584,27 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2.5">
                     <div className="font-semibold text-slate-800">
                       {selectedNoteheads.length > 0 && selectedRests.length > 0
-                        ? `${selectedNoteheads.length} Noten & ${selectedRests.length} Pausen ausgewählt`
+                        ? uiLanguage === 'en'
+                          ? `${selectedNoteheads.length} notes & ${selectedRests.length} rests selected`
+                          : `${selectedNoteheads.length} Noten & ${selectedRests.length} Pausen ausgewählt`
                         : selectedNoteheads.length === 1 && selectedNotehead
-                          ? `Note: ${formatPitchLabel(selectedNotehead.finalPitch)} · ${NOTE_TYPE_DE[selectedNotehead.noteType]}${selectedNotehead.dots > 0 ? '.'.repeat(selectedNotehead.dots) : ''}`
+                          ? `${uiLanguage === 'en' ? 'Note' : 'Note'}: ${formatPitchLabel(selectedNotehead.finalPitch)} · ${NOTE_TYPE_DE[selectedNotehead.noteType]}${selectedNotehead.dots > 0 ? '.'.repeat(selectedNotehead.dots) : ''}`
                           : selectedNoteheads.length > 1
-                            ? `${selectedNoteheads.length} Notenköpfe ausgewählt`
+                            ? uiLanguage === 'en'
+                              ? `${selectedNoteheads.length} noteheads selected`
+                              : `${selectedNoteheads.length} Notenköpfe ausgewählt`
                             : selectedRest
-                              ? `Pause: ${NOTE_TYPE_DE[selectedRest.restType]}${selectedRest.dots > 0 ? '.'.repeat(selectedRest.dots) : ''}`
-                              : `${selectedRests.length} Pausen ausgewählt`}
+                              ? `${uiLanguage === 'en' ? 'Rest' : 'Pause'}: ${NOTE_TYPE_DE[selectedRest.restType]}${selectedRest.dots > 0 ? '.'.repeat(selectedRest.dots) : ''}`
+                              : uiLanguage === 'en'
+                                ? `${selectedRests.length} rests selected`
+                                : `${selectedRests.length} Pausen ausgewählt`}
                     </div>
 
                     {!isCurrentLocked && (
                       <div className="space-y-2.5">
                         {selectedNoteheads.length > 0 && selectedRests.length === 0 ? (
                           <>
-                            {selectedNoteBeams.length > 0 && (
+                            {false && selectedNoteBeams.length > 0 && (
                               <div className="bg-emerald-50/80 border border-emerald-200 rounded-lg p-2.5 space-y-2">
                                 <div className="text-[11px] font-medium text-emerald-950">
                                   {selectedNoteBeams.length === 1
@@ -11289,7 +12629,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                             )}
 
                             <div>
-                              <span className="block text-slate-600 mb-1">Notenwert:</span>
+                              <span className="block text-slate-600 mb-1">
+                                {uiLanguage === 'en' ? 'Note value:' : 'Notenwert:'}
+                              </span>
                               <div className="grid grid-cols-7 gap-1">
                                 {(
                                   [
@@ -11318,34 +12660,21 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                               </div>
                             </div>
 
-                            {selectedNoteheads.length >= 2 && (
-                              <div>
-                                <span className="block text-slate-600 mb-1">
-                                  Auswahl mit Notenbalken verbinden:
-                                </span>
-                                <div className="grid grid-cols-2 gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => beamSelectedNoteheads(1)}
-                                    className="py-1 px-2 rounded border border-slate-300 bg-white hover:bg-emerald-50 hover:border-emerald-600 text-slate-800 text-center cursor-pointer"
-                                  >
-                                    Balken 1/8
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => beamSelectedNoteheads(2)}
-                                    className="py-1 px-2 rounded border border-slate-300 bg-white hover:bg-emerald-50 hover:border-emerald-600 text-slate-800 text-center cursor-pointer"
-                                  >
-                                    Balken 1/16
-                                  </button>
-                                </div>
-                              </div>
-                            )}
-
                             <div>
-                              <span className="block text-slate-600 mb-1">Stimme:</span>
-                              <div className="grid grid-cols-4 gap-1">
-                                {([1, 2, 3, 4] as VoiceNumber[]).map((v) => {
+                              <span className="block text-slate-600 mb-1">
+                                {uiLanguage === 'en' ? 'Voice:' : 'Stimme:'}
+                              </span>
+                              <div className="grid grid-cols-2 gap-1">
+                                {(
+                                  (selectedNoteheads.some(
+                                    (nh) =>
+                                      getSystemVoiceCount(
+                                        session.systems.find((s) => s.id === nh.systemId)
+                                      ) === 2
+                                  )
+                                    ? [1, 2]
+                                    : [1]) as VoiceNumber[]
+                                ).map((v) => {
                                   const allActive = selectedNoteheads.every((n) =>
                                     getNoteheadVoices(n).includes(v)
                                   );
@@ -11373,21 +12702,25 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                 })}
                               </div>
                               <p className="text-[11px] text-slate-500 mt-1">
-                                Stimme 1 &amp; 3: Hals ↑ · Stimme 2 &amp; 4: Hals ↓ (mehrfach aktivierbar)
+                                {uiLanguage === 'en'
+                                  ? 'Single-voice staves allow Voice 1 only (automatic stem direction).'
+                                  : 'Bei einstimmigen Zeilen ist nur Stimme 1 verfügbar (automatische Halsrichtung).'}
                               </p>
                             </div>
 
                             {selectedNoteheads.some((n) => n.stemDirection !== 'none') && (
                               <div>
                                 <span className="block text-slate-600 mb-1">
-                                  Halsseite am Notenkopf (Akkord-Sekunden):
+                                  {uiLanguage === 'en'
+                                    ? 'Stem side on notehead (chord seconds):'
+                                    : 'Halsseite am Notenkopf (Akkord-Sekunden):'}
                                 </span>
                                 <div className="grid grid-cols-3 gap-1">
                                   {(
                                     [
-                                      ['auto', 'Standard'],
-                                      ['left', 'Links'],
-                                      ['right', 'Rechts'],
+                                      ['auto', uiLanguage === 'en' ? 'Default' : 'Standard'],
+                                      ['left', uiLanguage === 'en' ? 'Left' : 'Links'],
+                                      ['right', uiLanguage === 'en' ? 'Right' : 'Rechts'],
                                     ] as const
                                   ).map(([side, label]) => {
                                     const isActiveSide = selectedNoteheads.every((n) => {
@@ -11417,7 +12750,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                             )}
 
                             <div>
-                              <span className="block text-slate-600 mb-1">Punktierung:</span>
+                              <span className="block text-slate-600 mb-1">
+                                {uiLanguage === 'en' ? 'Augmentation dot:' : 'Punktierung:'}
+                              </span>
                               <div className="grid grid-cols-3 gap-1">
                                 {([0, 1, 2] as const).map((d) => (
                                   <button
@@ -11438,9 +12773,20 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                           </>
                         ) : (
                           <div>
-                            <span className="block text-slate-600 mb-1">Stimme:</span>
-                            <div className="grid grid-cols-4 gap-1">
-                              {([1, 2, 3, 4] as VoiceNumber[]).map((v) => {
+                            <span className="block text-slate-600 mb-1">
+                              {uiLanguage === 'en' ? 'Voice:' : 'Stimme:'}
+                            </span>
+                            <div className="grid grid-cols-2 gap-1">
+                              {(
+                                ([...selectedNoteheads, ...selectedRests].some(
+                                  (el) =>
+                                    getSystemVoiceCount(
+                                      session.systems.find((s) => s.id === el.systemId)
+                                    ) === 2
+                                )
+                                  ? [1, 2]
+                                  : [1]) as VoiceNumber[]
+                              ).map((v) => {
                                 const allActive =
                                   (selectedNoteheads.length === 0 ||
                                     selectedNoteheads.every((n) =>
@@ -11484,7 +12830,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                               })}
                             </div>
                             <p className="text-[11px] text-slate-500 mt-1">
-                              Stimme 1 &amp; 3: ↑ · Stimme 2 &amp; 4: ↓ (mehrfach aktivierbar)
+                              {uiLanguage === 'en'
+                                ? 'Single-voice staves allow Voice 1 only (enable 2 voices in Step 1).'
+                                : 'Bei einstimmigen Zeilen ist nur Stimme 1 verfügbar (2 Stimmen in Schritt 1 aktivierbar).'}
                             </p>
                           </div>
                         )}
@@ -11492,7 +12840,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         {selectedRests.length > 0 && selectedNoteheads.length === 0 && (
                           <>
                             <div>
-                              <span className="block text-slate-600 mb-1">Notenwert:</span>
+                              <span className="block text-slate-600 mb-1">
+                                {uiLanguage === 'en' ? 'Rest value:' : 'Notenwert:'}
+                              </span>
                               <div className="grid grid-cols-7 gap-1">
                                 {(
                                   [
@@ -11521,7 +12871,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                               </div>
                             </div>
                             <div>
-                              <span className="block text-slate-600 mb-1">Punktierung:</span>
+                              <span className="block text-slate-600 mb-1">
+                                {uiLanguage === 'en' ? 'Augmentation dot:' : 'Punktierung:'}
+                              </span>
                               <div className="grid grid-cols-3 gap-1">
                                 {([0, 1, 2] as const).map((d) => (
                                   <button
@@ -11545,7 +12897,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         {selectedRests.length > 0 && selectedNoteheads.length > 0 && (
                           <>
                             <div>
-                              <span className="block text-slate-600 mb-1">Notenwert:</span>
+                              <span className="block text-slate-600 mb-1">
+                                {uiLanguage === 'en' ? 'Value:' : 'Notenwert:'}
+                              </span>
                               <div className="grid grid-cols-7 gap-1">
                                 {(
                                   [
@@ -11578,7 +12932,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                               </div>
                             </div>
                             <div>
-                              <span className="block text-slate-600 mb-1">Punktierung:</span>
+                              <span className="block text-slate-600 mb-1">
+                                {uiLanguage === 'en' ? 'Augmentation dot:' : 'Punktierung:'}
+                              </span>
                               <div className="grid grid-cols-3 gap-1">
                                 {([0, 1, 2] as const).map((d) => (
                                   <button
@@ -11607,7 +12963,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   </div>
                 ) : (
                   <p className="text-slate-500">
-                    Klicke auf einen Takt in der Liste oder auf Noten/Pausen im Blatt (Strg/Shift für Mehrfachauswahl), um Stimmen oder Werte direkt anzupassen.
+                    {uiLanguage === 'en'
+                      ? 'Click a measure in the list or notes/rests on the score (Ctrl/Shift for multi-select) to adjust voices or values directly.'
+                      : 'Klicke auf einen Takt in der Liste oder auf Noten/Pausen im Blatt (Strg/Shift für Mehrfachauswahl), um Stimmen oder Werte direkt anzupassen.'}
                   </p>
                 )}
               </div>

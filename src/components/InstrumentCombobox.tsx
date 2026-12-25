@@ -6,6 +6,7 @@ import {
   INSTRUMENT_CATEGORIES,
   type InstrumentCategory,
 } from '../data/instruments.ts';
+import { useUiLanguage } from '../context/UiLanguageContext.tsx';
 
 interface ComboEntry {
   value: string;
@@ -37,10 +38,18 @@ export const InstrumentCombobox: React.FC<InstrumentComboboxProps> = ({
   ariaLabel,
   className = '',
 }) => {
+  const uiLanguage = useUiLanguage();
+  const isEn = uiLanguage === 'en';
   const isAbbrMode = mode === 'abbreviation';
   const resolvedPlaceholder =
     placeholder ??
-    (isAbbrMode ? 'Abkürzung wählen oder eingeben…' : 'Instrument wählen oder eingeben…');
+    (isAbbrMode
+      ? isEn
+        ? 'Select or enter abbreviation…'
+        : 'Abkürzung wählen oder eingeben…'
+      : isEn
+        ? 'Select or enter instrument…'
+        : 'Instrument wählen oder eingeben…');
 
   const autoId = useId();
   const inputId = id ?? `instrument-${mode}-combo-${autoId}`;
@@ -208,8 +217,16 @@ export const InstrumentCombobox: React.FC<InstrumentComboboxProps> = ({
             <button
               type="button"
               tabIndex={-1}
-              title="Eingabe leeren"
-              aria-label={isAbbrMode ? 'Abkürzung leeren' : 'Instrumentenname leeren'}
+              title={isEn ? 'Clear input' : 'Eingabe leeren'}
+              aria-label={
+                isAbbrMode
+                  ? isEn
+                    ? 'Clear abbreviation'
+                    : 'Abkürzung leeren'
+                  : isEn
+                    ? 'Clear instrument name'
+                    : 'Instrumentenname leeren'
+              }
               onMouseDown={(e) => {
                 e.preventDefault();
                 onChange('');
@@ -230,11 +247,19 @@ export const InstrumentCombobox: React.FC<InstrumentComboboxProps> = ({
             aria-label={
               isAbbrMode
                 ? isOpen
-                  ? 'Abkürzungsliste schließen'
-                  : 'Abkürzungsliste öffnen'
+                  ? isEn
+                    ? 'Close abbreviation list'
+                    : 'Abkürzungsliste schließen'
+                  : isEn
+                    ? 'Open abbreviation list'
+                    : 'Abkürzungsliste öffnen'
                 : isOpen
-                  ? 'Instrumentenliste schließen'
-                  : 'Instrumentenliste öffnen'
+                  ? isEn
+                    ? 'Close instrument list'
+                    : 'Instrumentenliste schließen'
+                  : isEn
+                    ? 'Open instrument list'
+                    : 'Instrumentenliste öffnen'
             }
             onMouseDown={(e) => {
               e.preventDefault();
@@ -269,11 +294,19 @@ export const InstrumentCombobox: React.FC<InstrumentComboboxProps> = ({
             <li className="px-2.5 py-2 text-slate-500">
               {value.trim()
                 ? isAbbrMode
-                  ? `Eigene Abkürzung „${value.trim()}“ übernehmen`
-                  : `Eigene Bezeichnung „${value.trim()}“ übernehmen`
+                  ? isEn
+                    ? `Use custom abbreviation "${value.trim()}"`
+                    : `Eigene Abkürzung „${value.trim()}“ übernehmen`
+                  : isEn
+                    ? `Use custom name "${value.trim()}"`
+                    : `Eigene Bezeichnung „${value.trim()}“ übernehmen`
                 : isAbbrMode
-                  ? 'Keine passende Abkürzung gefunden.'
-                  : 'Kein passendes Instrument gefunden.'}
+                  ? isEn
+                    ? 'No matching abbreviation found.'
+                    : 'Keine passende Abkürzung gefunden.'
+                  : isEn
+                    ? 'No matching instrument found.'
+                    : 'Kein passendes Instrument gefunden.'}
             </li>
           ) : (
             groupedOptions.map((group) => (

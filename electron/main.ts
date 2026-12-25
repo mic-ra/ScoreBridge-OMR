@@ -311,7 +311,7 @@ function createMainWindow(serverUrl: string): void {
 
   Menu.setApplicationMenu(buildAppMenu(serverOrigin));
 
-  win.webContents.on('will-navigate', (event, targetUrl) => {
+  const guardLocalNavigation = (event: { preventDefault: () => void }, targetUrl: string) => {
     try {
       const targetOrigin = new URL(targetUrl).origin;
       if (targetOrigin === serverOrigin) return;
@@ -319,6 +319,12 @@ function createMainWindow(serverUrl: string): void {
       // Invalid URL
     }
     event.preventDefault();
+  };
+
+  win.webContents.on('will-navigate', guardLocalNavigation);
+  win.webContents.on('will-redirect', guardLocalNavigation);
+  win.webContents.session.setPermissionRequestHandler((_wc, _permission, callback) => {
+    callback(false);
   });
 
   win.webContents.setWindowOpenHandler(({ url }) => {

@@ -144,7 +144,7 @@ function isSafeMuseScoreExecutable(candidate: unknown): candidate is string {
   if (typeof candidate !== 'string') return false;
   const trimmed = candidate.trim();
   if (!trimmed || trimmed.length > 512) return false;
-  if (/[\x00-\x1f\x7f"&|;<>`$(){}\[\]\r\n]/.test(trimmed)) return false;
+  if (/[\x00-\x1f\x7f"&|;<>`${}\[\]\r\n]/.test(trimmed)) return false;
   if (!path.isAbsolute(trimmed)) return false;
   const normalized = trimmed.replace(/\\/g, '/').toLowerCase();
   if (/(?:^|\/)(downloads|temp|tmp)(?:\/|$)/i.test(normalized)) return false;
@@ -213,7 +213,17 @@ function readRuntimeConfig(): RuntimeDesktopConfig {
         config.musescorePath = parsed.musescorePath.trim();
       }
       if (typeof parsed.tessdataDir === 'string' && parsed.tessdataDir.trim()) {
-        config.tessdataDir = path.resolve(parsed.tessdataDir.trim());
+        const candidateTessDir = path.resolve(parsed.tessdataDir.trim());
+        if (!/[\x00-\x1f\x7f]/.test(candidateTessDir)) {
+          try {
+            const st = fs.lstatSync(candidateTessDir);
+            if (!st.isSymbolicLink() && st.isDirectory()) {
+              config.tessdataDir = candidateTessDir;
+            }
+          } catch {
+            // Ignore missing or unreadable custom tessdataDir
+          }
+        }
       }
       if (typeof parsed.autoCheckUpdates === 'boolean') {
         config.autoCheckUpdates = parsed.autoCheckUpdates;
@@ -350,6 +360,20 @@ function decodeValidatedImageBase64(fileBase64: unknown, mimeType: unknown): {
   return { buffer, mimeType: normalizedMime };
 }
 
+function resolveValidatedFallbackImage(body: { fileBase64?: unknown; mimeType?: unknown }): {
+  fileBase64?: string;
+  mimeType?: string;
+} {
+  if (typeof body.fileBase64 !== 'string' || !body.fileBase64.trim()) {
+    return {};
+  }
+  const validated = decodeValidatedImageBase64(body.fileBase64, body.mimeType);
+  return {
+    fileBase64: validated.buffer.toString('base64'),
+    mimeType: validated.mimeType,
+  };
+}
+
 async function startServer() {
   if (IS_CHECK_MODE) {
     const runtimeCfg = readRuntimeConfig();
@@ -381,14 +405,26 @@ async function startServer() {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'same-origin');
     if (IS_DESKTOP_MODE) {
+      res.setHeader(
+        'Content-Security-Policy',
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' http://127.0.0.1:*; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+      );
       const host = String(req.headers.host || '');
       if (host && !/^(127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(host)) {
         res.status(403).json({ error: 'Ungültiger Host-Header.' });
         return;
       }
+      const origin = req.headers.origin;
+      const secFetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+      if (req.path.startsWith('/api/') && secFetchSite === 'cross-site') {
+        res.status(403).json({ error: 'Cross-Site-Zugriff im lokalen Desktop-Modus blockiert.' });
+        return;
+      }
       if (req.method !== 'GET' && req.method !== 'HEAD') {
-        const origin = req.headers.origin;
-        if (origin && !/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(origin)) {
+        if (
+          secFetchSite === 'cross-site' ||
+          (origin && !/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(origin))
+        ) {
           res.status(403).json({ error: 'Cross-Origin-Zugriff im lokalen Desktop-Modus blockiert.' });
           return;
         }
@@ -543,6 +579,9 @@ async function startServer() {
         stdio: 'ignore',
         windowsHide: false,
       });
+      child.on('error', (spawnErr) => {
+        console.warn('[musescore] Fehler beim Starten:', spawnErr);
+      });
       child.unref();
 
       res.json({
@@ -643,11 +682,12 @@ async function startServer() {
         return;
       }
 
+      const fallbackImg = resolveValidatedFallbackImage(body);
       const cached = getOrCreateGuidedCachedSession({
         sessionId: body.sessionId,
-        fileBase64: body.fileBase64,
-        mimeType: body.mimeType,
-        filename: body.filename,
+        fileBase64: fallbackImg.fileBase64,
+        mimeType: fallbackImg.mimeType,
+        filename: sanitizeDisplayFilename(body.filename),
       });
 
       const updatedSystems = await detectInstrumentNamesForSystems(
@@ -716,28 +756,14 @@ async function startServer() {
       const notationMode: ChordNotationMode =
         body.notationMode === 'de' || body.notationMode === 'en' ? body.notationMode : 'auto';
 
-      const sanitizedBands: Record<string, { topY: number; bottomY: number }> = Object.create(null);
-      if (body.searchBands && typeof body.searchBands === 'object') {
-        for (const [sysId, rawBand] of Object.entries(body.searchBands)) {
-          if (UNSAFE_OBJECT_KEYS.has(sysId)) continue;
-          if (
-            rawBand &&
-            typeof rawBand.topY === 'number' &&
-            typeof rawBand.bottomY === 'number' &&
-            Number.isFinite(rawBand.topY) &&
-            Number.isFinite(rawBand.bottomY) &&
-            rawBand.bottomY > rawBand.topY + 6
-          ) {
-            sanitizedBands[sysId] = { topY: rawBand.topY, bottomY: rawBand.bottomY };
-          }
-        }
-      }
+      const sanitizedBands = sanitizeChordSearchBandsPayload(body.searchBands);
 
+      const fallbackImg = resolveValidatedFallbackImage(body);
       const cached = getOrCreateGuidedCachedSession({
         sessionId: body.sessionId,
-        fileBase64: body.fileBase64,
-        mimeType: body.mimeType,
-        filename: body.filename,
+        fileBase64: fallbackImg.fileBase64,
+        mimeType: fallbackImg.mimeType,
+        filename: sanitizeDisplayFilename(body.filename),
       });
 
       const result = await detectChordSymbolsForSystems(
@@ -753,7 +779,7 @@ async function startServer() {
           timeSignatures: Array.isArray(body.timeSignatures) ? body.timeSignatures : undefined,
           noteheads: Array.isArray(body.noteheads) ? body.noteheads : [],
           rests: Array.isArray(body.rests) ? body.rests : [],
-          searchBands: Object.keys(sanitizedBands).length > 0 ? sanitizedBands : undefined,
+          searchBands: sanitizedBands,
         }
       );
 
@@ -771,6 +797,25 @@ async function startServer() {
     }
   });
 
+  function sanitizeChordSearchBandsPayload(rawBands: unknown): Record<string, { topY: number; bottomY: number }> | undefined {
+    if (!rawBands || typeof rawBands !== 'object') return undefined;
+    const sanitized: Record<string, { topY: number; bottomY: number }> = Object.create(null);
+    for (const [sysId, rawBand] of Object.entries(rawBands as Record<string, any>)) {
+      if (UNSAFE_OBJECT_KEYS.has(sysId)) continue;
+      if (
+        rawBand &&
+        typeof rawBand.topY === 'number' &&
+        typeof rawBand.bottomY === 'number' &&
+        Number.isFinite(rawBand.topY) &&
+        Number.isFinite(rawBand.bottomY) &&
+        rawBand.bottomY > rawBand.topY + 6
+      ) {
+        sanitized[sysId] = { topY: rawBand.topY, bottomY: rawBand.bottomY };
+      }
+    }
+    return Object.keys(sanitized).length > 0 ? sanitized : undefined;
+  }
+
   function sanitizeLyricSearchBandsPayload(rawBands: unknown) {
     const sanitized: Record<string, { topY: number; bottomY: number; rows?: any[] }> = Object.create(null);
     if (rawBands && typeof rawBands === 'object') {
@@ -785,13 +830,44 @@ async function startServer() {
           rawBand.bottomY > rawBand.topY + 6
         ) {
           const rows = Array.isArray(rawBand.rows)
-            ? rawBand.rows.filter(
-                (r: any) =>
-                  r &&
-                  typeof r.yTop === 'number' &&
-                  typeof r.yBottom === 'number' &&
-                  r.yBottom > r.yTop + 4
-              )
+            ? rawBand.rows
+                .slice(0, 64)
+                .filter(
+                  (r: any) =>
+                    r &&
+                    typeof r.yTop === 'number' &&
+                    typeof r.yBottom === 'number' &&
+                    Number.isFinite(r.yTop) &&
+                    Number.isFinite(r.yBottom) &&
+                    r.yBottom > r.yTop + 4
+                )
+                .map((r: any, idx: number) => ({
+                  id:
+                    typeof r.id === 'string' && !UNSAFE_OBJECT_KEYS.has(r.id)
+                      ? r.id.slice(0, 80)
+                      : `lrow-${idx + 1}`,
+                  systemId:
+                    typeof r.systemId === 'string' && !UNSAFE_OBJECT_KEYS.has(r.systemId)
+                      ? r.systemId.slice(0, 80)
+                      : sysId,
+                  yTop: r.yTop,
+                  yBottom: r.yBottom,
+                  verses: Array.isArray(r.verses)
+                    ? r.verses
+                        .filter((v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 20)
+                        .slice(0, 16)
+                    : [1],
+                  ...(Array.isArray(r.repeats)
+                    ? {
+                        repeats: r.repeats
+                          .filter((rep: unknown) => typeof rep === 'number' && Number.isInteger(rep) && rep >= 1 && rep <= 16)
+                          .slice(0, 16),
+                      }
+                    : {}),
+                  ...(typeof r.label === 'string' && r.label.trim()
+                    ? { label: r.label.trim().slice(0, 64) }
+                    : {}),
+                }))
             : undefined;
           sanitized[sysId] = {
             topY: rawBand.topY,
@@ -826,11 +902,13 @@ async function startServer() {
       }
 
       const sanitizedBands = sanitizeLyricSearchBandsPayload(body.searchBands);
+      const sanitizedChordBands = sanitizeChordSearchBandsPayload(body.chordSearchBands);
+      const fallbackImg = resolveValidatedFallbackImage(body);
       const cached = getOrCreateGuidedCachedSession({
         sessionId: body.sessionId,
-        fileBase64: body.fileBase64,
-        mimeType: body.mimeType,
-        filename: body.filename,
+        fileBase64: fallbackImg.fileBase64,
+        mimeType: fallbackImg.mimeType,
+        filename: sanitizeDisplayFilename(body.filename),
       });
 
       const bodyFull = req.body as typeof body & {
@@ -859,7 +937,7 @@ async function startServer() {
           rests: Array.isArray(body.rests) ? body.rests : [],
           arcs: Array.isArray(bodyFull.arcs) ? bodyFull.arcs : [],
           harmonies: Array.isArray(body.harmonies) ? body.harmonies : [],
-          chordSearchBands: body.chordSearchBands,
+          chordSearchBands: sanitizedChordBands,
           searchBands: Object.keys(sanitizedBands).length > 0 ? sanitizedBands : undefined,
         }
       );
@@ -908,12 +986,14 @@ async function startServer() {
       }
 
       const sanitizedBands = sanitizeLyricSearchBandsPayload(body.searchBands);
+      const sanitizedChordBands = sanitizeChordSearchBandsPayload(body.chordSearchBands);
+      const fallbackImg = resolveValidatedFallbackImage(body);
 
       const cached = getOrCreateGuidedCachedSession({
         sessionId: body.sessionId,
-        fileBase64: body.fileBase64,
-        mimeType: body.mimeType,
-        filename: body.filename,
+        fileBase64: fallbackImg.fileBase64,
+        mimeType: fallbackImg.mimeType,
+        filename: sanitizeDisplayFilename(body.filename),
       });
 
       const bodyFull = body as typeof body & {
@@ -938,7 +1018,7 @@ async function startServer() {
           rests: Array.isArray(body.rests) ? body.rests : [],
           arcs: Array.isArray(bodyFull.arcs) ? bodyFull.arcs : [],
           harmonies: Array.isArray(body.harmonies) ? body.harmonies : [],
-          chordSearchBands: body.chordSearchBands,
+          chordSearchBands: sanitizedChordBands,
           searchBands: Object.keys(sanitizedBands).length > 0 ? sanitizedBands : undefined,
           language:
             body.language === 'deu' || body.language === 'eng' || body.language === 'deu+eng'
@@ -987,23 +1067,25 @@ async function startServer() {
         return;
       }
 
+      const fallbackImg = resolveValidatedFallbackImage(body);
+
       const patch = runGuidedStepDetection({
         sessionId: body.sessionId,
-        fileBase64: body.fileBase64,
-        mimeType: body.mimeType,
-        filename: body.filename,
+        fileBase64: fallbackImg.fileBase64,
+        mimeType: fallbackImg.mimeType,
+        filename: sanitizeDisplayFilename(body.filename),
         targetStep: body.targetStep,
-        systems: body.systems ?? [],
-        barlines: body.barlines ?? [],
-        noteheads: body.noteheads ?? [],
-        beams: body.beams ?? [],
-        rests: body.rests ?? [],
-        arcs: body.arcs ?? [],
-        clefs: body.clefs ?? [],
-        keyFifths: body.keyFifths ?? 0,
-        keyBoxes: body.keyBoxes ?? [],
+        systems: Array.isArray(body.systems) ? body.systems : [],
+        barlines: Array.isArray(body.barlines) ? body.barlines : [],
+        noteheads: Array.isArray(body.noteheads) ? body.noteheads : [],
+        beams: Array.isArray(body.beams) ? body.beams : [],
+        rests: Array.isArray(body.rests) ? body.rests : [],
+        arcs: Array.isArray(body.arcs) ? body.arcs : [],
+        clefs: Array.isArray(body.clefs) ? body.clefs : [],
+        keyFifths: typeof body.keyFifths === 'number' && Number.isFinite(body.keyFifths) ? body.keyFifths : 0,
+        keyBoxes: Array.isArray(body.keyBoxes) ? body.keyBoxes : [],
         timeSignature: body.timeSignature,
-        timeSignatures: body.timeSignatures,
+        timeSignatures: Array.isArray(body.timeSignatures) ? body.timeSignatures : undefined,
       });
 
       res.json(patch);
@@ -1012,6 +1094,10 @@ async function startServer() {
         err instanceof Error ? err.message : 'Fehler bei der Schritt-Erkennung.';
       res.status(422).json({ error: message });
     }
+  });
+
+  app.all('/api/*', (_req, res) => {
+    res.status(404).json({ error: 'API-Endpunkt nicht gefunden.' });
   });
 
   const distDir = path.resolve(APP_DIR, 'dist');

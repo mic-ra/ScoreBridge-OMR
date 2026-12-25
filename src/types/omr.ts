@@ -23,6 +23,7 @@ export interface OmrLyric {
   syllabic: LyricSyllabic;
   text: string;
   extend?: boolean;
+  extendType?: 'start' | 'continue' | 'stop';
 }
 
 export interface OmrNote {
@@ -157,6 +158,9 @@ export interface GuidedStaffSystem {
   midiProgram?: number;
   staffGroupType?: StaffGroupType;
   grandStaffGroupId?: string;
+  voiceCount?: 1 | 2;
+  chordsEnabled?: boolean;
+  lyricsEnabled?: boolean;
 }
 
 export interface GuidedBarline {
@@ -245,6 +249,7 @@ export interface GuidedTimeSignature {
   x: number;
   yTop: number;
   yBottom: number;
+  width?: number;
   detectedBy: 'header-cv' | 'rhythm-fallback' | 'manual' | 'inherited';
   cleared?: boolean;
 }
@@ -317,6 +322,7 @@ export interface GuidedLyricItem {
   syllabic: LyricSyllabic;
   text: string;
   extend?: boolean;
+  isExtendContinuation?: boolean;
   anchorNoteId?: string;
   confidence?: number;
   source: 'ocr' | 'manual';

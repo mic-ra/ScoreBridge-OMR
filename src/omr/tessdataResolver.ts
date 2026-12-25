@@ -64,11 +64,44 @@ function getModuleRoots(): string[] {
 
 function isRegularExistingFile(filePath: string): boolean {
   try {
-    const stat = fs.statSync(filePath);
-    return stat.isFile() && stat.size > 0;
+    const lstat = fs.lstatSync(filePath);
+    if (lstat.isSymbolicLink() || !lstat.isFile()) return false;
+    return lstat.size > 0;
   } catch {
     return false;
   }
+}
+
+function resolvePrivateCombinedTessdataDir(): string {
+  const dataDir = process.env.SCOREBRIDGE_DATA_DIR?.trim();
+  const candidates: string[] = [];
+  if (dataDir) {
+    candidates.push(path.join(path.resolve(dataDir), 'tessdata-cache', 'deu-eng'));
+  }
+  const uidTag = typeof process.getuid === 'function' ? String(process.getuid()) : 'user';
+  candidates.push(path.join(os.tmpdir(), `scorebridge-tessdata-${uidTag}-deu-eng`));
+
+  for (const dir of candidates) {
+    try {
+      if (fs.existsSync(dir)) {
+        const lstat = fs.lstatSync(dir);
+        if (lstat.isSymbolicLink() || !lstat.isDirectory()) continue;
+        if (typeof process.getuid === 'function' && lstat.uid !== process.getuid()) continue;
+      } else {
+        fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      }
+      try {
+        fs.chmodSync(dir, 0o700);
+      } catch {
+        // Windows ACLs already scope the user directory.
+      }
+      return dir;
+    } catch {
+      // Try next candidate
+    }
+  }
+
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'scorebridge-tessdata-'));
 }
 
 export function resolveLocalSingleLangFile(lang: 'deu' | 'eng', customDir?: string): string | null {
@@ -137,14 +170,8 @@ export function resolveLocalTessdataSetup(
       return { tessLang: 'deu+eng', langPath: deuDir };
     }
 
-    // Tesseract requires combined traineddata files inside a single langPath folder.
-    const combinedDir = path.join(os.tmpdir(), 'scorebridge-tessdata-deu-eng');
-    fs.mkdirSync(combinedDir, { recursive: true, mode: 0o700 });
-    try {
-      fs.chmodSync(combinedDir, 0o700);
-    } catch {
-      // Windows ACLs already scope the user temp directory.
-    }
+    // Tesseract requires combined traineddata files inside a single private langPath folder.
+    const combinedDir = resolvePrivateCombinedTessdataDir();
     for (const [name, src] of [
       ['deu.traineddata.gz', deuFile],
       ['eng.traineddata.gz', engFile],

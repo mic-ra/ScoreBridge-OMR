@@ -22,6 +22,7 @@ import {
   type GitHubUpdateCheckResult,
 } from './utils/githubUpdateChecker.ts';
 import { UiLanguageProvider } from './context/UiLanguageContext.tsx';
+import { LanguageFlagDropdown } from './components/LanguageFlagDropdown.tsx';
 import { OmrScannerView } from './components/OmrScannerView.tsx';
 
 const FALLBACK_APP_VERSION =
@@ -307,47 +308,19 @@ export default function App() {
           </div>
 
           <div className="space-y-1.5">
-            <p className="text-xs font-medium text-slate-700 flex items-center gap-1.5">
+            <label className="text-xs font-medium text-slate-700 flex items-center gap-1.5">
               <Globe className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
               {t.languageLabel}
-            </p>
-            <div className="space-y-1">
-              {(
-                [
-                  { id: 'en', label: t.languageEnglish, isDefault: true },
-                  { id: 'de', label: t.languageGerman, isDefault: false },
-                ] as const
-              ).map((opt) => {
-                const active = uiLanguage === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={active}
-                    onClick={() => handleSelectUiLanguage(opt.id)}
-                    className={`w-full flex items-center justify-between px-3 py-2 text-xs rounded-lg border transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-blue-50 border-blue-200 text-blue-800 font-medium'
-                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2">
-                      <span>{opt.label}</span>
-                      {opt.isDefault && (
-                        <span className="text-[10px] font-medium text-slate-500">
-                          ({t.defaultBadge})
-                        </span>
-                      )}
-                    </span>
-                    {active && (
-                      <Check className="w-3.5 h-3.5 text-blue-700 shrink-0" aria-hidden="true" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="text-[11px] leading-snug text-slate-500 pt-1">
+            </label>
+            <LanguageFlagDropdown
+              value={uiLanguage}
+              onChange={handleSelectUiLanguage}
+              englishLabel={t.languageEnglish}
+              germanLabel={t.languageGerman}
+              defaultBadge={t.defaultBadge}
+              ariaLabel={t.languageLabel}
+            />
+            <p className="text-[11px] leading-snug text-slate-500 pt-0.5">
               {t.languageHint}
             </p>
           </div>

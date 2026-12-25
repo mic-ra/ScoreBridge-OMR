@@ -59,7 +59,9 @@ import {
   getRestVoice,
   getRestVoices,
   getSystemGeometryAtX,
+  getSystemVoiceCount,
   isSystemPolyphonicNotes,
+  resolveSingleVoiceStemDirection,
   staffPosToY,
   yToStaffPos,
 } from '../utils/guidedScoreBuilder.ts';
@@ -77,7 +79,7 @@ export interface LyricCellTarget {
 export type LyricCellNav = 'stay' | 'next' | 'prev' | 'up' | 'down';
 
 export interface EraseTarget {
-  kind: 'system' | 'barline' | 'notehead' | 'beam' | 'rest' | 'arc' | 'timesig' | 'lyric';
+  kind: 'system' | 'barline' | 'notehead' | 'beam' | 'rest' | 'arc' | 'timesig' | 'keybox' | 'lyric';
   id: string;
 }
 
@@ -228,6 +230,9 @@ interface GuidedOverlayCanvasProps {
   showHarmonySearchBands?: boolean;
   harmonySearchBands?: Record<string, ChordSearchBand>;
   onChangeHarmonySearchBands?: (next: Record<string, ChordSearchBand>) => void;
+  onAddHarmonyBandForSystem?: (systemId: string) => void;
+  onDeleteHarmonyBand?: (systemId: string) => void;
+  onAddKeyBoxForSystem?: (systemId: string) => void;
   isLyricsMode?: boolean;
   lyrics?: GuidedLyricItem[];
   selectedLyricId?: string | null;
@@ -242,6 +247,8 @@ interface GuidedOverlayCanvasProps {
   selectedLyricBandIds?: string[];
   onSelectLyricBand?: (systemId: string | null, opts?: SelectionModifierOpts) => void;
   onResizeLyricBandEnd?: (affectedSystemIds: string[]) => void;
+  onAddLyricBandForSystem?: (systemId: string) => void;
+  onDeleteLyricBand?: (systemId: string) => void;
   editingLyricCell?: LyricCellTarget | null;
   onStartEditLyricCell?: (cell: LyricCellTarget) => void;
   onCommitEditLyricCell?: (
@@ -364,6 +371,14 @@ type DragTarget =
       origById: Record<string, { systemId: string; x: number; padTop: number; padBottom: number }>;
       didMove: boolean;
       collapseOnNoMove?: boolean;
+    }
+  | {
+      kind: 'timesig-edge';
+      systemId: string;
+      edge: 'left' | 'right';
+      origLeft: number;
+      origRight: number;
+      didMove: boolean;
     }
   | { kind: 'draw-system'; startX: number; startY: number; currX: number; currY: number }
   | {
@@ -530,7 +545,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
   onRedo,
   canDeleteSelected = false,
   selectedDeleteCount = 0,
-  deleteSelectedLabel = 'Ausgewählte Elemente entfernen',
+  deleteSelectedLabel,
   onDeleteSelected,
   onEraseElement,
   onInteractionStart,
@@ -612,6 +627,9 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
   showHarmonySearchBands = false,
   harmonySearchBands = {},
   onChangeHarmonySearchBands,
+  onAddHarmonyBandForSystem,
+  onDeleteHarmonyBand,
+  onAddKeyBoxForSystem,
   isLyricsMode = false,
   lyrics = [],
   selectedLyricId = null,
@@ -626,6 +644,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
   selectedLyricBandIds = [],
   onSelectLyricBand,
   onResizeLyricBandEnd,
+  onAddLyricBandForSystem,
+  onDeleteLyricBand,
   editingLyricCell = null,
   onStartEditLyricCell,
   onCommitEditLyricCell,
@@ -693,6 +713,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
 
   const [inlineLyricText, setInlineLyricText] = useState('');
   const [hoveredLyricCellKey, setHoveredLyricCellKey] = useState<string | null>(null);
+  const [hoveredLyricBandId, setHoveredLyricBandId] = useState<string | null>(null);
+  const [hoveredHarmonyBandId, setHoveredHarmonyBandId] = useState<string | null>(null);
   const inlineLyricInputRef = useRef<HTMLInputElement>(null);
   const inlineLyricCommittedRef = useRef(false);
   const activeEditCellKey = editingLyricCell
@@ -781,39 +803,11 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
     [resolvedTimeSignatureEntries]
   );
 
-  const beamedUpByNoteId = React.useMemo(() => {
-    const map = new Map<string, GuidedBeam>();
-    for (const bm of beams) {
-      if (bm.stemSide === 'up') {
-        for (const id of bm.noteIds) {
-          if (!map.has(id)) map.set(id, bm);
-        }
-      }
-    }
-    return map;
-  }, [beams]);
-
-  const beamedDownByNoteId = React.useMemo(() => {
-    const map = new Map<string, GuidedBeam>();
-    for (const bm of beams) {
-      if (bm.stemSide === 'down') {
-        for (const id of bm.noteIds) {
-          if (!map.has(id)) map.set(id, bm);
-        }
-      }
-    }
-    return map;
-  }, [beams]);
-
-  const beamedUpNoteIds = React.useMemo(
-    () => new Set(beamedUpByNoteId.keys()),
-    [beamedUpByNoteId]
-  );
-
-  const beamedDownNoteIds = React.useMemo(
-    () => new Set(beamedDownByNoteId.keys()),
-    [beamedDownByNoteId]
-  );
+  // Beaming UI/rendering is intentionally removed in favor of flags (MuseScore auto-beams on import).
+  const beamedUpByNoteId = React.useMemo(() => new Map<string, GuidedBeam>(), []);
+  const beamedDownByNoteId = React.useMemo(() => new Map<string, GuidedBeam>(), []);
+  const beamedUpNoteIds = React.useMemo(() => new Set<string>(), []);
+  const beamedDownNoteIds = React.useMemo(() => new Set<string>(), []);
 
   const getArcEndpointAnchor = (
     nh: GuidedNotehead,
@@ -1163,10 +1157,13 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
 
   const findNearestSystemAtPoint = (x: number, y: number): GuidedStaffSystem | null => {
     if (isLyricsMode) {
+      const preferWithoutBand = isEditingLyricBands && toolMode === 'add';
       let best: GuidedStaffSystem | null = null;
       let bestScore = Infinity;
       for (const sys of systems) {
         if (x < sys.leftX - 24 || x > sys.rightX + 24) continue;
+        const hasBand = sys.lyricsEnabled !== false && Boolean(lyricSearchBands[sys.id]);
+        if (preferWithoutBand && hasBand) continue;
         const geom = getSystemGeometryAtX(sys, x);
         const band = lyricSearchBands[sys.id];
         const bandBottom = band
@@ -1185,6 +1182,29 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
         }
       }
       return best;
+    }
+
+    if (isEditingHarmonyBands && toolMode === 'add') {
+      let bestH: GuidedStaffSystem | null = null;
+      let bestScore = Infinity;
+      for (const sys of systems) {
+        if (x < sys.leftX - 24 || x > sys.rightX + 24) continue;
+        const hasBand = sys.chordsEnabled !== false && Boolean(harmonySearchBands[sys.id]);
+        if (hasBand) continue;
+        const geom = getSystemGeometryAtX(sys, x);
+        const minY = Math.max(0, geom.topY - geom.lineGap * 7.5);
+        const maxY = geom.bottomY + geom.lineGap * 1.5;
+        if (y < minY || y > maxY) continue;
+        const score =
+          y <= geom.topY + 4
+            ? Math.max(0, geom.topY - y) * 0.05
+            : Math.abs(y - (geom.topY + geom.bottomY) / 2);
+        if (score < bestScore) {
+          bestScore = score;
+          bestH = sys;
+        }
+      }
+      return bestH;
     }
 
     let best: GuidedStaffSystem | null = null;
@@ -1409,14 +1429,9 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
     if (isEditingLyricBands) {
       const bandIds = systems
         .filter((sys) => {
-          const g = getSystemGeometryAtX(sys, (sys.leftX + sys.rightX) / 2);
-          const staffBot = Math.max(sys.leftBottomY, sys.rightBottomY);
-          const fallbackTop = Math.round(staffBot + g.lineGap * 0.55);
-          const fallbackBot = Math.min(
-            imageHeight - 4,
-            Math.max(fallbackTop + 28, Math.round(staffBot + g.lineGap * 7.5))
-          );
-          const band = lyricSearchBands[sys.id] ?? { topY: fallbackTop, bottomY: fallbackBot };
+          if (sys.lyricsEnabled === false) return false;
+          const band = lyricSearchBands[sys.id];
+          if (!band) return false;
           return rectsIntersect(rect, {
             minX: sys.leftX,
             maxX: sys.rightX,
@@ -1697,7 +1712,14 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
     const sys = findNearestSystemAtPoint(pt.x, pt.y);
     if (!sys) return;
 
-    if (isHarmonyMode && !isEditingHarmonyBands) {
+    if (isHarmonyMode) {
+      if (isEditingHarmonyBands) {
+        if (sys.chordsEnabled === false || !harmonySearchBands[sys.id]) {
+          e.preventDefault();
+          onAddHarmonyBandForSystem?.(sys.id);
+        }
+        return;
+      }
       e.preventDefault();
       const clampedX = Math.round(Math.max(sys.leftX + 6, Math.min(sys.rightX - 6, pt.x)));
       const geom = getSystemGeometryAtX(sys, clampedX);
@@ -1711,12 +1733,21 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
     }
 
     if (isLyricsMode) {
+      if (isEditingLyricBands && (sys.lyricsEnabled === false || !lyricSearchBands[sys.id])) {
+        e.preventDefault();
+        onAddLyricBandForSystem?.(sys.id);
+      }
       return;
     }
 
     if (activeStep === 2) {
       const clampedX = Math.round(Math.max(sys.leftX + 4, Math.min(sys.rightX - 4, pt.x)));
       onAddBarlineAt(sys.id, clampedX);
+    } else if (activeStep === 4) {
+      if (!keyBoxes.some((kb) => kb.systemId === sys.id)) {
+        e.preventDefault();
+        onAddKeyBoxForSystem?.(sys.id);
+      }
     } else if (activeStep === 6 || (isControlMode && controlAddKind === 'note')) {
       const clampedX = Math.round(Math.max(sys.leftX + 6, Math.min(sys.rightX - 6, pt.x)));
       const staffPos = yToStaffPos(sys, clampedX, pt.y);
@@ -2050,6 +2081,14 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                 ...nh,
                 stemDirection,
                 stemLength,
+                ...(getSystemVoiceCount(sys) === 1
+                  ? {
+                      downStemLength: undefined,
+                      downBeamLevel: undefined,
+                      voices: [1] as VoiceNumber[],
+                      voice: 1 as const,
+                    }
+                  : {}),
                 upStemSide:
                   stemDirection === 'up' ? (nextHorizontalSide ?? nh.upStemSide) : nh.upStemSide,
                 downStemSide:
@@ -2445,6 +2484,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
       const kb = keyBoxes.find((k) => k.systemId === drag.systemId);
       if (!sys || !kb) return;
       const g = getSystemGeometryAtX(sys, sys.leftX).lineGap;
+      const minBoxW = (kb.fifths ?? keyFifths) === 0 ? 6 : 12;
       const firstBarX =
         barlines
           .filter((b) => b.systemId === sys.id && b.x > sys.leftX + g * 3)
@@ -2454,14 +2494,38 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
           if (item.systemId !== drag.systemId) return item;
           if (drag.edge === 'left') {
             const minX = Math.max(4, Math.round(sys.leftX + 4));
-            const maxX = Math.max(minX, item.endX - 12);
+            const maxX = Math.max(minX, item.endX - minBoxW);
             return { ...item, x: Math.round(Math.max(minX, Math.min(maxX, pt.x))) };
           }
-          const minEndX = item.x + 12;
+          const minEndX = item.x + minBoxW;
           const maxEndX = Math.max(minEndX, Math.round(firstBarX - 2));
           return { ...item, endX: Math.round(Math.max(minEndX, Math.min(maxEndX, pt.x))) };
         })
       );
+      if (!drag.didMove) setDrag({ ...drag, didMove: true });
+      return;
+    }
+
+    if (drag.kind === 'timesig-edge') {
+      const sys = systems.find((s) => s.id === drag.systemId);
+      if (!sys) return;
+      const minTsW = 14;
+      const nextList = resolvedTimeSignatureEntries.map(({ sysId, ts }) => {
+        if (sysId !== drag.systemId) return ts.systemId ? ts : { ...ts, systemId: sysId };
+        let left = drag.origLeft;
+        let right = drag.origRight;
+        if (drag.edge === 'left') {
+          left = Math.round(Math.max(sys.leftX + 4, Math.min(right - minTsW, pt.x)));
+        } else {
+          right = Math.round(Math.min(sys.rightX - 4, Math.max(left + minTsW, pt.x)));
+        }
+        const nextWidth = Math.max(minTsW, Math.round(right - left));
+        const nextX = Math.round((left + right) / 2);
+        return { ...ts, systemId: sysId, x: nextX, width: nextWidth };
+      });
+      const nextPrimary =
+        nextList.find((item) => !item.cleared && item.detectedBy !== 'inherited') ?? nextList[0];
+      onChangeTimeSignatures?.(nextList, nextPrimary);
       if (!drag.didMove) setDrag({ ...drag, didMove: true });
       return;
     }
@@ -2614,10 +2678,9 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
 
   const supportsEraseTool =
     !isLocked &&
-    !isEditingLyricBands &&
-    !isEditingHarmonyBands &&
     (activeStep === 1 ||
       activeStep === 2 ||
+      activeStep === 4 ||
       activeStep === 5 ||
       activeStep === 6 ||
       activeStep === 7 ||
@@ -2625,21 +2688,25 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
       activeStep === 9 ||
       activeStep === 10 ||
       activeStep === 11 ||
-      activeStep === 12);
+      activeStep === 12 ||
+      isEditingLyricBands ||
+      isEditingHarmonyBands);
 
   const supportsAddTool =
     !isLocked &&
-    !isLyricsMode &&
-    !isEditingHarmonyBands &&
+    (!isLyricsMode || isEditingLyricBands) &&
     (activeStep === 1 ||
       activeStep === 2 ||
+      activeStep === 4 ||
       activeStep === 6 ||
       activeStep === 7 ||
       activeStep === 8 ||
       activeStep === 9 ||
       activeStep === 10 ||
       activeStep === 11 ||
-      activeStep === 12);
+      activeStep === 12 ||
+      isEditingLyricBands ||
+      isEditingHarmonyBands);
 
   return (
     <div
@@ -2674,8 +2741,12 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
               <span aria-hidden="true">·</span>
               <span className="text-blue-700 font-medium whitespace-nowrap">
                 {isEditingLyricBands
-                  ? 'Shift + Ziehen: Textbereiche mehrfach auswählen'
-                  : 'Shift + Ziehen: Auswahlrahmen'}
+                  ? uiLanguage === 'de'
+                    ? 'Shift + Ziehen: Textbereiche mehrfach auswählen'
+                    : 'Shift + Drag: Multi-select lyric bands'
+                  : uiLanguage === 'de'
+                    ? 'Shift + Ziehen: Auswahlrahmen'
+                    : 'Shift + Drag: Selection box'}
               </span>
             </>
           )}
@@ -2684,8 +2755,12 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
               <span aria-hidden="true">·</span>
               <span className="text-emerald-800 font-medium whitespace-nowrap">
                 {isEditingHarmonyBands
-                  ? 'Suchbereich-Modus (Akkorde gesperrt)'
-                  : 'Suchbereich-Modus (Elemente gesperrt)'}
+                  ? uiLanguage === 'de'
+                    ? 'Suchbereich-Modus (Akkorde gesperrt)'
+                    : 'Search band mode (chords locked)'
+                  : uiLanguage === 'de'
+                    ? 'Suchbereich-Modus (Elemente gesperrt)'
+                    : 'Search band mode (items locked)'}
               </span>
             </>
           )}
@@ -2695,29 +2770,65 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
               <span className="text-red-700 font-medium inline-flex items-center gap-1 whitespace-nowrap">
                 <Eraser className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>
-                  {activeStep === 1
-                    ? 'Notenzeile anklicken, um sie zu löschen'
-                    : activeStep === 2
-                      ? 'Taktstrich anklicken, um ihn zu löschen'
-                      : activeStep === 5
-                        ? 'Taktangabe anklicken, um sie zu entfernen'
-                        : activeStep === 6
-                          ? 'Note anklicken, um sie zu löschen'
-                          : activeStep === 7
-                            ? 'Balken lösen oder Notenhals entfernen (Klick)'
-                            : activeStep === 8
-                              ? 'Notenkopf anklicken, um Punktierung zu entfernen'
-                              : activeStep === 9
-                                ? 'Pause anklicken, um sie zu löschen'
-                                : activeStep === 10
-                                  ? 'Bogen anklicken, um ihn zu löschen'
-                                  : isHarmonyMode
-                                    ? 'Akkordsymbol anklicken, um es zu löschen'
-                                    : isLyricsMode
-                                      ? 'Zelle anklicken, um Text zu leeren'
-                                      : activeStep === 11
-                                        ? 'Notenkopf anklicken, um Vorzeichen zu entfernen'
-                                        : 'Note oder Pause anklicken, um sie zu löschen'}
+                  {uiLanguage === 'de'
+                    ? activeStep === 1
+                      ? 'Notenzeile anklicken, um sie zu löschen'
+                      : activeStep === 2
+                        ? 'Taktstrich anklicken, um ihn zu löschen'
+                        : activeStep === 4
+                          ? 'Tonart-Rahmen anklicken, um ihn zu entfernen (0 Vz.)'
+                          : activeStep === 5
+                            ? 'Taktangabe anklicken, um sie zu entfernen'
+                            : activeStep === 6
+                              ? 'Note anklicken, um sie zu löschen'
+                              : activeStep === 7
+                                ? 'Notenhals entfernen (Klick)'
+                                : activeStep === 8
+                                  ? 'Notenkopf anklicken, um Punktierung zu entfernen'
+                                  : activeStep === 9
+                                    ? 'Pause anklicken, um sie zu löschen'
+                                    : activeStep === 10
+                                      ? 'Bogen anklicken, um ihn zu löschen'
+                                      : isEditingHarmonyBands
+                                        ? 'Akkord-Suchbereich anklicken, um ihn zu entfernen'
+                                        : isHarmonyMode
+                                          ? 'Akkordsymbol anklicken, um es zu löschen'
+                                          : isEditingLyricBands
+                                            ? 'Textbereich anklicken, um ihn zu entfernen'
+                                            : isLyricsMode
+                                              ? 'Zelle anklicken, um Text zu leeren'
+                                              : activeStep === 11
+                                                ? 'Notenkopf anklicken, um Vorzeichen zu entfernen'
+                                                : 'Note oder Pause anklicken, um sie zu löschen'
+                    : activeStep === 1
+                      ? 'Click a staff to delete it'
+                      : activeStep === 2
+                        ? 'Click a barline to delete it'
+                        : activeStep === 4
+                          ? 'Click a key signature box to remove it (0 acc.)'
+                          : activeStep === 5
+                            ? 'Click a time signature to remove it'
+                            : activeStep === 6
+                              ? 'Click a note to delete it'
+                              : activeStep === 7
+                                ? 'Click a notehead to remove its stem'
+                                : activeStep === 8
+                                  ? 'Click a notehead to remove dots'
+                                  : activeStep === 9
+                                    ? 'Click a rest to delete it'
+                                    : activeStep === 10
+                                      ? 'Click an arc to delete it'
+                                      : isEditingHarmonyBands
+                                        ? 'Click a chord search band to remove it'
+                                        : isHarmonyMode
+                                          ? 'Click a chord symbol to delete it'
+                                          : isEditingLyricBands
+                                            ? 'Click a lyric band to remove it'
+                                            : isLyricsMode
+                                              ? 'Click a cell to clear its text'
+                                              : activeStep === 11
+                                                ? 'Click a notehead to remove its accidental'
+                                                : 'Click a note or rest to delete it'}
                 </span>
               </span>
             </>
@@ -2726,27 +2837,61 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
             <>
               <span aria-hidden="true">·</span>
               <span className="text-violet-700 font-medium">
-                {activeStep === 1
-                  ? 'Auf Vorlage ziehen, um neue Notenzeile zu zeichnen'
-                  : activeStep === 2
-                    ? 'Auf eine Notenzeile klicken, um Taktstrich zu setzen'
-                    : activeStep === 6
-                      ? 'Auf eine Notenzeile klicken, um Note zu setzen'
-                      : activeStep === 7
-                        ? 'Auf einen Notenkopf klicken, um Notenhals anzuwenden'
-                        : activeStep === 8
-                          ? 'Auf einen Notenkopf klicken, um Punktierung anzuwenden'
-                          : activeStep === 9
-                            ? 'Auf eine Notenzeile klicken, um Pause zu setzen'
-                            : activeStep === 10
-                              ? 'Klick auf Note: Bogen zur nächsten · Ziehen: Bindebogen über mehrere Noten'
-                              : isHarmonyMode
-                                ? 'Auf Notenzeile oder Note klicken, um Akkordsymbol zu setzen (Doppelklick zum Bearbeiten)'
-                                : isControlMode
-                                  ? controlAddKind === 'rest'
-                                    ? 'Auf eine Notenzeile klicken, um Pause zu setzen'
-                                    : 'Auf eine Notenzeile klicken, um Note zu setzen'
-                                  : 'Auf einen Notenkopf klicken, um Vorzeichen anzuwenden'}
+                {uiLanguage === 'de'
+                  ? activeStep === 1
+                    ? 'Auf Vorlage ziehen, um neue Notenzeile zu zeichnen'
+                    : activeStep === 2
+                      ? 'Auf eine Notenzeile klicken, um Taktstrich zu setzen'
+                      : activeStep === 4
+                        ? 'Auf eine Notenzeile ohne Tonart-Rahmen klicken, um einen hinzuzufügen'
+                        : activeStep === 6
+                          ? 'Auf eine Notenzeile klicken, um Note zu setzen'
+                          : activeStep === 7
+                            ? 'Auf einen Notenkopf klicken, um Notenhals/Fähnchen anzuwenden'
+                            : activeStep === 8
+                              ? 'Auf einen Notenkopf klicken, um Punktierung anzuwenden'
+                              : activeStep === 9
+                                ? 'Auf eine Notenzeile klicken, um Pause zu setzen'
+                                : activeStep === 10
+                                  ? 'Klick auf Note: Bogen zur nächsten · Ziehen: Bindebogen über mehrere Noten'
+                                  : isEditingHarmonyBands
+                                    ? 'Über eine Notenzeile ohne Suchbereich klicken, um ihn hinzuzufügen'
+                                    : isHarmonyMode
+                                      ? 'Auf Notenzeile oder Note klicken, um Akkordsymbol zu setzen (Doppelklick zum Bearbeiten)'
+                                      : isEditingLyricBands
+                                        ? 'Auf eine Notenzeile ohne Textbereich klicken, um einen Textbereich hinzuzufügen'
+                                        : isControlMode
+                                          ? controlAddKind === 'rest'
+                                            ? 'Auf eine Notenzeile klicken, um Pause zu setzen'
+                                            : 'Auf eine Notenzeile klicken, um Note zu setzen'
+                                          : 'Auf einen Notenkopf klicken, um Vorzeichen anzuwenden'
+                  : activeStep === 1
+                    ? 'Drag on the page to draw a new staff'
+                    : activeStep === 2
+                      ? 'Click on a staff to add a barline'
+                      : activeStep === 4
+                        ? 'Click a staff without a key box to add one'
+                        : activeStep === 6
+                          ? 'Click on a staff to add a note'
+                          : activeStep === 7
+                            ? 'Click a notehead to apply stem/flag'
+                            : activeStep === 8
+                              ? 'Click a notehead to apply dot'
+                              : activeStep === 9
+                                ? 'Click on a staff to add a rest'
+                                : activeStep === 10
+                                  ? 'Click a note: arc to next · Drag: slur across notes'
+                                  : isEditingHarmonyBands
+                                    ? 'Click above a staff without a search band to add one'
+                                    : isHarmonyMode
+                                      ? 'Click above a staff to place a chord symbol (double-click to edit)'
+                                      : isEditingLyricBands
+                                        ? 'Click below a staff without a lyric band to add one'
+                                        : isControlMode
+                                          ? controlAddKind === 'rest'
+                                            ? 'Click on a staff to add a rest'
+                                            : 'Click on a staff to add a note'
+                                          : 'Click a notehead to apply an accidental'}
               </span>
             </>
           )}
@@ -2924,29 +3069,65 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                 onClick={() => onChangeToolMode('add')}
                 aria-pressed={toolMode === 'add'}
                 title={
-                  activeStep === 1
-                    ? 'Zeile zeichnen'
-                    : activeStep === 2
-                      ? 'Taktstrich setzen'
-                      : activeStep === 6
-                        ? 'Note ergänzen'
-                        : activeStep === 7
-                          ? 'Notenhals auf Klick zuweisen'
-                          : activeStep === 8
-                            ? 'Punktierung auf Klick zuweisen'
-                            : activeStep === 9
-                              ? 'Pause ergänzen'
-                              : activeStep === 10
-                                ? 'Bogen zwischen zwei Noten setzen'
-                                : isHarmonyMode
-                                  ? 'Akkordsymbol setzen'
-                                  : isLyricsMode
-                                    ? 'Silbe setzen'
-                                    : isControlMode
-                                      ? controlAddKind === 'rest'
-                                        ? 'Pause ergänzen'
-                                        : 'Note ergänzen'
-                                      : 'Vorzeichen auf Klick zuweisen'
+                  uiLanguage === 'de'
+                    ? activeStep === 1
+                      ? 'Zeile zeichnen'
+                      : activeStep === 2
+                        ? 'Taktstrich setzen'
+                        : activeStep === 4
+                          ? 'Tonart-Rahmen hinzufügen'
+                          : activeStep === 6
+                            ? 'Note ergänzen'
+                            : activeStep === 7
+                              ? 'Notenhals auf Klick zuweisen'
+                              : activeStep === 8
+                                ? 'Punktierung auf Klick zuweisen'
+                                : activeStep === 9
+                                  ? 'Pause ergänzen'
+                                  : activeStep === 10
+                                    ? 'Bogen zwischen zwei Noten setzen'
+                                    : isEditingHarmonyBands
+                                      ? 'Akkord-Suchbereich hinzufügen'
+                                      : isHarmonyMode
+                                        ? 'Akkordsymbol setzen'
+                                        : isEditingLyricBands
+                                          ? 'Textbereich hinzufügen'
+                                          : isLyricsMode
+                                            ? 'Silbe setzen'
+                                            : isControlMode
+                                              ? controlAddKind === 'rest'
+                                                ? 'Pause ergänzen'
+                                                : 'Note ergänzen'
+                                              : 'Vorzeichen auf Klick zuweisen'
+                    : activeStep === 1
+                      ? 'Draw staff'
+                      : activeStep === 2
+                        ? 'Add barline'
+                        : activeStep === 4
+                          ? 'Add key signature box'
+                          : activeStep === 6
+                            ? 'Add note'
+                            : activeStep === 7
+                              ? 'Apply stem/flag on click'
+                              : activeStep === 8
+                                ? 'Apply dot on click'
+                                : activeStep === 9
+                                  ? 'Add rest'
+                                  : activeStep === 10
+                                    ? 'Add tie/slur between two notes'
+                                    : isEditingHarmonyBands
+                                      ? 'Add chord search band'
+                                      : isHarmonyMode
+                                        ? 'Place chord symbol'
+                                        : isEditingLyricBands
+                                          ? 'Add lyric search band'
+                                          : isLyricsMode
+                                            ? 'Add syllable'
+                                            : isControlMode
+                                              ? controlAddKind === 'rest'
+                                                ? 'Add rest'
+                                                : 'Add note'
+                                              : 'Apply accidental on click'
                 }
                 aria-label={wt.inputModeAria}
                 className={`p-1 rounded cursor-pointer transition-colors ${
@@ -2964,15 +3145,37 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                 onClick={() => onChangeToolMode('erase')}
                 aria-pressed={toolMode === 'erase'}
                 title={
-                  isHarmonyMode
-                    ? 'Lösch-Werkzeug (Klick auf Akkordsymbol löscht es)'
-                    : isLyricsMode
-                      ? 'Lösch-Werkzeug (Klick auf Silbe löscht sie)'
-                      : activeStep === 8
-                        ? 'Lösch-Werkzeug (Klick auf Notenkopf entfernt Punktierung)'
-                        : activeStep === 11
-                          ? 'Lösch-Werkzeug (Klick auf Notenkopf entfernt Vorzeichen)'
-                          : 'Lösch-Werkzeug (Element anklicken zum Löschen)'
+                  uiLanguage === 'de'
+                    ? isEditingHarmonyBands
+                      ? 'Lösch-Werkzeug (Klick auf Akkord-Suchbereich entfernt ihn)'
+                      : isHarmonyMode
+                        ? 'Lösch-Werkzeug (Klick auf Akkordsymbol löscht es)'
+                        : isEditingLyricBands
+                          ? 'Lösch-Werkzeug (Klick auf Textbereich entfernt ihn)'
+                          : isLyricsMode
+                            ? 'Lösch-Werkzeug (Klick auf Silbe löscht sie)'
+                            : activeStep === 4
+                              ? 'Lösch-Werkzeug (Klick auf Tonart-Rahmen entfernt ihn, 0 Vz.)'
+                              : activeStep === 8
+                                ? 'Lösch-Werkzeug (Klick auf Notenkopf entfernt Punktierung)'
+                                : activeStep === 11
+                                  ? 'Lösch-Werkzeug (Klick auf Notenkopf entfernt Vorzeichen)'
+                                  : 'Lösch-Werkzeug (Element anklicken zum Löschen)'
+                    : isEditingHarmonyBands
+                      ? 'Eraser tool (click a chord search band to remove it)'
+                      : isHarmonyMode
+                        ? 'Eraser tool (click a chord symbol to delete it)'
+                        : isEditingLyricBands
+                          ? 'Eraser tool (click a lyric search band to remove it)'
+                          : isLyricsMode
+                            ? 'Eraser tool (click a syllable to clear it)'
+                            : activeStep === 4
+                              ? 'Eraser tool (click a key box to remove it, 0 acc.)'
+                              : activeStep === 8
+                                ? 'Eraser tool (click a notehead to remove dots)'
+                                : activeStep === 11
+                                  ? 'Eraser tool (click a notehead to remove accidental)'
+                                  : 'Eraser tool (click element to delete)'
                 }
                 aria-label={wt.eraserToolAria}
                 className={`p-1 rounded cursor-pointer transition-colors ${
@@ -3270,7 +3473,11 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                             >
                               {`A${accIdx}`}
                             </text>
-                            <title>{`Gesamte Akkolade A${accIdx} (${sortedG.length} Spuren, inkl. [ und {) auswählen & gemeinsam verschieben`}</title>
+                            <title>
+                              {uiLanguage === 'en'
+                                ? `Select & move entire accolade A${accIdx} (${sortedG.length} staves, incl. [ and {)`
+                                : `Gesamte Akkolade A${accIdx} (${sortedG.length} Spuren, inkl. [ und {) auswählen & gemeinsam verschieben`}
+                            </title>
                           </g>
                         )}
                       </g>
@@ -3320,7 +3527,11 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                             className="cursor-ew-resize"
                             onPointerDown={(e) => handleGroupPointerDown(e, sortedG)}
                           >
-                            <title>Akkoladen-Klammer: Zeilen dieser Gruppe auswählen &amp; Beginn gemeinsam verschieben</title>
+                            <title>
+                              {uiLanguage === 'en'
+                                ? 'Accolade bracket: select staves in this group & move start together'
+                                : 'Akkoladen-Klammer: Zeilen dieser Gruppe auswählen & Beginn gemeinsam verschieben'}
+                            </title>
                           </circle>
                         )}
                       </g>
@@ -3373,7 +3584,11 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                             className="cursor-ew-resize"
                             onPointerDown={(e) => handleGroupPointerDown(e, sortedG)}
                           >
-                            <title>Klavierklammer: beide Zeilen auswählen &amp; Beginn gemeinsam verschieben</title>
+                            <title>
+                              {uiLanguage === 'en'
+                                ? 'Grand staff brace: select both staves & move start together'
+                                : 'Klavierklammer: beide Zeilen auswählen & Beginn gemeinsam verschieben'}
+                            </title>
                           </circle>
                         )}
                       </g>
@@ -3930,12 +4145,26 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                 const stemColor = stemPal.stroke;
                 const dotColor = dotPal.stroke;
 
+                const isSingleVoiceSys = getSystemVoiceCount(sys) === 1;
                 const upBeamRef = beamedUpByNoteId.get(nh.id);
                 const downBeamRef = beamedDownByNoteId.get(nh.id);
-                const hasUpStem =
-                  Boolean(upBeamRef) || nh.stemDirection === 'up' || nh.stemDirection === 'both';
-                const hasDownStem =
-                  Boolean(downBeamRef) || nh.stemDirection === 'down' || nh.stemDirection === 'both';
+                const resolvedSingleDir: StemDirection =
+                  isSingleVoiceSys &&
+                  (nh.stemDirection === 'both' || (Boolean(upBeamRef) && Boolean(downBeamRef)))
+                    ? upBeamRef && !downBeamRef
+                      ? 'up'
+                      : downBeamRef && !upBeamRef
+                        ? 'down'
+                        : resolveSingleVoiceStemDirection(nh)
+                    : nh.stemDirection;
+                const hasUpStem = isSingleVoiceSys
+                  ? resolvedSingleDir === 'up' ||
+                    (Boolean(upBeamRef) && resolvedSingleDir !== 'down' && resolvedSingleDir !== 'none')
+                  : Boolean(upBeamRef) || nh.stemDirection === 'up' || nh.stemDirection === 'both';
+                const hasDownStem = isSingleVoiceSys
+                  ? resolvedSingleDir === 'down' ||
+                    (Boolean(downBeamRef) && resolvedSingleDir !== 'up' && resolvedSingleDir !== 'none')
+                  : Boolean(downBeamRef) || nh.stemDirection === 'down' || nh.stemDirection === 'both';
                 const upStemX = getNoteheadStemX(nh, 'up', g);
                 const upBeamTipY = upBeamRef
                   ? (() => {
@@ -4212,7 +4441,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                           stroke={stemColor}
                           strokeWidth={2.2 + stemPal.strokeBoost}
                         />
-                        {nh.beamLevel >= 1 && !beamedUpNoteIds.has(nh.id) && (
+                        {nh.beamLevel >= 1 && (
                           <g fill={stemColor}>
                             {Array.from({ length: nh.beamLevel }, (_, fIdx) => (
                               <path
@@ -4262,7 +4491,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                           stroke={stemColor}
                           strokeWidth={2.2 + stemPal.strokeBoost}
                         />
-                        {downBeam >= 1 && !beamedDownNoteIds.has(nh.id) && (
+                        {downBeam >= 1 && (
                           <g fill={stemColor}>
                             {Array.from({ length: downBeam }, (_, fIdx) => (
                               <path
@@ -4459,7 +4688,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                               fontWeight={700}
                               fill="#6d28d9"
                             >
-                              Balken-Start
+                              {uiLanguage === 'en' ? 'Group start' : 'Gruppen-Start'}
                             </text>
                           </g>
                         )}
@@ -4509,10 +4738,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                           };
                           const badgeLabel =
                             pType === 'whole'
-                              ? upBeamRef || downBeamRef
-                                ? '1/1 · Balken lösen'
-                                : '1/1'
-                              : `${pLabelMap[pType]} · St.${pVoices.join('+')}`;
+                              ? '1/1'
+                              : `${pLabelMap[pType]} · ${uiLanguage === 'en' ? 'V' : 'St.'}${pVoices.join('+')}`;
                           const badgeW = Math.max(36, badgeLabel.length * 5.6 + 10);
                           return (
                             <>
@@ -4778,298 +5005,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                 );
               })}
 
-            {/* OMR STEP 7+ OVERLAY: Connected Beams (Notenbalken) */}
-            {isLayerVisible(7) &&
-              beams.map((bm) => {
-                const sys = systems.find((s) => s.id === bm.systemId);
-                if (!sys) return null;
-                const g = getSystemGeometryAtX(sys, (bm.startX + bm.endX) / 2).lineGap;
-                const isSelected = activeStep === 7 && selectedBeamIds.includes(bm.id);
-                const beamVoices = bm.noteIds.flatMap((nid) => {
-                  const n = noteheads.find((nh) => nh.id === nid);
-                  return n ? getNoteheadVoices(n) : [];
-                });
-                const beamMatchesVoice =
-                  !isControlMode ||
-                  voiceFilter === 'all' ||
-                  beamVoices.includes(voiceFilter);
-                const isBeamHighlighted =
-                  isVoiceHighlightMode && beamMatchesVoice && !isSelected;
-                const pal = isBeamHighlighted
-                  ? highlightGreenPalette
-                  : getLayerPalette(7, isSelected);
-                const interactiveBeam = activeStep === 7 && !isLocked && toolMode !== 'add';
-                const secondOffsetY = bm.stemSide === 'up' ? g * 0.48 : -g * 0.48;
-                const primaryThick = Math.max(3.6, g * 0.34);
-                const secondaryThick = Math.max(3.1, g * 0.29);
-
-                return (
-                  <g
-                    key={bm.id}
-                    opacity={
-                      isVoiceFilterMode && !beamMatchesVoice
-                        ? 0.2
-                        : isBeamHighlighted
-                          ? 0.96
-                          : activeStep === 7
-                            ? 0.96
-                            : isVoiceHighlightMode
-                              ? 1
-                              : pal.opacity
-                    }
-                    className={
-                      interactiveBeam ? (isEraseMode ? 'cursor-crosshair' : 'cursor-pointer') : ''
-                    }
-                    onPointerDown={(e) => {
-                      if (!interactiveBeam) return;
-                      e.stopPropagation();
-                      if (isEraseMode) {
-                        onEraseElement?.({ kind: 'beam', id: bm.id });
-                        return;
-                      }
-                      onSelectNotehead(null);
-                      onSelectBeam?.(bm.id, {
-                        shiftKey: e.shiftKey,
-                        ctrlKey: e.ctrlKey || e.metaKey,
-                      });
-                    }}
-                  >
-                    {interactiveBeam && (
-                      <line
-                        x1={bm.startX}
-                        y1={bm.startY}
-                        x2={bm.endX}
-                        y2={bm.endY}
-                        stroke="transparent"
-                        strokeWidth={Math.max(14, g * 1.4)}
-                        pointerEvents="stroke"
-                      />
-                    )}
-                    <line
-                      x1={bm.startX}
-                      y1={bm.startY}
-                      x2={bm.endX}
-                      y2={bm.endY}
-                      stroke={pal.stroke}
-                      strokeWidth={primaryThick + (isSelected ? 0.8 : pal.strokeBoost)}
-                      strokeLinecap="butt"
-                    />
-                    {bm.beamLevel >= 2 &&
-                      Array.from({ length: bm.beamLevel - 1 }, (_, bIdx) => {
-                        const step = bm.beamLevel >= 3 ? secondOffsetY * 0.84 : secondOffsetY;
-                        const offsetY = step * (bIdx + 1);
-                        return (
-                          <line
-                            key={bIdx}
-                            x1={bm.startX}
-                            y1={bm.startY + offsetY}
-                            x2={bm.endX}
-                            y2={bm.endY + offsetY}
-                            stroke={pal.stroke}
-                            strokeWidth={secondaryThick + (isSelected ? 0.6 : pal.strokeBoost)}
-                            strokeLinecap="butt"
-                          />
-                        );
-                      })}
-                    {interactiveBeam && isSelected && (
-                      <>
-                        <circle
-                          cx={bm.startX}
-                          cy={bm.startY}
-                          r={5.2}
-                          fill="#ffffff"
-                          stroke={pal.stroke}
-                          strokeWidth={2}
-                          className="cursor-ns-resize"
-                          onPointerDown={(e) =>
-                            startHandleDrag(e, {
-                              kind: 'beam-end',
-                              beamId: bm.id,
-                              end: 'start',
-                              systemId: bm.systemId,
-                              didMove: false,
-                            })
-                          }
-                        />
-                        <circle
-                          cx={bm.endX}
-                          cy={bm.endY}
-                          r={5.2}
-                          fill="#ffffff"
-                          stroke={pal.stroke}
-                          strokeWidth={2}
-                          className="cursor-ns-resize"
-                          onPointerDown={(e) =>
-                            startHandleDrag(e, {
-                              kind: 'beam-end',
-                              beamId: bm.id,
-                              end: 'end',
-                              systemId: bm.systemId,
-                              didMove: false,
-                            })
-                          }
-                        />
-                      </>
-                    )}
-                  </g>
-                );
-              })}
-
-            {/* VIOLET (#7c3aed) LIVE BEAM PREVIEW IN OMR STEP 7 ADD BEAM MODE */}
-            {activeStep === 7 &&
-              !isLocked &&
-              toolMode === 'add' &&
-              stemAddToolKind === 'beam' &&
-              pendingBeamStartNoteId &&
-              (() => {
-                const startNh = noteheads.find((n) => n.id === pendingBeamStartNoteId);
-                if (!startNh) return null;
-                const sys = systems.find((s) => s.id === startNh.systemId);
-                if (!sys) return null;
-                const endNh =
-                  hoveredNoteheadId && hoveredNoteheadId !== startNh.id
-                    ? noteheads.find(
-                        (n) =>
-                          n.id === hoveredNoteheadId &&
-                          n.systemId === startNh.systemId &&
-                          n.fill === 'filled'
-                      )
-                    : null;
-                const g = getSystemGeometryAtX(sys, startNh.x).lineGap;
-                const sysNotes = noteheads.filter((n) => n.systemId === sys.id);
-                const isPolySys = isSystemPolyphonicNotes(sys, sysNotes);
-                const startV = getNoteheadVoice(startNh);
-
-                if (endNh) {
-                  const minX = Math.min(startNh.x, endNh.x) - g * 0.3;
-                  const maxX = Math.max(startNh.x, endNh.x) + g * 0.3;
-                  const group = sysNotes
-                    .filter((n) => {
-                      if (n.fill !== 'filled' || n.x < minX || n.x > maxX) return false;
-                      if (n.id === startNh.id || n.id === endNh.id) return true;
-                      if (!isPolySys) return true;
-                      const nv = getNoteheadVoice(n);
-                      return startV === 'both' || nv === 'both' || nv === startV;
-                    })
-                    .sort((a, b) => a.x - b.x);
-                  const side: 'up' | 'down' =
-                    beamInputPreset.stemSide !== 'auto'
-                      ? beamInputPreset.stemSide
-                      : isPolySys
-                        ? startV === 2
-                          ? 'down'
-                          : 'up'
-                        : group.filter((n) => n.stemDirection === 'down').length >
-                            group.filter((n) => n.stemDirection === 'up').length
-                          ? 'down'
-                          : group.reduce((s, n) => s + n.staffPos, 0) / Math.max(1, group.length) >= 4
-                            ? 'down'
-                            : 'up';
-                  const first = group[0];
-                  const last = group[group.length - 1];
-                  const rx = Math.max(4.5, g * 0.54);
-                  const sx0 = side === 'up' ? first.x + rx * 0.9 : first.x - rx * 0.9;
-                  const sx1 = side === 'up' ? last.x + rx * 0.9 : last.x - rx * 0.9;
-                  const offset = Math.round(g * (beamInputPreset.beamLevel === 2 ? 3.2 : 3.0));
-                  const sy0 = side === 'up' ? first.y - offset : first.y + offset;
-                  const sy1 = side === 'up' ? last.y - offset : last.y + offset;
-                  const secondOff = side === 'up' ? g * 0.48 : -g * 0.48;
-                  const midX = (sx0 + sx1) / 2;
-                  const midY = (sy0 + sy1) / 2;
-                  return (
-                    <g pointerEvents="none" opacity={0.92}>
-                      <line
-                        x1={sx0}
-                        y1={sy0}
-                        x2={sx1}
-                        y2={sy1}
-                        stroke="#7c3aed"
-                        strokeWidth={Math.max(3.6, g * 0.34)}
-                      />
-                      {beamInputPreset.beamLevel === 2 && (
-                        <line
-                          x1={sx0}
-                          y1={sy0 + secondOff}
-                          x2={sx1}
-                          y2={sy1 + secondOff}
-                          stroke="#7c3aed"
-                          strokeWidth={Math.max(3.1, g * 0.29)}
-                        />
-                      )}
-                      {group.map((gn) => {
-                        const gx = side === 'up' ? gn.x + rx * 0.9 : gn.x - rx * 0.9;
-                        const span = sx1 - sx0;
-                        const t = Math.abs(span) > 1 ? (gx - sx0) / span : 0;
-                        const gy = sy0 + (sy1 - sy0) * t;
-                        return (
-                          <line
-                            key={`prev-bm-${gn.id}`}
-                            x1={gx}
-                            y1={gn.y}
-                            x2={gx}
-                            y2={gy}
-                            stroke="#7c3aed"
-                            strokeWidth={2}
-                            strokeDasharray="3 2"
-                          />
-                        );
-                      })}
-                      <rect
-                        x={midX - 42}
-                        y={midY + (side === 'up' ? -20 : 8)}
-                        width={84}
-                        height={14}
-                        rx={3}
-                        fill="#f5f3ff"
-                        stroke="#7c3aed"
-                        strokeWidth={1}
-                      />
-                      <text
-                        x={midX}
-                        y={midY + (side === 'up' ? -10 : 18)}
-                        textAnchor="middle"
-                        fontSize={9}
-                        fontWeight={700}
-                        fill="#6d28d9"
-                      >
-                        Balken ({group.length} Noten)
-                      </text>
-                    </g>
-                  );
-                }
-
-                if (hoverPt) {
-                  const side: 'up' | 'down' =
-                    beamInputPreset.stemSide !== 'auto'
-                      ? beamInputPreset.stemSide
-                      : isPolySys
-                        ? startV === 2
-                          ? 'down'
-                          : 'up'
-                        : startNh.stemDirection === 'down'
-                          ? 'down'
-                          : 'up';
-                  const rx = Math.max(4.5, g * 0.54);
-                  const sx0 = side === 'up' ? startNh.x + rx * 0.9 : startNh.x - rx * 0.9;
-                  const sy0 =
-                    side === 'up'
-                      ? startNh.y - Math.round(g * 3)
-                      : startNh.y + Math.round(g * 3);
-                  return (
-                    <line
-                      x1={sx0}
-                      y1={sy0}
-                      x2={hoverPt.x}
-                      y2={hoverPt.y}
-                      stroke="#7c3aed"
-                      strokeWidth={3}
-                      strokeDasharray="5 3"
-                      pointerEvents="none"
-                    />
-                  );
-                }
-                return null;
-              })()}
+            {/* Connected beams intentionally removed: flags-only mode so MuseScore auto-beams on import */}
+            {/* Beaming removed: flags render individually and MusicXML exports without <beam> tags */}
 
             {/* OMR STEP 9+ OVERLAY: Rests (inkl. Pausen-Punktierungen) */}
             {isLayerVisible(9) &&
@@ -5624,9 +5561,13 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                   >
                     <title>
                       {canSelect
-                        ? `${CLEF_LABELS[c.clef] ?? c.clef} — entlang der Notenlinien verschieben`
+                        ? uiLanguage === 'en'
+                          ? `${CLEF_LABELS[c.clef] ?? c.clef} — drag along the staff`
+                          : `${CLEF_LABELS[c.clef] ?? c.clef} — entlang der Notenlinien verschieben`
                         : canSelectInControl
-                          ? `${CLEF_LABELS[c.clef] ?? c.clef} — klicken, um zum Tab „Schlüssel“ zu wechseln`
+                          ? uiLanguage === 'en'
+                            ? `${CLEF_LABELS[c.clef] ?? c.clef} — click to switch to Clefs tab`
+                            : `${CLEF_LABELS[c.clef] ?? c.clef} — klicken, um zum Tab „Schlüssel“ zu wechseln`
                           : CLEF_LABELS[c.clef] ?? c.clef}
                     </title>
                     <rect
@@ -5673,10 +5614,11 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                   (selectedKeyBoxSystemIds ?? []).includes(kb.systemId);
                 const pal = getLayerPalette(4, isSelected);
                 const canSelect = isCurr && !isLocked && toolMode === 'select';
+                const canEraseKey = isCurr && !isLocked && toolMode === 'erase';
                 const canSelectInControl =
                   isControlMode && !isLocked && toolMode === 'select';
                 const boxFifths = typeof kb.fifths === 'number' ? kb.fifths : keyFifths;
-                const boxW = Math.max(18, kb.endX - kb.x);
+                const boxW = Math.max(boxFifths === 0 ? 8 : 18, kb.endX - kb.x);
                 const boxH = Math.max(24, kb.yBottom - kb.yTop);
                 const midY = kb.yTop + boxH / 2;
                 const rightX = kb.x + boxW;
@@ -5685,13 +5627,20 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                     key={`kb-${kb.systemId}-${idx}`}
                     opacity={isCurr ? 0.96 : pal.opacity}
                     style={{
-                      cursor: canSelect
-                        ? 'ew-resize'
-                        : canSelectInControl
-                          ? 'pointer'
-                          : 'default',
+                      cursor: canEraseKey
+                        ? 'pointer'
+                        : canSelect
+                          ? 'ew-resize'
+                          : canSelectInControl
+                            ? 'pointer'
+                            : 'default',
                     }}
                     onPointerDown={(e) => {
+                      if (canEraseKey) {
+                        e.stopPropagation();
+                        onEraseElement?.({ kind: 'keybox', id: kb.systemId });
+                        return;
+                      }
                       if (canSelectInControl) {
                         e.stopPropagation();
                         onSelectHeaderKindInControl?.('key', kb.systemId);
@@ -5745,11 +5694,19 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                     }}
                   >
                     <title>
-                      {canSelect
-                        ? 'Tonart-Rahmen entlang der Notenlinien verschieben (Ränder zum Vergrößern/Verkleinern)'
-                        : canSelectInControl
-                          ? 'Tonart — klicken, um zum Tab „Tonart“ zu wechseln'
-                          : undefined}
+                      {canEraseKey
+                        ? uiLanguage === 'en'
+                          ? 'Click to remove key signature box (0 acc.)'
+                          : 'Klicken, um Tonart-Rahmen zu entfernen (0 Vz.)'
+                        : canSelect
+                          ? uiLanguage === 'en'
+                            ? 'Move key signature box along the staff (drag edges to resize)'
+                            : 'Tonart-Rahmen entlang der Notenlinien verschieben (Ränder zum Vergrößern/Verkleinern)'
+                          : canSelectInControl
+                            ? uiLanguage === 'en'
+                              ? 'Key signature — click to switch to Key tab'
+                              : 'Tonart — klicken, um zum Tab „Tonart“ zu wechseln'
+                            : undefined}
                     </title>
                     <rect
                       x={kb.x}
@@ -5761,7 +5718,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                       stroke={pal.stroke}
                       strokeWidth={isSelected ? 2.6 : isCurr ? 2 : 1.5 + pal.strokeBoost}
                       strokeDasharray={isSelected ? '4 2' : undefined}
-                      pointerEvents={canSelect || canSelectInControl ? 'all' : 'none'}
+                      pointerEvents={canSelect || canEraseKey || canSelectInControl ? 'all' : 'none'}
                     />
                     <rect
                       x={kb.x}
@@ -5770,7 +5727,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                       height={15}
                       rx={3}
                       fill={pal.solidBadge}
-                      pointerEvents={canSelect || canSelectInControl ? 'all' : 'none'}
+                      pointerEvents={canSelect || canEraseKey || canSelectInControl ? 'all' : 'none'}
                     />
                     <text
                       x={kb.x + 5}
@@ -5781,7 +5738,9 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                       pointerEvents="none"
                     >
                       {boxFifths === 0
-                        ? '0 Vz.'
+                        ? uiLanguage === 'en'
+                          ? '0 acc.'
+                          : '0 Vz.'
                         : boxFifths > 0
                           ? `${boxFifths}♯`
                           : `${Math.abs(boxFifths)}♭`}
@@ -5805,7 +5764,11 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                             })
                           }
                         >
-                          <title>Tonart-Rahmen links verschieben</title>
+                          <title>
+                            {uiLanguage === 'en'
+                              ? 'Resize left edge of key box'
+                              : 'Tonart-Rahmen links verschieben'}
+                          </title>
                         </circle>
                         <circle
                           cx={kb.x}
@@ -5833,7 +5796,11 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                             })
                           }
                         >
-                          <title>Tonart-Rahmen rechts aufziehen/verkleinern</title>
+                          <title>
+                            {uiLanguage === 'en'
+                              ? 'Resize right edge of key box'
+                              : 'Tonart-Rahmen rechts aufziehen/verkleinern'}
+                          </title>
                         </circle>
                         <circle
                           cx={rightX}
@@ -5934,43 +5901,115 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                         >
                           <title>
                             {canInteractTs
-                              ? `Taktart ${ts.beats}/${ts.beatType} — entlang der Notenlinien verschieben`
+                              ? uiLanguage === 'de'
+                                ? `Taktart ${ts.beats}/${ts.beatType} — verschiebbar, Ränder zum Anpassen der Breite`
+                                : `Time signature ${ts.beats}/${ts.beatType} — drag to move, drag handles to resize width`
                               : canSelectTsInControl
-                                ? `Taktart ${ts.beats}/${ts.beatType} — klicken, um zum Tab „Taktart“ zu wechseln`
-                                : `Taktart ${ts.beats}/${ts.beatType}`}
+                                ? uiLanguage === 'de'
+                                  ? `Taktart ${ts.beats}/${ts.beatType} — klicken, um zum Tab „Taktart“ zu wechseln`
+                                  : `Time signature ${ts.beats}/${ts.beatType} — click to switch to Time Signature tab`
+                                : `${ts.beats}/${ts.beatType}`}
                           </title>
-                          <rect
-                            x={Math.max(4, ts.x - 16)}
-                            y={ts.yTop - 4}
-                            width={34}
-                            height={Math.max(28, ts.yBottom - ts.yTop + 8)}
-                            rx={4}
-                            fill={pal.softFill}
-                            stroke={pal.stroke}
-                            strokeWidth={isSelected ? 2.6 : isCurr ? 2.2 : 1.6 + pal.strokeBoost}
-                            strokeDasharray={isSelected ? '4 2' : undefined}
-                            pointerEvents={canInteractTs || canSelectTsInControl ? 'all' : 'none'}
-                          />
-                          <rect
-                            x={Math.max(4, ts.x - 16)}
-                            y={Math.max(2, ts.yTop - 22)}
-                            width={42}
-                            height={16}
-                            rx={3}
-                            fill={pal.solidBadge}
-                            pointerEvents={canInteractTs || canSelectTsInControl ? 'all' : 'none'}
-                          />
-                          <text
-                            x={Math.max(8, ts.x - 11)}
-                            y={Math.max(13, ts.yTop - 10)}
-                            fontSize={11}
-                            fontWeight={700}
-                            fontFamily="JetBrains Mono, monospace"
-                            fill="#ffffff"
-                            pointerEvents="none"
-                          >
-                            {ts.beats}/{ts.beatType}
-                          </text>
+                          {(() => {
+                            const tsW = Math.max(14, ts.width ?? 34);
+                            const tsLeft = Math.max(4, ts.x - tsW / 2);
+                            const tsRight = tsLeft + tsW;
+                            const tsH = Math.max(28, ts.yBottom - ts.yTop + 8);
+                            const tsTop = ts.yTop - 4;
+                            const tsMidY = tsTop + tsH / 2;
+                            return (
+                              <>
+                                <rect
+                                  x={tsLeft}
+                                  y={tsTop}
+                                  width={tsW}
+                                  height={tsH}
+                                  rx={4}
+                                  fill={pal.softFill}
+                                  stroke={pal.stroke}
+                                  strokeWidth={isSelected ? 2.6 : isCurr ? 2.2 : 1.6 + pal.strokeBoost}
+                                  strokeDasharray={isSelected ? '4 2' : undefined}
+                                  pointerEvents={canInteractTs || canSelectTsInControl ? 'all' : 'none'}
+                                />
+                                <rect
+                                  x={tsLeft}
+                                  y={Math.max(2, ts.yTop - 22)}
+                                  width={42}
+                                  height={16}
+                                  rx={3}
+                                  fill={pal.solidBadge}
+                                  pointerEvents={canInteractTs || canSelectTsInControl ? 'all' : 'none'}
+                                />
+                                <text
+                                  x={tsLeft + 5}
+                                  y={Math.max(13, ts.yTop - 10)}
+                                  fontSize={11}
+                                  fontWeight={700}
+                                  fontFamily="JetBrains Mono, monospace"
+                                  fill="#ffffff"
+                                  pointerEvents="none"
+                                >
+                                  {ts.beats}/{ts.beatType}
+                                </text>
+                                {canInteractTs && toolMode === 'select' && (
+                                  <>
+                                    <circle
+                                      cx={tsLeft}
+                                      cy={tsMidY}
+                                      r={10}
+                                      fill="transparent"
+                                      className="cursor-ew-resize"
+                                      onPointerDown={(e) =>
+                                        startHandleDrag(e, {
+                                          kind: 'timesig-edge',
+                                          systemId: sysId,
+                                          edge: 'left',
+                                          origLeft: tsLeft,
+                                          origRight: tsRight,
+                                          didMove: false,
+                                        })
+                                      }
+                                    />
+                                    <circle
+                                      cx={tsLeft}
+                                      cy={tsMidY}
+                                      r={4}
+                                      fill="#ffffff"
+                                      stroke={pal.stroke}
+                                      strokeWidth={2}
+                                      pointerEvents="none"
+                                    />
+                                    <circle
+                                      cx={tsRight}
+                                      cy={tsMidY}
+                                      r={10}
+                                      fill="transparent"
+                                      className="cursor-ew-resize"
+                                      onPointerDown={(e) =>
+                                        startHandleDrag(e, {
+                                          kind: 'timesig-edge',
+                                          systemId: sysId,
+                                          edge: 'right',
+                                          origLeft: tsLeft,
+                                          origRight: tsRight,
+                                          didMove: false,
+                                        })
+                                      }
+                                    />
+                                    <circle
+                                      cx={tsRight}
+                                      cy={tsMidY}
+                                      r={4}
+                                      fill="#ffffff"
+                                      stroke={pal.stroke}
+                                      strokeWidth={2}
+                                      pointerEvents="none"
+                                    />
+                                  </>
+                                )}
+                              </>
+                            );
+                          })()}
                         </g>
                       );
                     })}
@@ -5983,13 +6022,15 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                     measureBadges.map((mb, idx) => {
                       const expB = mb.expectedBeats ?? timeSignature.beats;
                       const label = mb.missingSegment
-                        ? 'Taktstrich?'
+                        ? uiLanguage === 'en'
+                          ? 'Barline?'
+                          : 'Taktstrich?'
                         : mb.isPickup
                           ? mb.hasVoice2
-                            ? `Auft. ${mb.v1}|${mb.v2}`
-                            : `Auft. ${mb.v1}/${expB}`
+                            ? `${uiLanguage === 'en' ? 'Pkp.' : 'Auft.'} ${mb.v1}|${mb.v2}`
+                            : `${uiLanguage === 'en' ? 'Pkp.' : 'Auft.'} ${mb.v1}/${expB}`
                           : mb.hasVoice2
-                            ? `S1:${mb.v1} S2:${mb.v2}`
+                            ? `${uiLanguage === 'en' ? 'V' : 'S'}1:${mb.v1} ${uiLanguage === 'en' ? 'V' : 'S'}2:${mb.v2}`
                             : `${mb.v1}/${expB}`;
                       const bw = Math.max(36, label.length * 6.2 + 8);
                       return (
@@ -6099,7 +6140,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                 );
               }
 
-              if (activeStep === 6 || (activeStep === 12 && controlAddKind === 'note')) {
+              if (activeStep === 6 || (isControlMode && controlAddKind === 'note')) {
                 const cx = Math.round(Math.max(sys.leftX + 6, Math.min(sys.rightX - 6, hoverPt.x)));
                 const staffPos = yToStaffPos(sys, cx, hoverPt.y);
                 const cy = staffPosToY(sys, cx, staffPos);
@@ -6153,7 +6194,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                 );
               }
 
-              if (activeStep === 9 || (activeStep === 12 && controlAddKind === 'rest')) {
+              if (activeStep === 9 || (isControlMode && controlAddKind === 'rest')) {
                 const cx = Math.round(Math.max(sys.leftX + 6, Math.min(sys.rightX - 6, hoverPt.x)));
                 const geom = getSystemGeometryAtX(sys, cx);
                 const g = geom.lineGap;
@@ -6218,6 +6259,131 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                       fill="#6d28d9"
                     >
                       {tagText}
+                    </text>
+                  </g>
+                );
+              }
+
+              if (activeStep === 4) {
+                if (keyBoxes.some((kb) => kb.systemId === sys.id)) return null;
+                const g = getSystemGeometryAtX(sys, sys.leftX);
+                const clef = clefs.find((c) => c.systemId === sys.id);
+                const startX = Math.round(clef ? clef.x + (clef.width ?? g.lineGap * 2.2) + 4 : sys.leftX + g.lineGap * 2.8);
+                const w = Math.max(8, Math.round(g.lineGap * 0.7));
+                const yTop = Math.round(g.topY - g.lineGap * 0.5);
+                const yBot = Math.round(g.bottomY + g.lineGap * 0.5);
+                return (
+                  <g pointerEvents="none" opacity={0.9}>
+                    <rect
+                      x={startX}
+                      y={yTop}
+                      width={w}
+                      height={Math.max(24, yBot - yTop)}
+                      rx={3}
+                      fill="rgba(124, 58, 237, 0.16)"
+                      stroke="#7c3aed"
+                      strokeWidth={1.8}
+                      strokeDasharray="4 2"
+                    />
+                    <rect
+                      x={startX}
+                      y={Math.max(2, yTop - 17)}
+                      width={52}
+                      height={15}
+                      rx={3}
+                      fill="#7c3aed"
+                    />
+                    <text x={startX + 6} y={Math.max(12.5, yTop - 6)} fontSize={9.5} fontWeight={700} fill="#ffffff">
+                      {uiLanguage === 'en' ? '+ 0 acc.' : '+ 0 Vz.'}
+                    </text>
+                  </g>
+                );
+              }
+
+              if (isEditingHarmonyBands) {
+                if (sys.chordsEnabled !== false && harmonySearchBands[sys.id]) return null;
+                const g = getSystemGeometryAtX(sys, (sys.leftX + sys.rightX) / 2);
+                const staffTop = Math.min(sys.leftTopY, sys.rightTopY);
+                const yTop = Math.max(4, Math.round(staffTop - g.lineGap * 5.2));
+                const yBot = Math.max(yTop + 16, Math.round(staffTop - g.lineGap * 0.35));
+                const bw = Math.max(40, sys.rightX - sys.leftX);
+                const previewIdx = systems.findIndex((s) => s.id === sys.id);
+                const previewLabel =
+                  uiLanguage === 'de'
+                    ? `+ Suchbereich Z${previewIdx >= 0 ? previewIdx + 1 : '?'}`
+                    : `+ Band S${previewIdx >= 0 ? previewIdx + 1 : '?'}`;
+                return (
+                  <g pointerEvents="none" opacity={0.9}>
+                    <rect
+                      x={sys.leftX}
+                      y={yTop}
+                      width={bw}
+                      height={Math.max(16, yBot - yTop)}
+                      rx={3}
+                      fill="rgba(124, 58, 237, 0.12)"
+                      stroke="#7c3aed"
+                      strokeWidth={1.8}
+                      strokeDasharray="6 3"
+                    />
+                    <rect
+                      x={sys.leftX + 4}
+                      y={yTop + 3}
+                      width={previewLabel.length * 6.0 + 12}
+                      height={15}
+                      rx={3}
+                      fill="#7c3aed"
+                    />
+                    <text x={sys.leftX + 10} y={yTop + 14} fontSize={9.5} fontWeight={700} fill="#ffffff">
+                      {previewLabel}
+                    </text>
+                  </g>
+                );
+              }
+
+              if (isEditingLyricBands) {
+                if (sys.lyricsEnabled !== false && lyricSearchBands[sys.id]) return null;
+                const g = getSystemGeometryAtX(sys, (sys.leftX + sys.rightX) / 2);
+                const staffBot = Math.max(sys.leftBottomY, sys.rightBottomY);
+                const yTop = Math.round(staffBot + g.lineGap * 0.55);
+                const yBot = Math.min(
+                  imageHeight - 4,
+                  Math.max(yTop + 28, Math.round(staffBot + g.lineGap * 5.2))
+                );
+                const bw = Math.max(40, sys.rightX - sys.leftX);
+                const previewIdx = systems.findIndex((s) => s.id === sys.id);
+                const previewLabel =
+                  uiLanguage === 'de'
+                    ? `+ Textbereich Z${previewIdx >= 0 ? previewIdx + 1 : '?'}`
+                    : `+ Lyric band S${previewIdx >= 0 ? previewIdx + 1 : '?'}`;
+                return (
+                  <g pointerEvents="none" opacity={0.9}>
+                    <rect
+                      x={sys.leftX}
+                      y={yTop}
+                      width={bw}
+                      height={Math.max(18, yBot - yTop)}
+                      rx={3}
+                      fill="rgba(124, 58, 237, 0.12)"
+                      stroke="#7c3aed"
+                      strokeWidth={1.8}
+                      strokeDasharray="6 3"
+                    />
+                    <rect
+                      x={sys.leftX + 4}
+                      y={Math.max(2, yTop - 17)}
+                      width={previewLabel.length * 6.0 + 12}
+                      height={15}
+                      rx={3}
+                      fill="#7c3aed"
+                    />
+                    <text
+                      x={sys.leftX + 10}
+                      y={Math.max(12.5, yTop - 6)}
+                      fontSize={9.5}
+                      fontWeight={700}
+                      fill="#ffffff"
+                    >
+                      {previewLabel}
                     </text>
                   </g>
                 );
@@ -6295,18 +6461,34 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
             {showHarmonySearchBands && isHarmonyMode && (
               <g data-layer="harmony-search-bands">
                 {systems.map((sys, sIdx) => {
-                  const g = getSystemGeometryAtX(sys, (sys.leftX + sys.rightX) / 2);
-                  const staffTop = Math.min(sys.leftTopY, sys.rightTopY);
-                  const fallbackTop = Math.max(4, Math.round(staffTop - g.lineGap * 6.0));
-                  const fallbackBot = Math.max(fallbackTop + 16, Math.round(staffTop - g.lineGap * 0.35));
-                  const band = harmonySearchBands[sys.id] ?? { topY: fallbackTop, bottomY: fallbackBot };
+                  if (sys.chordsEnabled === false) return null;
+                  const band = harmonySearchBands[sys.id];
+                  if (!band) return null;
                   const bandH = Math.max(14, band.bottomY - band.topY);
                   const bw = Math.max(40, sys.rightX - sys.leftX);
-                  const labelText = `Suchbereich Z${sIdx + 1}`;
-                  const canDragBand = !isLocked;
+                  const labelText =
+                    uiLanguage === 'de'
+                      ? `Suchbereich Z${sIdx + 1}`
+                      : `Search band S${sIdx + 1}`;
+                  const canDragBand = !isLocked && toolMode === 'select';
+                  const canEraseBand = !isLocked && toolMode === 'erase';
+                  const isEraseHover = canEraseBand && hoveredHarmonyBandId === sys.id;
+                  const bandStroke = isEraseHover ? '#dc2626' : '#16a34a';
+                  const bandFill = isEraseHover
+                    ? 'rgba(220, 38, 38, 0.20)'
+                    : 'rgba(22, 163, 74, 0.10)';
+                  const badgeBg = isEraseHover ? '#b91c1c' : '#15803d';
 
                   return (
-                    <g key={`hband-${sys.id}`}>
+                    <g
+                      key={`hband-${sys.id}`}
+                      onPointerEnter={() => {
+                        if (canEraseBand) setHoveredHarmonyBandId(sys.id);
+                      }}
+                      onPointerLeave={() => {
+                        setHoveredHarmonyBandId((prev) => (prev === sys.id ? null : prev));
+                      }}
+                    >
                       {/* Body drag handle */}
                       <rect
                         x={sys.leftX}
@@ -6314,12 +6496,24 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                         width={bw}
                         height={bandH}
                         rx={3}
-                        fill="rgba(22, 163, 74, 0.10)"
-                        stroke="#16a34a"
-                        strokeWidth={1.6}
+                        fill={bandFill}
+                        stroke={bandStroke}
+                        strokeWidth={isEraseHover ? 2.1 : 1.6}
                         strokeDasharray="6 3"
-                        style={{ cursor: canDragBand ? 'ns-resize' : 'default' }}
+                        style={{
+                          cursor: canEraseBand
+                            ? 'pointer'
+                            : canDragBand
+                              ? 'ns-resize'
+                              : 'default',
+                        }}
                         onPointerDown={(e) => {
+                          if (canEraseBand) {
+                            e.stopPropagation();
+                            setHoveredHarmonyBandId(null);
+                            onDeleteHarmonyBand?.(sys.id);
+                            return;
+                          }
                           if (!canDragBand) return;
                           e.stopPropagation();
                           startHandleDrag(e, {
@@ -6363,7 +6557,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                             width={44}
                             height={7}
                             rx={3.5}
-                            fill="#16a34a"
+                            fill={bandStroke}
                             stroke="#ffffff"
                             strokeWidth={1.2}
                           />
@@ -6399,7 +6593,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                             width={44}
                             height={7}
                             rx={3.5}
-                            fill="#16a34a"
+                            fill={bandStroke}
                             stroke="#ffffff"
                             strokeWidth={1.2}
                           />
@@ -6412,7 +6606,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                         width={labelText.length * 6.2 + 12}
                         height={16}
                         rx={3}
-                        fill="#15803d"
+                        fill={badgeBg}
                         pointerEvents="none"
                       />
                       <text
@@ -6657,9 +6851,13 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                         >
                           <title>
                             {interactive
-                              ? `${h.displayText} — Ziehen zum Verschieben (X/Y), Doppelklick zum Bearbeiten`
+                              ? uiLanguage === 'en'
+                                ? `${h.displayText} — drag to move (X/Y), double-click to edit`
+                                : `${h.displayText} — Ziehen zum Verschieben (X/Y), Doppelklick zum Bearbeiten`
                               : canSwitchToHarmonyInControl
-                                ? `${h.displayText} — klicken, um zum Tab „Akkorde“ zu wechseln`
+                                ? uiLanguage === 'en'
+                                  ? `${h.displayText} — click to switch to Chords tab`
+                                  : `${h.displayText} — klicken, um zum Tab „Akkorde“ zu wechseln`
                                 : h.displayText}
                           </title>
                           <rect
@@ -6695,24 +6893,30 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
             {showLyricSearchBands && isLyricsMode && (
               <g data-layer="lyric-search-bands">
                 {systems.map((sys, sIdx) => {
-                  const g = getSystemGeometryAtX(sys, (sys.leftX + sys.rightX) / 2);
-                  const staffBot = Math.max(sys.leftBottomY, sys.rightBottomY);
-                  const fallbackTop = Math.round(staffBot + g.lineGap * 0.55);
-                  const fallbackBot = Math.min(
-                    imageHeight - 4,
-                    Math.max(fallbackTop + 28, Math.round(staffBot + g.lineGap * 7.5))
-                  );
-                  const band = lyricSearchBands[sys.id] ?? { topY: fallbackTop, bottomY: fallbackBot };
+                  if (sys.lyricsEnabled === false) return null;
+                  const band = lyricSearchBands[sys.id];
+                  if (!band) return null;
                   const bandH = Math.max(18, band.bottomY - band.topY);
                   const bw = Math.max(40, sys.rightX - sys.leftX);
                   const isBandSel = selectedLyricBandIds.includes(sys.id);
+                  const isBandEraseHover =
+                    !isLocked && toolMode === 'erase' && hoveredLyricBandId === sys.id;
                   const rows = [...(band.rows ?? [])].sort((a, b) => a.yTop - b.yTop);
-                  const labelText = `Textbereich Z${sIdx + 1}${rows.length > 0 ? ` (${rows.length} ${rows.length === 1 ? 'Zeile' : 'Zeilen'})` : ''}`;
-                  const canDragBand = !isLocked;
+                  const labelText =
+                    uiLanguage === 'en'
+                      ? `Lyric band S${sIdx + 1}${rows.length > 0 ? ` (${rows.length} ${rows.length === 1 ? 'line' : 'lines'})` : ''}`
+                      : `Textbereich Z${sIdx + 1}${rows.length > 0 ? ` (${rows.length} ${rows.length === 1 ? 'Zeile' : 'Zeilen'})` : ''}`;
+                  const canDragBand = !isLocked && toolMode === 'select';
+                  const canEraseBand = !isLocked && toolMode === 'erase';
 
-                  const bandStroke = isBandSel ? '#dc2626' : '#16a34a';
-                  const bandFill = isBandSel ? 'rgba(220, 38, 38, 0.12)' : 'rgba(22, 163, 74, 0.08)';
-                  const badgeBg = isBandSel ? '#b91c1c' : '#15803d';
+                  const bandStroke =
+                    isBandSel || isBandEraseHover ? '#dc2626' : '#16a34a';
+                  const bandFill = isBandEraseHover
+                    ? 'rgba(220, 38, 38, 0.20)'
+                    : isBandSel
+                      ? 'rgba(220, 38, 38, 0.12)'
+                      : 'rgba(22, 163, 74, 0.08)';
+                  const badgeBg = isBandSel || isBandEraseHover ? '#b91c1c' : '#15803d';
 
                   const buildBandDragOrigMap = (): Record<string, LyricSearchBand> => {
                     const targetIds =
@@ -6721,16 +6925,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                         : [sys.id];
                     const map: Record<string, LyricSearchBand> = {};
                     for (const tid of targetIds) {
-                      const tSys = systems.find((s) => s.id === tid);
-                      if (!tSys) continue;
-                      const tg = getSystemGeometryAtX(tSys, (tSys.leftX + tSys.rightX) / 2);
-                      const tBot = Math.max(tSys.leftBottomY, tSys.rightBottomY);
-                      const fbTop = Math.round(tBot + tg.lineGap * 0.55);
-                      const fbBot = Math.min(
-                        imageHeight - 4,
-                        Math.max(fbTop + 28, Math.round(tBot + tg.lineGap * 7.5))
-                      );
-                      const b = lyricSearchBands[tid] ?? { topY: fbTop, bottomY: fbBot };
+                      const b = lyricSearchBands[tid];
+                      if (!b) continue;
                       map[tid] = {
                         topY: b.topY,
                         bottomY: b.bottomY,
@@ -6741,7 +6937,15 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                   };
 
                   return (
-                    <g key={`lband-${sys.id}`}>
+                    <g
+                      key={`lband-${sys.id}`}
+                      onPointerEnter={() => {
+                        if (canEraseBand) setHoveredLyricBandId(sys.id);
+                      }}
+                      onPointerLeave={() => {
+                        setHoveredLyricBandId((prev) => (prev === sys.id ? null : prev));
+                      }}
+                    >
                       <rect
                         x={sys.leftX}
                         y={band.topY}
@@ -6750,10 +6954,22 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                         rx={3}
                         fill={bandFill}
                         stroke={bandStroke}
-                        strokeWidth={isBandSel ? 2.1 : 1.6}
+                        strokeWidth={isBandSel || isBandEraseHover ? 2.1 : 1.6}
                         strokeDasharray="6 3"
-                        style={{ cursor: canDragBand ? 'ns-resize' : 'default' }}
+                        style={{
+                          cursor: canEraseBand
+                            ? 'pointer'
+                            : canDragBand
+                              ? 'ns-resize'
+                              : 'default',
+                        }}
                         onPointerDown={(e) => {
+                          if (canEraseBand) {
+                            e.stopPropagation();
+                            setHoveredLyricBandId(null);
+                            onDeleteLyricBand?.(sys.id);
+                            return;
+                          }
                           if (!canDragBand) return;
                           e.stopPropagation();
                           if (e.shiftKey || e.ctrlKey || e.metaKey) {
@@ -6780,19 +6996,43 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                       {/* Subdivided row strips within this search band (draggable vertically in Y & selectable) */}
                       {rows.map((row, rIdx) => {
                         const rowH = Math.max(12, row.yBottom - row.yTop);
-                        const rowLabel = formatLyricRowLabel(row.verses, row.repeats, row.label);
+                        const rowLabel = formatLyricRowLabel(
+                          row.verses,
+                          row.repeats,
+                          row.label,
+                          uiLanguage
+                        );
                         const isRowSel = selectedLyricRowIds.includes(row.id);
-                        const rowStroke = isRowSel ? '#dc2626' : isBandSel ? '#b91c1c' : '#15803d';
-                        const rowFill = isRowSel
-                          ? 'rgba(254, 202, 202, 0.45)'
-                          : isBandSel
-                            ? 'rgba(254, 226, 226, 0.25)'
-                            : 'rgba(220, 252, 231, 0.40)';
+                        const rowStroke =
+                          isRowSel || isBandEraseHover
+                            ? '#dc2626'
+                            : isBandSel
+                              ? '#b91c1c'
+                              : '#15803d';
+                        const rowFill = isBandEraseHover
+                          ? 'rgba(254, 202, 202, 0.35)'
+                          : isRowSel
+                            ? 'rgba(254, 202, 202, 0.45)'
+                            : isBandSel
+                              ? 'rgba(254, 226, 226, 0.25)'
+                              : 'rgba(220, 252, 231, 0.40)';
                         return (
                           <g
                             key={`lband-row-${row.id}`}
-                            style={{ cursor: canDragBand ? 'ns-resize' : 'default' }}
+                            style={{
+                              cursor: canEraseBand
+                                ? 'pointer'
+                                : canDragBand
+                                  ? 'ns-resize'
+                                  : 'default',
+                            }}
                             onPointerDown={(e) => {
+                              if (canEraseBand) {
+                                e.stopPropagation();
+                                setHoveredLyricBandId(null);
+                                onDeleteLyricBand?.(sys.id);
+                                return;
+                              }
                               if (!canDragBand) return;
                               e.stopPropagation();
                               if (e.shiftKey || e.ctrlKey || e.metaKey) {
@@ -6818,7 +7058,15 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                               });
                             }}
                           >
-                            <title>{`Textzeile ${rIdx + 1} (${rowLabel}) — Klicken zum Auswählen (Strg/Shift für Mehrfachauswahl), vertikal verschiebbar`}</title>
+                            <title>
+                              {canEraseBand
+                                ? uiLanguage === 'en'
+                                  ? `Remove lyric band S${sIdx + 1}`
+                                  : `Textbereich Z${sIdx + 1} entfernen`
+                                : uiLanguage === 'en'
+                                  ? `Lyric line ${rIdx + 1} (${rowLabel}) — click to select (Ctrl/Shift for multi-select), drag vertically`
+                                  : `Textzeile ${rIdx + 1} (${rowLabel}) — Klicken zum Auswählen (Strg/Shift für Mehrfachauswahl), vertikal verschiebbar`}
+                            </title>
                             <rect
                               x={sys.leftX + 2}
                               y={row.yTop}
@@ -7098,7 +7346,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                           const rowLabel = formatLyricRowLabel(
                             row.verses,
                             row.repeats,
-                            row.label
+                            row.label,
+                            uiLanguage
                           );
                           const labelW = Math.max(22, rowLabel.length * 6.8 + 10);
                           const labelX = Math.max(4, firstColX - labelW - 6);
@@ -7154,8 +7403,12 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                               >
                                 <title>
                                   {interactive
-                                    ? `Zeile „${rowLabel}“ — Klick/Strg/Shift zum Auswählen (Strophen/Wiederholung im Menü), vertikal ziehen`
-                                    : `Strophe ${rowLabel}`}
+                                    ? uiLanguage === 'en'
+                                      ? `Line "${rowLabel}" — Click/Ctrl/Shift to select (verses/repeat in menu), drag vertically`
+                                      : `Zeile „${rowLabel}“ — Klick/Strg/Shift zum Auswählen (Strophen/Wiederholung im Menü), vertikal ziehen`
+                                    : uiLanguage === 'en'
+                                      ? `Verse ${rowLabel}`
+                                      : `Strophe ${rowLabel}`}
                                 </title>
                                 <rect
                                   x={labelX}
@@ -7180,10 +7433,94 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                                 </text>
                               </g>
 
+                              {/* Live horizontal melisma extender lines ("____") across held note slots */}
+                              {(() => {
+                                const isContItem = (item?: GuidedLyricItem) =>
+                                  Boolean(
+                                    item &&
+                                      (item.isExtendContinuation ||
+                                        /^_+$/.test((item.rawText || '').trim()) ||
+                                        (item.text.trim() === '' && item.extend))
+                                  );
+                                const spans: Array<{ key: string; x1: number; x2: number }> = [];
+                                const lineY = row.yTop + rowH * 0.72;
+                                const lineStroke = isControlMode ? '#854d0e' : '#14532d';
+                                let i = 0;
+                                while (i < slots.length) {
+                                  const cur = cellMap.get(`${row.id}::${i}`);
+                                  if (!cur) {
+                                    i += 1;
+                                    continue;
+                                  }
+                                  if (isContItem(cur)) {
+                                    // Wrapped continuation from a previous system
+                                    let end = i;
+                                    while (
+                                      end + 1 < slots.length &&
+                                      isContItem(cellMap.get(`${row.id}::${end + 1}`))
+                                    ) {
+                                      end += 1;
+                                    }
+                                    const x1 = Math.max(sys.leftX, slots[i].x - avgGap * 1.2);
+                                    const x2 = slots[end].x + Math.max(6, Math.round(avgGap * 0.55));
+                                    if (x2 > x1 + 2) {
+                                      spans.push({ key: `lead-${i}-${end}`, x1, x2 });
+                                    }
+                                    i = end + 1;
+                                    continue;
+                                  }
+                                  let end = i;
+                                  while (
+                                    end + 1 < slots.length &&
+                                    isContItem(cellMap.get(`${row.id}::${end + 1}`))
+                                  ) {
+                                    end += 1;
+                                  }
+                                  const lbl = cur.displayText || cur.text;
+                                  const halfW = Math.max(8, Math.round(lbl.length * fontPx * 0.3));
+                                  if (end > i) {
+                                    const x1 = slots[i].x + halfW + 3;
+                                    const x2 = slots[end].x + Math.max(6, Math.round(avgGap * 0.55));
+                                    if (x2 > x1 + 2) {
+                                      spans.push({ key: `mel-${i}-${end}`, x1, x2 });
+                                    }
+                                  } else if (cur.extend) {
+                                    const x1 = slots[i].x + halfW + 2;
+                                    const x2 = Math.min(
+                                      sys.rightX,
+                                      x1 + Math.max(12, Math.round(avgGap * 1.1))
+                                    );
+                                    if (x2 > x1 + 2) {
+                                      spans.push({ key: `sgl-${i}`, x1, x2 });
+                                    }
+                                  }
+                                  i = end + 1;
+                                }
+                                return spans.map((sp) => (
+                                  <line
+                                    key={`lmel-${row.id}-${sp.key}`}
+                                    x1={sp.x1}
+                                    y1={lineY}
+                                    x2={sp.x2}
+                                    y2={lineY}
+                                    stroke={lineStroke}
+                                    strokeWidth={1.35}
+                                    strokeLinecap="round"
+                                    pointerEvents="none"
+                                  />
+                                ));
+                              })()}
+
                               {/* Cells along each note slot */}
                               {slots.map((slot, sIdx) => {
                                 const cellKey = `${sys.id}::${row.id}::${sIdx}`;
                                 const ly = cellMap.get(`${row.id}::${sIdx}`);
+                                const isContCell = Boolean(
+                                  ly &&
+                                    (ly.isExtendContinuation ||
+                                      /^_+$/.test((ly.rawText || '').trim()) ||
+                                      (ly.text.trim() === '' && ly.extend))
+                                );
                                 const { x: baseCellX, w: baseCellW } = colBounds[sIdx];
                                 const labelText = ly ? ly.displayText || ly.text : '';
                                 const neededW = ly
@@ -7201,33 +7538,39 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                                 const isHoveredEmpty =
                                   interactive && !ly && !isEditingThis && hoveredLyricCellKey === cellKey;
 
-                                if (isControlMode && !ly) {
+                                if (isControlMode && (!ly || isContCell)) {
                                   return null;
                                 }
 
                                 const cellFill = isSel
                                   ? '#dc2626'
                                   : ly
-                                    ? isControlMode
-                                      ? 'rgba(254, 249, 195, 0.92)'
-                                      : 'rgba(240, 253, 244, 0.94)'
+                                    ? isContCell
+                                      ? 'rgba(240, 253, 244, 0.72)'
+                                      : isControlMode
+                                        ? 'rgba(254, 249, 195, 0.92)'
+                                        : 'rgba(240, 253, 244, 0.94)'
                                     : isHoveredEmpty
                                       ? 'rgba(124, 58, 237, 0.08)'
                                       : 'transparent';
                                 const cellStroke = isSel
                                   ? '#991b1b'
                                   : ly
-                                    ? isControlMode
-                                      ? '#ca8a04'
-                                      : '#16a34a'
+                                    ? isContCell
+                                      ? '#4ade80'
+                                      : isControlMode
+                                        ? '#ca8a04'
+                                        : '#16a34a'
                                     : isHoveredEmpty
                                       ? '#7c3aed'
                                       : 'transparent';
                                 const cellTextColor = isSel
                                   ? '#ffffff'
-                                  : isControlMode
-                                    ? '#854d0e'
-                                    : '#14532d';
+                                  : isContCell
+                                    ? '#15803d'
+                                    : isControlMode
+                                      ? '#854d0e'
+                                      : '#14532d';
 
                                 const inputW = Math.max(
                                   cellW + 18,
@@ -7268,12 +7611,13 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                                             const nextVal = e.target.value;
                                             const trimmed = nextVal.trim();
                                             const prevTrimmed = inlineLyricText.trim();
-                                            // Typing trailing '-' after a syllable commits & jumps to next note column
+                                            // Typing trailing '-' after a syllable or standalone '_' (melisma) commits & jumps to next note column
                                             if (
-                                              trimmed.length >= 2 &&
-                                              trimmed.endsWith('-') &&
-                                              !prevTrimmed.endsWith('-') &&
-                                              trimmed.slice(0, -1).replace(/^-+/, '').length > 0
+                                              (trimmed === '_' && prevTrimmed !== '_') ||
+                                              (trimmed.length >= 2 &&
+                                                trimmed.endsWith('-') &&
+                                                !prevTrimmed.endsWith('-') &&
+                                                trimmed.slice(0, -1).replace(/^-+/, '').length > 0)
                                             ) {
                                               inlineLyricCommittedRef.current = true;
                                               const ok =
@@ -7291,8 +7635,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                                           title={
                                             lyricEditError ||
                                             (uiLanguage === 'de'
-                                              ? 'Silbe eingeben (- am Ende springt weiter, Tab/Pfeile navigieren, Enter übernimmt, Esc bricht ab)'
-                                              : 'Enter syllable (trailing - jumps next, Tab/Arrows navigate, Enter applies, Esc cancels)')
+                                              ? 'Silbe eingeben (- am Ende trennt, _ fügt Melisma hinzu, Tab/Pfeile navigieren, Enter übernimmt, Esc bricht ab)'
+                                              : 'Enter syllable (trailing - splits, _ adds melisma extender, Tab/Arrows navigate, Enter applies, Esc cancels)')
                                           }
                                           onKeyDown={(e) => {
                                             e.stopPropagation();
@@ -7424,10 +7768,16 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                                         <title>
                                           {interactive
                                             ? ly
-                                              ? `„${ly.rawText}“ (${rowLabel}) — Klicken zum Bearbeiten`
-                                              : `Leere Zelle (${rowLabel}) — Klicken zum Eingeben`
+                                              ? uiLanguage === 'en'
+                                                ? `"${ly.rawText}" (${rowLabel}) — click to edit`
+                                                : `„${ly.rawText}“ (${rowLabel}) — Klicken zum Bearbeiten`
+                                              : uiLanguage === 'en'
+                                                ? `Empty cell (${rowLabel}) — click to enter`
+                                                : `Leere Zelle (${rowLabel}) — Klicken zum Eingeben`
                                             : ly
-                                              ? `${rowLabel}: „${ly.rawText}“`
+                                              ? uiLanguage === 'en'
+                                                ? `${rowLabel}: "${ly.rawText}"`
+                                                : `${rowLabel}: „${ly.rawText}“`
                                               : ''}
                                         </title>
                                         <rect
@@ -7438,8 +7788,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                                           rx={4}
                                           fill={cellFill}
                                           stroke={cellStroke}
-                                          strokeWidth={isSel ? 2 : ly ? 1.2 : isHoveredEmpty ? 1.1 : 0}
-                                          strokeDasharray={!ly && isHoveredEmpty ? '3 2' : undefined}
+                                          strokeWidth={isSel ? 2 : ly ? (isContCell ? 0.9 : 1.2) : isHoveredEmpty ? 1.1 : 0}
+                                          strokeDasharray={(!ly && isHoveredEmpty) || (ly && isContCell && !isSel) ? '3 2' : undefined}
                                         />
                                         {ly && (
                                           <text

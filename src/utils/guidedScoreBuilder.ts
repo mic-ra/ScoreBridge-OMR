@@ -155,6 +155,27 @@ export function deriveStemDirectionFromVoices(
   return 'up';
 }
 
+export function getSystemVoiceCount(sys?: { voiceCount?: 1 | 2 } | null): 1 | 2 {
+  return sys?.voiceCount === 2 ? 2 : 1;
+}
+
+export function clampVoicesForSystem(
+  voices: VoiceNumber[],
+  sys?: { voiceCount?: 1 | 2 } | null
+): VoiceNumber[] {
+  const maxV = getSystemVoiceCount(sys);
+  const filtered = voices.filter((v) => v <= maxV);
+  return filtered.length > 0 ? (Array.from(new Set(filtered)).sort((a, b) => a - b) as VoiceNumber[]) : [1];
+}
+
+export function getStandardSingleVoiceStemDirection(
+  staffPos: number,
+  noteType: NoteType
+): StemDirection {
+  if (noteType === 'whole') return 'none';
+  return staffPos >= 4 ? 'down' : 'up';
+}
+
 export function getNoteheadVoice(nh: GuidedNotehead): VoiceAssignment {
   return voicesToLegacyVoice(getNoteheadVoices(nh));
 }
@@ -278,7 +299,26 @@ export function getSystemKeyFifths(
   if (box && typeof box.fifths === 'number' && Number.isFinite(box.fifths)) {
     return box.fifths;
   }
+  if (keyBoxes && keyBoxes.length > 0) {
+    return 0;
+  }
   return fallbackKeyFifths;
+}
+
+export function resolveSingleVoiceStemDirection(
+  nh: GuidedNotehead
+): Exclude<StemDirection, 'both'> {
+  if (nh.fill === 'hollow' && nh.stemDirection === 'none') return 'none';
+  if (nh.stemDirection === 'up' || nh.stemDirection === 'down' || nh.stemDirection === 'none') {
+    return nh.stemDirection;
+  }
+  const downBeam = nh.downBeamLevel ?? 0;
+  if (downBeam > nh.beamLevel) return 'down';
+  if (nh.beamLevel > downBeam) return 'up';
+  const downLen = nh.downStemLength ?? 0;
+  if (downLen > nh.stemLength * 1.15) return 'down';
+  if (nh.stemLength > downLen * 1.15) return 'up';
+  return nh.staffPos >= 4 ? 'down' : 'up';
 }
 
 export function recomputeGuidedNoteheads(
@@ -292,7 +332,31 @@ export function recomputeGuidedNoteheads(
     const sys = systems.find((s) => s.id === nh.systemId);
     const clef = clefs.find((c) => c.systemId === nh.systemId)?.clef ?? 'treble';
     const sysFifths = getSystemKeyFifths(nh.systemId, keyBoxes, keyFifths);
-    const noteType = deriveNoteType(nh.fill, nh.stemDirection, nh.beamLevel);
+    const isSingleVoice = sys ? getSystemVoiceCount(sys) === 1 : false;
+    let nextStemDir = nh.stemDirection;
+    let nextStemLen = nh.stemLength;
+    let nextBeamLevel = nh.beamLevel;
+    let nextDownStemLen = nh.downStemLength;
+    let nextDownBeamLevel = nh.downBeamLevel;
+    let nextVoices = nh.voices;
+    let nextVoice = nh.voice;
+
+    if (isSingleVoice) {
+      if (nextStemDir === 'both') {
+        const picked = resolveSingleVoiceStemDirection(nh);
+        if (picked === 'down') {
+          nextStemLen = nh.downStemLength ?? nh.stemLength;
+          nextBeamLevel = nh.downBeamLevel ?? nh.beamLevel;
+        }
+        nextStemDir = picked;
+      }
+      nextDownStemLen = undefined;
+      nextDownBeamLevel = undefined;
+      nextVoices = [1];
+      nextVoice = 1;
+    }
+
+    const noteType = deriveNoteType(nh.fill, nextStemDir, nextBeamLevel);
     const durationBeats = noteTypeToBeats(noteType, nh.dots);
     const clampedX = sys ? Math.max(sys.leftX, Math.min(sys.rightX, nh.x)) : nh.x;
     const y = sys ? staffPosToY(sys, clampedX, nh.staffPos) : nh.y;
@@ -302,6 +366,13 @@ export function recomputeGuidedNoteheads(
       ...nh,
       x: clampedX,
       y,
+      stemDirection: nextStemDir,
+      stemLength: nextStemLen,
+      beamLevel: nextBeamLevel,
+      downStemLength: nextDownStemLen,
+      downBeamLevel: nextDownBeamLevel,
+      voices: nextVoices,
+      voice: nextVoice,
       noteType,
       durationBeats,
       preliminaryPitch,
@@ -430,6 +501,7 @@ export function reconcileBeamsAndNoteheads(
       }
     }
 
+    const isSingleVoiceSys = getSystemVoiceCount(sys) === 1;
     for (const nh of members) {
       const g = getSystemGeometryAtX(sys, nh.x).lineGap;
       const sx = getNoteheadStemX(nh, bm.stemSide, g);
@@ -439,7 +511,18 @@ export function reconcileBeamsAndNoteheads(
       const prevPatch = patchById.get(nh.id) ?? {};
       const effectiveDir = prevPatch.stemDirection ?? nh.stemDirection;
 
-      if (bm.stemSide === 'up') {
+      if (isSingleVoiceSys) {
+        patchById.set(nh.id, {
+          ...prevPatch,
+          stemDirection: bm.stemSide,
+          stemLength: len,
+          beamLevel: bm.beamLevel,
+          downStemLength: undefined,
+          downBeamLevel: undefined,
+          voices: [1],
+          voice: 1,
+        });
+      } else if (bm.stemSide === 'up') {
         patchById.set(nh.id, {
           ...prevPatch,
           stemDirection: effectiveDir === 'both' || effectiveDir === 'down' ? (effectiveDir === 'down' ? 'both' : effectiveDir) : 'up',
@@ -1168,6 +1251,7 @@ function buildOmrMeasureFromCells(params: {
   harmonies?: GuidedHarmonyItem[];
   effectiveChordNotation?: 'de' | 'en';
   lyrics?: GuidedLyricItem[];
+  lang?: 'de' | 'en';
 }): OmrMeasure {
   const {
     cells,
@@ -1184,6 +1268,7 @@ function buildOmrMeasureFromCells(params: {
     harmonies = [],
     effectiveChordNotation = 'en',
     lyrics = [],
+    lang = 'de',
   } = params;
 
   const allNotes: OmrNote[] = [];
@@ -1378,23 +1463,30 @@ function buildOmrMeasureFromCells(params: {
           if (targetEvent) {
             const rk = rowKeyFor(ly);
             const assignedNum = rowNumberMap.get(rk) ?? Math.max(1, ly.verse);
+            const isCont = Boolean(
+              ly.isExtendContinuation ||
+                /^_+$/.test((ly.rawText || '').trim()) ||
+                (ly.text.trim() === '' && ly.extend)
+            );
             const hasMultiOrRepeat =
               (ly.verses && ly.verses.length > 1) || (ly.repeats && ly.repeats.length > 0);
-            const isFirstInRow = rowMeta.get(rk)?.firstId === ly.id;
+            const isFirstInRow = !isCont && rowMeta.get(rk)?.firstId === ly.id;
             const labelPrefix =
               hasMultiOrRepeat && isFirstInRow
                 ? `${formatLyricRowLabel(ly.verses ?? [ly.verse], ly.repeats ?? [], ly.rowLabel)} `
                 : '';
-            const exportText =
-              labelPrefix && !ly.text.startsWith(labelPrefix.trim())
+            const exportText = isCont
+              ? ''
+              : labelPrefix && !ly.text.startsWith(labelPrefix.trim())
                 ? `${labelPrefix}${ly.text}`
                 : ly.text;
 
             const entry: OmrLyric = {
               verse: assignedNum,
-              syllabic: ly.syllabic,
+              syllabic: isCont ? 'single' : ly.syllabic,
               text: exportText,
-              ...(ly.extend ? { extend: true } : {}),
+              ...(ly.extend || isCont ? { extend: true } : {}),
+              ...(isCont ? { extendType: 'stop' as const } : {}),
             };
             const list = targetEvent.note.lyrics ?? [];
             const existingIdx = list.findIndex((item) => item.verse === assignedNum);
@@ -1426,20 +1518,32 @@ function buildOmrMeasureFromCells(params: {
               : 58;
     confidences.push(conf);
 
-    const prefix = isMultiStaffPart ? `Sys.${staffIdx + 1}: ` : '';
+    const prefix = isMultiStaffPart ? `${lang === 'en' ? 'Stf.' : 'Sys.'}${staffIdx + 1}: ` : '';
     if (m.missingSegment) {
-      hints.push(`${prefix}Fehlender Taktstrich (mit Pause aufgefüllt)`);
+      hints.push(
+        lang === 'en'
+          ? `${prefix}Missing barline (filled with rest)`
+          : `${prefix}Fehlender Taktstrich (mit Pause aufgefüllt)`
+      );
     } else if (m.isPickup) {
       hints.push(
         m.hasVoice2
-          ? `${prefix}Auftakt (St. 1: ${m.voice1Beats}/${mExpectedBeats} · St. 2: ${m.voice2Beats}/${mExpectedBeats})`
-          : `${prefix}Auftakt (${m.voice1Beats} / ${mExpectedBeats} Schläge)`
+          ? lang === 'en'
+            ? `${prefix}Pickup (V1: ${m.voice1Beats}/${mExpectedBeats} · V2: ${m.voice2Beats}/${mExpectedBeats})`
+            : `${prefix}Auftakt (St. 1: ${m.voice1Beats}/${mExpectedBeats} · St. 2: ${m.voice2Beats}/${mExpectedBeats})`
+          : lang === 'en'
+            ? `${prefix}Pickup (${m.voice1Beats} / ${mExpectedBeats} beats)`
+            : `${prefix}Auftakt (${m.voice1Beats} / ${mExpectedBeats} Schläge)`
       );
     } else if (!m.ok) {
       hints.push(
         m.hasVoice2
-          ? `${prefix}St. 1: ${m.voice1Beats}/${mExpectedBeats} · St. 2: ${m.voice2Beats}/${mExpectedBeats} Schläge`
-          : `${prefix}Erkannte Schlagzahl ${m.voice1Beats} (Takt ${mTimeBeats}/${mTimeBeatType} = ${mExpectedBeats})`
+          ? lang === 'en'
+            ? `${prefix}V1: ${m.voice1Beats}/${mExpectedBeats} · V2: ${m.voice2Beats}/${mExpectedBeats} beats`
+            : `${prefix}St. 1: ${m.voice1Beats}/${mExpectedBeats} · St. 2: ${m.voice2Beats}/${mExpectedBeats} Schläge`
+          : lang === 'en'
+            ? `${prefix}Detected ${m.voice1Beats} beats (${mTimeBeats}/${mTimeBeatType} = ${mExpectedBeats})`
+            : `${prefix}Erkannte Schlagzahl ${m.voice1Beats} (Takt ${mTimeBeats}/${mTimeBeatType} = ${mExpectedBeats})`
       );
     }
   });
@@ -1478,6 +1582,7 @@ export function buildFinalScoreFromGuided(params: {
   chordNotationMode?: ChordNotationMode;
   lyrics?: GuidedLyricItem[];
   tempoBpm?: number;
+  lang?: 'de' | 'en';
 }): OmrScoreResult {
   const {
     filename,
@@ -1489,6 +1594,7 @@ export function buildFinalScoreFromGuided(params: {
     keyBoxes,
     timeSignature,
     timeSignatures,
+    lang = 'de',
   } = params;
   const rests = params.rests ?? [];
   const arcs = params.arcs ?? [];
@@ -1536,6 +1642,7 @@ export function buildFinalScoreFromGuided(params: {
         harmonies,
         effectiveChordNotation,
         lyrics,
+        lang,
       })
     );
 
@@ -1547,7 +1654,10 @@ export function buildFinalScoreFromGuided(params: {
       if (lastV1 > 0 && lastV1 < expectedBeats - 0.01) {
         last.implicit = true;
         last.confidence = Math.max(last.confidence, 95);
-        last.noteHint = `Schlusstakt zum Auftakt (${lastV1} / ${expectedBeats} Schläge)`;
+        last.noteHint =
+          lang === 'en'
+            ? `Closing measure for pickup (${lastV1} / ${expectedBeats} beats)`
+            : `Schlusstakt zum Auftakt (${lastV1} / ${expectedBeats} Schläge)`;
       }
     }
   } else {
@@ -1857,7 +1967,7 @@ export function buildFinalScoreFromGuided(params: {
       spec.name =
         chosenName ||
         spec.collectedNames[0] ||
-        (spec.isGrand ? 'Klavier' : `Instrument ${idx + 1}`);
+        (spec.isGrand ? (lang === 'en' ? 'Piano' : 'Klavier') : `Instrument ${idx + 1}`);
       spec.abbreviation =
         chosenAbbr ||
         spec.collectedAbbreviations[0] ||
@@ -1933,6 +2043,7 @@ export function buildFinalScoreFromGuided(params: {
           harmonies,
           effectiveChordNotation,
           lyrics,
+          lang,
         });
         partMeasuresMap.get(spec.id)!.push(built);
       }
@@ -1950,7 +2061,10 @@ export function buildFinalScoreFromGuided(params: {
         if (lastV1 > 0 && lastV1 < expectedBeats - 0.01) {
           last.implicit = true;
           last.confidence = Math.max(last.confidence, 95);
-          last.noteHint = `Schlusstakt zum Auftakt (${lastV1} / ${expectedBeats} Schläge)`;
+          last.noteHint =
+            lang === 'en'
+              ? `Closing measure for pickup (${lastV1} / ${expectedBeats} beats)`
+              : `Schlusstakt zum Auftakt (${lastV1} / ${expectedBeats} Schläge)`;
         }
       }
 
@@ -1971,6 +2085,85 @@ export function buildFinalScoreFromGuided(params: {
     });
 
     measures = parts[0]?.measures ?? [];
+  }
+
+  // Normalize MusicXML 4.0 melisma spans (start / continue / stop) across measures and systems
+  const normalizeMelismaExtendTypesOnMeasures = (partMeasures: OmrMeasure[]) => {
+    const byTrack = new Map<string, Array<{ note: OmrNote; ly: OmrLyric }>>();
+    for (const m of partMeasures) {
+      for (const n of m.notes) {
+        if (n.isRest || !n.lyrics || n.lyrics.length === 0) continue;
+        const staffNum = n.staff ?? 1;
+        for (const ly of n.lyrics) {
+          const key = `${staffNum}::${ly.verse}`;
+          const list = byTrack.get(key) ?? [];
+          list.push({ note: n, ly });
+          byTrack.set(key, list);
+        }
+      }
+    }
+
+    const toDrop = new Map<OmrNote, Set<OmrLyric>>();
+    for (const seq of byTrack.values()) {
+      let i = 0;
+      while (i < seq.length) {
+        const cur = seq[i].ly;
+        const isCont =
+          cur.extendType === 'continue' ||
+          cur.extendType === 'stop' ||
+          (cur.text.trim() === '' && Boolean(cur.extend));
+        if (isCont) {
+          // Drop orphan '_' continuation that has no preceding syllable
+          const set = toDrop.get(seq[i].note) ?? new Set<OmrLyric>();
+          set.add(cur);
+          toDrop.set(seq[i].note, set);
+          i += 1;
+          continue;
+        }
+        // Look ahead for consecutive '_' continuation notes belonging to this syllable
+        let end = i;
+        while (end + 1 < seq.length) {
+          const nxt = seq[end + 1].ly;
+          const nxtIsCont =
+            nxt.extendType === 'continue' ||
+            nxt.extendType === 'stop' ||
+            (nxt.text.trim() === '' && Boolean(nxt.extend));
+          if (!nxtIsCont) break;
+          end += 1;
+        }
+        if (end > i) {
+          cur.extend = true;
+          cur.extendType = 'start';
+          for (let j = i + 1; j < end; j++) {
+            seq[j].ly.text = '';
+            seq[j].ly.extend = true;
+            seq[j].ly.extendType = 'continue';
+          }
+          seq[end].ly.text = '';
+          seq[end].ly.extend = true;
+          seq[end].ly.extendType = 'stop';
+        } else if (cur.extend) {
+          // Explicit single-note extender (e.g. "neu_")
+          delete cur.extendType;
+        }
+        i = end + 1;
+      }
+    }
+
+    for (const [note, dropSet] of toDrop.entries()) {
+      if (!note.lyrics) continue;
+      const filtered = note.lyrics.filter((item) => !dropSet.has(item));
+      note.lyrics = filtered.length > 0 ? filtered : undefined;
+    }
+  };
+
+  if (parts && parts.length > 0) {
+    for (const p of parts) {
+      normalizeMelismaExtendTypesOnMeasures(p.measures);
+    }
+    measures = parts[0]?.measures ?? [];
+  } else {
+    normalizeMelismaExtendTypesOnMeasures(measures);
   }
 
   const initialTimeBeats = measures[0]?.timeBeats ?? timeSignature.beats;
@@ -1997,11 +2190,18 @@ export function buildFinalScoreFromGuided(params: {
     ...scoreBase,
     musicXml,
     sourceFilename: filename,
-    diagnostics: [
-      `Geführter Offline-Workflow abgeschlossen (${buckets.length} Akkolade(n), ${orderedSystems.length} Notenzeile(n)${parts ? `, ${parts.length} Instrumente/Stimmen` : ''}, ${barlines.length} Takt-/Wiederholungsstriche${analysis.hasAnyVoice2 ? ', zweistimmig' : ''}).`,
-      `${noteheads.length} Notenköpfe, ${rests.length} Pausen und ${arcs.length} Bögen über ${measures.length} Takt(e) geprüft und verifiziert.`,
-      `Endgültige Metadaten: ${primaryClef === 'bass' ? 'Bassschlüssel' : primaryClef === 'alto' ? 'Altschlüssel' : 'Violinschlüssel'} · ${keyFifths} Vorzeichen · ${timeSignature.beats}/${timeSignature.beatType}-Takt${measures[0]?.isPickup ? ' (mit Auftakt)' : ''}.`,
-    ],
+    diagnostics:
+      lang === 'en'
+        ? [
+            `Guided offline workflow completed (${buckets.length} accolade(s), ${orderedSystems.length} staff/staves${parts ? `, ${parts.length} instruments/parts` : ''}, ${barlines.length} barline(s)${analysis.hasAnyVoice2 ? ', two-voice' : ''}).`,
+            `${noteheads.length} noteheads, ${rests.length} rests, and ${arcs.length} arcs verified across ${measures.length} measure(s).`,
+            `Final metadata: ${primaryClef === 'bass' ? 'Bass clef' : primaryClef === 'alto' ? 'Alto clef' : 'Treble clef'} · ${keyFifths} accidental(s) · ${timeSignature.beats}/${timeSignature.beatType} time${measures[0]?.isPickup ? ' (with pickup)' : ''}.`,
+          ]
+        : [
+            `Geführter Offline-Workflow abgeschlossen (${buckets.length} Akkolade(n), ${orderedSystems.length} Notenzeile(n)${parts ? `, ${parts.length} Instrumente/Stimmen` : ''}, ${barlines.length} Takt-/Wiederholungsstriche${analysis.hasAnyVoice2 ? ', zweistimmig' : ''}).`,
+            `${noteheads.length} Notenköpfe, ${rests.length} Pausen und ${arcs.length} Bögen über ${measures.length} Takt(e) geprüft und verifiziert.`,
+            `Endgültige Metadaten: ${primaryClef === 'bass' ? 'Bassschlüssel' : primaryClef === 'alto' ? 'Altschlüssel' : 'Violinschlüssel'} · ${keyFifths} Vorzeichen · ${timeSignature.beats}/${timeSignature.beatType}-Takt${measures[0]?.isPickup ? ' (mit Auftakt)' : ''}.`,
+          ],
   };
 }
 
@@ -2009,6 +2209,9 @@ export function isSystemPolyphonicNotes(
   sys: GuidedStaffSystem,
   sysNotes: GuidedNotehead[]
 ): boolean {
+  if (getSystemVoiceCount(sys) === 1) {
+    return false;
+  }
   if (
     sysNotes.some(
       (n) =>

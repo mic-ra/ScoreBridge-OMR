@@ -27,6 +27,7 @@ import {
   deriveNoteType,
   getNoteheadStemX,
   getSystemGeometryAtX,
+  getSystemVoiceCount,
   recomputeGuidedNoteheads,
   reconcileBeamsAndNoteheads,
   staffPosToPitch,
@@ -2523,6 +2524,39 @@ export function detectGuidedStep4Stems(
             )
           : 0;
       rawStemByNoteId.set(nh.id, { stem, upBeam, downBeam, lineGap: geom.lineGap });
+      if (getSystemVoiceCount(sys) === 1) {
+        const upLen = Math.max(Math.round(geom.lineGap * 2.5), stem.stemLength);
+        const downLen = Math.max(
+          Math.round(geom.lineGap * 2.5),
+          stem.downStemLength ?? stem.stemLength
+        );
+        const chosenDir: 'up' | 'down' =
+          downBeam !== upBeam
+            ? downBeam > upBeam
+              ? 'down'
+              : 'up'
+            : downLen > upLen * 1.15
+              ? 'down'
+              : upLen > downLen * 1.15
+                ? 'up'
+                : nh.staffPos >= 4
+                  ? 'down'
+                  : 'up';
+        const chosenLen = chosenDir === 'down' ? downLen : upLen;
+        const chosenBeam = chosenDir === 'down' ? downBeam : upBeam;
+        const noteType = deriveNoteType(detectedFill, chosenDir, chosenBeam);
+        return {
+          ...nh,
+          fill: detectedFill,
+          stemDirection: chosenDir,
+          stemLength: chosenLen,
+          beamLevel: chosenBeam,
+          downStemLength: undefined,
+          downBeamLevel: undefined,
+          noteType,
+          durationBeats: noteTypeToBeats(noteType, nh.dots),
+        };
+      }
       const noteType = deriveNoteType(detectedFill, 'both', upBeam);
       return {
         ...nh,
@@ -2580,6 +2614,7 @@ export function detectGuidedStep4Stems(
   // instead of both receiving false 'both' (double) stems from the neighbor note's shaft.
   const stackedVoiceDirection = new Map<string, 'up' | 'down'>();
   for (const sys of systems) {
+    if (getSystemVoiceCount(sys) === 1) continue;
     const sysColumnNotes = mutableNotes
       .filter((n) => n.systemId === sys.id)
       .sort((a, b) => a.x - b.x || a.y - b.y);
@@ -2844,7 +2879,7 @@ export function detectGuidedStep4Stems(
             const g = getSystemGeometryAtX(sys, nh.x).lineGap;
             const sx = getNoteheadStemX(nh, side, g);
             const alignedLen = Math.max(Math.round(g * 2.0), Math.round(Math.abs(targetYFn(sx) - nh.y)));
-            if (nh.stemDirection === 'both') {
+            if (nh.stemDirection === 'both' && getSystemVoiceCount(sys) === 2) {
               if (side === 'up') {
                 nh.stemLength = alignedLen;
                 nh.beamLevel = 2;
@@ -2856,6 +2891,8 @@ export function detectGuidedStep4Stems(
               nh.stemDirection = side;
               nh.stemLength = alignedLen;
               nh.beamLevel = 2;
+              nh.downStemLength = undefined;
+              nh.downBeamLevel = undefined;
             }
             nh.noteType = deriveNoteType(nh.fill, nh.stemDirection, nh.beamLevel);
             nh.durationBeats = noteTypeToBeats(nh.noteType, nh.dots);
@@ -2887,7 +2924,7 @@ export function detectGuidedStep4Stems(
           const targetTipY = span.yAtX(sx);
           const alignedLen = Math.max(Math.round(g * 2.0), Math.round(Math.abs(targetTipY - nh.y)));
 
-          if (nh.stemDirection === 'both') {
+          if (nh.stemDirection === 'both' && getSystemVoiceCount(sys) === 2) {
             if (side === 'up') {
               nh.stemLength = alignedLen;
               nh.beamLevel = groupMaxLevel;
@@ -2899,6 +2936,8 @@ export function detectGuidedStep4Stems(
             nh.stemDirection = side;
             nh.stemLength = alignedLen;
             nh.beamLevel = groupMaxLevel;
+            nh.downStemLength = undefined;
+            nh.downBeamLevel = undefined;
           }
           nh.noteType = deriveNoteType(nh.fill, nh.stemDirection, nh.beamLevel);
           nh.durationBeats = noteTypeToBeats(nh.noteType, nh.dots);
@@ -2922,9 +2961,14 @@ export function detectGuidedStep4Stems(
     }
   }
 
-  // Polyphonic pre-assignment per system (only split Voice 1 / Voice 2 when simultaneous opposing stems or double stems exist)
+  // Polyphonic pre-assignment per system (only split Voice 1 / Voice 2 when voiceCount === 2 and opposing/double stems exist)
   const polySysIds = new Set<string>();
+  const singleVoiceSysIds = new Set<string>();
   for (const sys of systems) {
+    if (getSystemVoiceCount(sys) === 1) {
+      singleVoiceSysIds.add(sys.id);
+      continue;
+    }
     const sysNotes = mutableNotes.filter((n) => n.systemId === sys.id);
     if (isSystemPolyphonic(sys, sysNotes)) {
       polySysIds.add(sys.id);
@@ -2933,12 +2977,14 @@ export function detectGuidedStep4Stems(
 
   const resolvedNotes = mutableNotes.map((nh) => {
     let voices: VoiceNumber[] = [1];
-    if (nh.stemDirection === 'both') {
-      voices = [1, 2];
-    } else if (polySysIds.has(nh.systemId)) {
-      if (nh.stemDirection === 'up') voices = [1];
-      else if (nh.stemDirection === 'down') voices = [2];
-      else voices = nh.staffPos >= 4 ? [1] : [2];
+    if (!singleVoiceSysIds.has(nh.systemId)) {
+      if (nh.stemDirection === 'both') {
+        voices = [1, 2];
+      } else if (polySysIds.has(nh.systemId)) {
+        if (nh.stemDirection === 'up') voices = [1];
+        else if (nh.stemDirection === 'down') voices = [2];
+        else voices = nh.staffPos >= 4 ? [1] : [2];
+      }
     }
     const voice: VoiceAssignment = voicesToLegacyVoice(voices);
     return { ...nh, voices, voice };
@@ -4890,16 +4936,19 @@ export function detectGuidedKeySignatures(
       keyFifths = sysFifths;
     }
 
+    const oneAccSpan = Math.round(g * 1.4);
     const minSpan =
       sysFifths === 0
-        ? Math.round(g * 1.2)
-        : Math.round(Math.max(g * 1.3, Math.abs(sysFifths) * g * 0.85 + g * 0.35));
+        ? Math.round(oneAccSpan / 2)
+        : Math.round(Math.max(oneAccSpan, Math.abs(sysFifths) * g * 0.85 + g * 0.55));
+    const desiredEndX =
+      sysFifths === 0 ? keyStart + minSpan : Math.max(keyStart + minSpan, keyEnd);
 
     keyBoxes.push({
       systemId: sys.id,
       fifths: sysFifths,
       x: keyStart,
-      endX: Math.min(firstBar - 2, Math.max(keyStart + minSpan, keyEnd)),
+      endX: Math.min(firstBar - 2, desiredEndX),
       yTop: Math.round(geom.topY - g * 0.5),
       yBottom: Math.round(geom.bottomY + g * 0.5),
     });
@@ -5624,8 +5673,12 @@ export function getOrCreateGuidedCachedSession(params: {
   const cleanBase64 = params.fileBase64.includes(',')
     ? params.fileBase64.split(',')[1]
     : params.fileBase64;
+  const decodedBuf = Buffer.from(cleanBase64, 'base64');
+  if (decodedBuf.length === 0 || decodedBuf.length > MAX_IMAGE_BUFFER_BYTES) {
+    throw new Error('Bilddatei ist leer oder überschreitet das Limit von 25 MB.');
+  }
   const init = initGuidedOmrSession(
-    Buffer.from(cleanBase64, 'base64'),
+    decodedBuf,
     params.mimeType,
     params.filename || 'Notenblatt'
   );

@@ -23,6 +23,7 @@ import {
   formatLyricDisplayText,
   formatLyricRawText,
   formatLyricRowLabel,
+  getGrandStaffLowerSystemIds,
   getLyricNoteSlotsForSystem,
   normalizeLyricToken,
   resolveRowSyllabics,
@@ -1057,12 +1058,21 @@ export function detectLyricBandsAndRowsForSystems(
   const noteheads = options.noteheads ?? [];
   const rests = options.rests ?? [];
   const harmonies = options.harmonies ?? [];
-  const resolvedSearchBands: Record<string, LyricSearchBand> = {};
+  const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+  const resolvedSearchBands: Record<string, LyricSearchBand> = Object.create(null);
+  const lowerGrandStaffIds = getGrandStaffLowerSystemIds(ordered);
 
   for (let sIdx = 0; sIdx < ordered.length; sIdx++) {
     const sys = ordered[sIdx];
+    if (!sys?.id || UNSAFE_KEYS.has(sys.id)) continue;
+    const manualBand =
+      options.searchBands && Object.prototype.hasOwnProperty.call(options.searchBands, sys.id)
+        ? options.searchBands[sys.id]
+        : undefined;
+    if (sys.lyricsEnabled === false) continue;
+
     const nextSys = sIdx + 1 < ordered.length ? ordered[sIdx + 1] : null;
-    const { band } = detectBandAndRowsForSystem(
+    const { band, clusters } = detectBandAndRowsForSystem(
       bin,
       width,
       height,
@@ -1080,9 +1090,14 @@ export function detectLyricBandsAndRowsForSystems(
         beams: options.beams,
         arcs: options.arcs,
         chordSearchBands: options.chordSearchBands,
-        manualBand: options.searchBands?.[sys.id],
+        manualBand,
       }
     );
+    const isAutoLowerGrandStaff =
+      sys.lyricsEnabled === undefined && lowerGrandStaffIds.has(sys.id) && !manualBand;
+    if (isAutoLowerGrandStaff && clusters.length === 0 && (band.rows?.length ?? 0) === 0) {
+      continue;
+    }
     resolvedSearchBands[sys.id] = band;
   }
 
@@ -1119,12 +1134,21 @@ export async function detectLyricsForSystems(
   const noteheads = options.noteheads ?? [];
   const rests = options.rests ?? [];
   const harmonies = options.harmonies ?? [];
-  const resolvedSearchBands: Record<string, LyricSearchBand> = {};
+  const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+  const resolvedSearchBands: Record<string, LyricSearchBand> = Object.create(null);
   const clustersBySystem = new Map<string, LyricRowCluster[]>();
+  const lowerGrandStaffIds = getGrandStaffLowerSystemIds(ordered);
   let totalClusters = 0;
 
   for (let sIdx = 0; sIdx < ordered.length; sIdx++) {
     const sys = ordered[sIdx];
+    if (!sys?.id || UNSAFE_KEYS.has(sys.id)) continue;
+    const manualBand =
+      options.searchBands && Object.prototype.hasOwnProperty.call(options.searchBands, sys.id)
+        ? options.searchBands[sys.id]
+        : undefined;
+    if (sys.lyricsEnabled === false) continue;
+
     const nextSys = sIdx + 1 < ordered.length ? ordered[sIdx + 1] : null;
     const { band, clusters } = detectBandAndRowsForSystem(
       bin,
@@ -1144,9 +1168,14 @@ export async function detectLyricsForSystems(
         beams: options.beams,
         arcs: options.arcs,
         chordSearchBands: options.chordSearchBands,
-        manualBand: options.searchBands?.[sys.id],
+        manualBand,
       }
     );
+    const isAutoLowerGrandStaff =
+      sys.lyricsEnabled === undefined && lowerGrandStaffIds.has(sys.id) && !manualBand;
+    if (isAutoLowerGrandStaff && clusters.length === 0 && (band.rows?.length ?? 0) === 0) {
+      continue;
+    }
     resolvedSearchBands[sys.id] = band;
     clustersBySystem.set(sys.id, clusters);
     totalClusters += clusters.length;

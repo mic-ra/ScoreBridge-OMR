@@ -1,4 +1,5 @@
 import React from 'react';
+import { useUiLanguage } from '../context/UiLanguageContext.tsx';
 import { getTransposeLabel } from '../data/instruments.ts';
 import type {
   ClefType,
@@ -87,6 +88,7 @@ export const SheetMusicSvg: React.FC<SheetMusicSvgProps> = ({
   selectedPosition,
   onSelectNote,
 }) => {
+  const uiLanguage = useUiLanguage();
   const renderStaves: RenderStave[] = React.useMemo(() => {
     if (score.parts && score.parts.length > 0) {
       const out: RenderStave[] = [];
@@ -516,11 +518,14 @@ export const SheetMusicSvg: React.FC<SheetMusicSvgProps> = ({
                     )}
 
                     {/* Measures for this stave */}
-                    {staveMeasures.map((measure, localMIdx) => {
+                    {(() => {
+                      const activeMelismasByVerse = new Map<number, { x1: number; y: number }>();
+                      return staveMeasures.map((measure, localMIdx) => {
                       if (!measure) return null;
                       const globalMIdx = chunk.startIndex + localMIdx;
                       const mX = cursorX + localMIdx * measureWidth;
                       const isMeasurePlaying = activeMeasureIdx === globalMIdx;
+                      const isLastInChunk = localMIdx === staveMeasures.length - 1;
 
                       // Collect notes belonging to this staffNum while keeping original note index inside measure.notes
                       const staveEntries: { note: OmrNote; nIdx: number; beat: number }[] = [];
@@ -562,7 +567,13 @@ export const SheetMusicSvg: React.FC<SheetMusicSvgProps> = ({
                               fontFamily="JetBrains Mono, monospace"
                               fill="#64748b"
                             >
-                              {measure.isPickup ? 'Auftakt' : `T${measure.number}`}
+                              {measure.isPickup
+                                ? uiLanguage === 'en'
+                                  ? 'Pickup'
+                                  : 'Auftakt'
+                                : uiLanguage === 'en'
+                                  ? `M${measure.number}`
+                                  : `T${measure.number}`}
                             </text>
                           )}
 
@@ -878,6 +889,42 @@ export const SheetMusicSvg: React.FC<SheetMusicSvgProps> = ({
                                 {note.lyrics &&
                                   note.lyrics.length > 0 &&
                                   note.lyrics.map((ly) => {
+                                    const lyY =
+                                      staffBottom +
+                                      (note.dynamic ? 38 : 26) +
+                                      (ly.verse - 1) * 15;
+                                    const isCont =
+                                      ly.extendType === 'continue' ||
+                                      ly.extendType === 'stop' ||
+                                      (ly.text.trim() === '' && Boolean(ly.extend));
+                                    if (isCont) {
+                                      if (ly.extendType === 'continue') {
+                                        if (!activeMelismasByVerse.has(ly.verse)) {
+                                          activeMelismasByVerse.set(ly.verse, { x1: mX + 2, y: lyY });
+                                        }
+                                        return null;
+                                      }
+                                      const start = activeMelismasByVerse.get(ly.verse) ?? {
+                                        x1: mX + 2,
+                                        y: lyY,
+                                      };
+                                      activeMelismasByVerse.delete(ly.verse);
+                                      const x2 = nx + 6;
+                                      if (x2 <= start.x1 + 2) return null;
+                                      return (
+                                        <line
+                                          key={`${note.id}-lyr-ext-${ly.verse}`}
+                                          x1={start.x1}
+                                          y1={lyY}
+                                          x2={x2}
+                                          y2={lyY}
+                                          stroke="#0f172a"
+                                          strokeWidth={1.15}
+                                          strokeLinecap="round"
+                                        />
+                                      );
+                                    }
+
                                     const showVerseNum =
                                       maxLyricVerses > 1 && !seenFirstVerse.has(ly.verse);
                                     if (showVerseNum) seenFirstVerse.add(ly.verse);
@@ -888,28 +935,58 @@ export const SheetMusicSvg: React.FC<SheetMusicSvgProps> = ({
                                     const label = showVerseNum
                                       ? `${ly.verse}. ${syllableTxt}`
                                       : syllableTxt;
-                                    const lyY =
-                                      staffBottom +
-                                      (note.dynamic ? 38 : 26) +
-                                      (ly.verse - 1) * 15;
+                                    const textRightX = nx + Math.max(8, label.length * 3.4) + 3;
+                                    if (ly.extendType === 'start') {
+                                      activeMelismasByVerse.set(ly.verse, {
+                                        x1: textRightX,
+                                        y: lyY,
+                                      });
+                                    }
                                     return (
-                                      <text
-                                        key={`${note.id}-lyr-${ly.verse}`}
-                                        x={nx}
-                                        y={lyY}
-                                        textAnchor="middle"
-                                        fontSize={11.5}
-                                        fontWeight={500}
-                                        fontFamily="Georgia, serif"
-                                        fill="#0f172a"
-                                      >
-                                        {label}
-                                      </text>
+                                      <g key={`${note.id}-lyr-${ly.verse}`}>
+                                        <text
+                                          x={nx}
+                                          y={lyY}
+                                          textAnchor="middle"
+                                          fontSize={11.5}
+                                          fontWeight={500}
+                                          fontFamily="Georgia, serif"
+                                          fill="#0f172a"
+                                        >
+                                          {label}
+                                        </text>
+                                        {ly.extend && !ly.extendType && (
+                                          <line
+                                            x1={textRightX}
+                                            y1={lyY}
+                                            x2={textRightX + 14}
+                                            y2={lyY}
+                                            stroke="#0f172a"
+                                            strokeWidth={1.15}
+                                            strokeLinecap="round"
+                                          />
+                                        )}
+                                      </g>
                                     );
                                   })}
                               </g>
                             );
                           })}
+
+                          {/* Close any melisma line still open at the right edge of a wrapped chunk */}
+                          {isLastInChunk &&
+                            Array.from(activeMelismasByVerse.entries()).map(([vNum, st]) => (
+                              <line
+                                key={`mel-open-${stave.key}-${vNum}`}
+                                x1={st.x1}
+                                y1={st.y}
+                                x2={mX + measureWidth - 4}
+                                y2={st.y}
+                                stroke="#0f172a"
+                                strokeWidth={1.15}
+                                strokeLinecap="round"
+                              />
+                            ))}
 
                           {/* Closing barline */}
                           <line
@@ -922,7 +999,8 @@ export const SheetMusicSvg: React.FC<SheetMusicSvgProps> = ({
                           />
                         </g>
                       );
-                    })}
+                      });
+                    })()}
 
                     {/* Ties & Slurs within this stave chunk */}
                     {(() => {

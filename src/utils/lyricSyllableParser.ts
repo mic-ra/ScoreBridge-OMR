@@ -6,6 +6,7 @@ export interface ParsedLyricInput {
   displayText: string;
   syllabic: LyricSyllabic;
   extend: boolean;
+  isExtendContinuation?: boolean;
   verseHint?: number;
 }
 
@@ -44,6 +45,19 @@ export function parseLyricSyllableInput(
     }
   }
 
+  // Standalone underscore(s) represent a melisma continuation note (MuseScore convention: "_")
+  if (/^_+$/.test(cleaned)) {
+    return {
+      rawText: '_',
+      text: '',
+      displayText: '_',
+      syllabic: 'single',
+      extend: true,
+      isExtendContinuation: true,
+      verseHint,
+    };
+  }
+
   let extend = false;
   if (cleaned.endsWith('_') && cleaned.length > 1) {
     extend = true;
@@ -78,6 +92,7 @@ export function parseLyricSyllableInput(
     displayText,
     syllabic,
     extend,
+    isExtendContinuation: false,
     verseHint,
   };
 }
@@ -85,8 +100,10 @@ export function parseLyricSyllableInput(
 export function formatLyricRawText(
   text: string,
   syllabic: LyricSyllabic,
-  extend = false
+  extend = false,
+  isExtendContinuation = false
 ): string {
+  if (isExtendContinuation) return '_';
   const clean = text.trim();
   let out = clean;
   if (syllabic === 'begin' || syllabic === 'middle') out = `${clean}-`;
@@ -97,8 +114,10 @@ export function formatLyricRawText(
 export function formatLyricDisplayText(
   text: string,
   syllabic: LyricSyllabic,
-  extend = false
+  extend = false,
+  isExtendContinuation = false
 ): string {
+  if (isExtendContinuation) return '_';
   const clean = text.trim();
   let out = clean;
   if (syllabic === 'begin' || syllabic === 'middle') out = `${clean}-`;
@@ -106,7 +125,19 @@ export function formatLyricDisplayText(
   return out;
 }
 
-export function getSyllabicLabel(syllabic: LyricSyllabic): string {
+export function getSyllabicLabel(syllabic: LyricSyllabic, lang: 'de' | 'en' = 'de'): string {
+  if (lang === 'en') {
+    switch (syllabic) {
+      case 'single':
+        return 'Single word';
+      case 'begin':
+        return 'Begin (syl-)';
+      case 'middle':
+        return 'Middle (syl-)';
+      case 'end':
+        return 'End (syl)';
+    }
+  }
   switch (syllabic) {
     case 'single':
       return 'Einzelwort';
@@ -194,7 +225,8 @@ export function getLyricNoteSlotsForSystem(
 export function formatLyricRowLabel(
   verses: number[] = [1],
   repeats: number[] = [],
-  explicitLabel?: string
+  explicitLabel?: string,
+  lang: 'de' | 'en' = 'de'
 ): string {
   if (explicitLabel && explicitLabel.trim()) return explicitLabel.trim();
   const cleanVerses = Array.from(
@@ -218,7 +250,10 @@ export function formatLyricRowLabel(
 
   let repeatPart = '';
   if (cleanRepeats.length > 0) {
-    repeatPart = `${cleanRepeats.map((r) => `${r}.`).join('+')} Mal`;
+    repeatPart =
+      lang === 'en'
+        ? `${cleanRepeats.map((r) => `${r}x`).join('+')}`
+        : `${cleanRepeats.map((r) => `${r}.`).join('+')} Mal`;
   }
 
   if (versePart && repeatPart) return `${versePart} (${repeatPart})`;
@@ -232,12 +267,36 @@ export function formatLyricRowLabel(
  * Keeps explicit leading/trailing `-` intact while auto-completing `dei-` + `ne` -> `begin` + `end` (or `middle`).
  */
 export function resolveRowSyllabics<
-  T extends { x: number; text: string; rawText: string; syllabic: LyricSyllabic; extend?: boolean }
+  T extends {
+    x: number;
+    text: string;
+    rawText: string;
+    syllabic: LyricSyllabic;
+    extend?: boolean;
+    isExtendContinuation?: boolean;
+  }
 >(items: T[]): T[] {
   const sorted = [...items].sort((a, b) => a.x - b.x);
   let prevContinuesWord = false;
   return sorted.map((item) => {
     const normalized = normalizeLyricToken(item.rawText || item.text);
+    const isCont = Boolean(
+      item.isExtendContinuation ||
+        /^_+$/.test(normalized) ||
+        (item.text.trim() === '' && item.extend)
+    );
+    if (isCont) {
+      return {
+        ...item,
+        text: '',
+        syllabic: 'single' as LyricSyllabic,
+        extend: true,
+        isExtendContinuation: true,
+        rawText: '_',
+        displayText: '_',
+      };
+    }
+
     const hasLeadingDash = normalized.startsWith('-');
     const hasTrailingDash = normalized.replace(/_+$/, '').endsWith('-');
     const extend = Boolean(item.extend || normalized.endsWith('_'));
@@ -253,13 +312,14 @@ export function resolveRowSyllabics<
     }
 
     prevContinuesWord = syllabic === 'begin' || syllabic === 'middle';
-    const rawText = formatLyricRawText(core, syllabic, extend);
-    const displayText = formatLyricDisplayText(core, syllabic, extend);
+    const rawText = formatLyricRawText(core, syllabic, extend, false);
+    const displayText = formatLyricDisplayText(core, syllabic, extend, false);
     return {
       ...item,
       text: core,
       syllabic,
       extend: extend || undefined,
+      isExtendContinuation: undefined,
       rawText,
       displayText,
     };
@@ -270,6 +330,7 @@ export interface SplitSyllableToken {
   text: string;
   hasTrailingDash: boolean;
   extend: boolean;
+  isExtendContinuation?: boolean;
 }
 
 /**
@@ -293,11 +354,14 @@ export function splitLyricTextIntoSyllables(raw: string): SplitSyllableToken[] {
       continue;
     }
 
-    // Standalone underscore attaches extender to previous syllable
+    // Standalone underscore creates a dedicated melisma continuation note ("_")
     if (/^_+$/.test(word)) {
-      if (result.length > 0) {
-        result[result.length - 1].extend = true;
-      }
+      result.push({
+        text: '',
+        hasTrailingDash: false,
+        extend: true,
+        isExtendContinuation: true,
+      });
       continue;
     }
 
@@ -338,7 +402,12 @@ export function splitLyricTextIntoSyllables(raw: string): SplitSyllableToken[] {
  * (e.g. `Oh Tan-nen-baum o, Tan-nen-baum wie grün sind dei-ne Blät-ter.`).
  */
 export function formatRowSyllablesToRunningText(
-  items: Array<Pick<GuidedLyricItem, 'x' | 'text' | 'rawText' | 'syllabic' | 'extend'>>
+  items: Array<
+    Pick<
+      GuidedLyricItem,
+      'x' | 'text' | 'rawText' | 'syllabic' | 'extend' | 'isExtendContinuation'
+    >
+  >
 ): string {
   if (items.length === 0) return '';
   const resolved = resolveRowSyllabics(items);
@@ -346,13 +415,18 @@ export function formatRowSyllablesToRunningText(
   for (let i = 0; i < resolved.length; i++) {
     const item = resolved[i];
     const isLast = i === resolved.length - 1;
+    if (item.isExtendContinuation) {
+      out = i === 0 ? '_' : `${out} _`;
+      continue;
+    }
     const continues = item.syllabic === 'begin' || item.syllabic === 'middle';
     const piece = `${item.text}${continues ? '-' : ''}${item.extend ? '_' : ''}`;
     if (i === 0) {
       out = piece;
     } else {
       const prev = resolved[i - 1];
-      const prevContinues = prev.syllabic === 'begin' || prev.syllabic === 'middle';
+      const prevContinues =
+        !prev.isExtendContinuation && (prev.syllabic === 'begin' || prev.syllabic === 'middle');
       out += prevContinues ? piece : ` ${piece}`;
     }
     if (isLast && continues && !out.endsWith('-')) {
@@ -369,6 +443,16 @@ export function parseRunningLineToParsedSyllables(lineText: string): ParsedLyric
   const split = splitLyricTextIntoSyllables(lineText);
   let prevContinues = false;
   return split.map((tok) => {
+    if (tok.isExtendContinuation) {
+      return {
+        rawText: '_',
+        text: '',
+        displayText: '_',
+        syllabic: 'single' as LyricSyllabic,
+        extend: true,
+        isExtendContinuation: true,
+      };
+    }
     let syllabic: LyricSyllabic;
     if (tok.hasTrailingDash) {
       syllabic = prevContinues ? 'middle' : 'begin';
@@ -379,13 +463,70 @@ export function parseRunningLineToParsedSyllables(lineText: string): ParsedLyric
     }
     prevContinues = syllabic === 'begin' || syllabic === 'middle';
     return {
-      rawText: formatLyricRawText(tok.text, syllabic, tok.extend),
+      rawText: formatLyricRawText(tok.text, syllabic, tok.extend, false),
       text: tok.text,
-      displayText: formatLyricDisplayText(tok.text, syllabic, tok.extend),
+      displayText: formatLyricDisplayText(tok.text, syllabic, tok.extend, false),
       syllabic,
       extend: tok.extend,
+      isExtendContinuation: false,
     };
   });
 }
 
+/**
+ * Returns IDs of lower (non-topmost) staves within every grand-staff group (curly brace `{`).
+ * Piano/organ accompaniment staves typically have lyrics only under the upper staff unless detected.
+ */
+export function getGrandStaffLowerSystemIds(
+  systems: Array<{
+    id: string;
+    leftTopY: number;
+    rightTopY: number;
+    staffGroupType?: 'single' | 'bracket' | 'grand-staff';
+    grandStaffGroupId?: string;
+  }>
+): Set<string> {
+  const byGroup = new Map<string, Array<{ id: string; midTopY: number }>>();
+  for (const sys of systems) {
+    if (sys.staffGroupType !== 'grand-staff' || !sys.grandStaffGroupId) continue;
+    const list = byGroup.get(sys.grandStaffGroupId) ?? [];
+    list.push({ id: sys.id, midTopY: (sys.leftTopY + sys.rightTopY) / 2 });
+    byGroup.set(sys.grandStaffGroupId, list);
+  }
+  const lowerIds = new Set<string>();
+  for (const group of byGroup.values()) {
+    if (group.length < 2) continue;
+    group.sort((a, b) => a.midTopY - b.midTopY);
+    for (let i = 1; i < group.length; i++) {
+      lowerIds.add(group[i].id);
+    }
+  }
+  return lowerIds;
+}
 
+/**
+ * After an automatic lyric-band scan, persists `lyricsEnabled: false` on lower grand-staff
+ * staves that remained `undefined` and produced no detected search band.
+ * Leaves explicit `true`/`false` choices untouched.
+ */
+export function syncAutoGrandStaffLyricsEnabled<
+  T extends {
+    id: string;
+    leftTopY: number;
+    rightTopY: number;
+    staffGroupType?: 'single' | 'bracket' | 'grand-staff';
+    grandStaffGroupId?: string;
+    lyricsEnabled?: boolean;
+  },
+>(systems: T[], resolvedBands: Record<string, unknown>): T[] {
+  const lowerIds = getGrandStaffLowerSystemIds(systems);
+  if (lowerIds.size === 0) return systems;
+  let changed = false;
+  const next = systems.map((sys) => {
+    if (sys.lyricsEnabled !== undefined || !lowerIds.has(sys.id)) return sys;
+    if (Object.prototype.hasOwnProperty.call(resolvedBands, sys.id)) return sys;
+    changed = true;
+    return { ...sys, lyricsEnabled: false };
+  });
+  return changed ? next : systems;
+}

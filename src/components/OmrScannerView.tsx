@@ -195,10 +195,20 @@ export const OmrScannerView: React.FC<OmrScannerViewProps> = ({
           if (pdfFile) loadPdfPage(pdfFile, page);
         }}
         onRasterizePdfPage={async (page) => {
-          if (!pdfFile) throw new Error('Keine aktive PDF-Datei geladen.');
+          if (!pdfFile) {
+            throw new Error(
+              uiLanguage === 'en'
+                ? 'No active PDF file loaded.'
+                : 'Keine aktive PDF-Datei geladen.'
+            );
+          }
           const raster = await loadPdfPage(pdfFile, page);
           if (!raster) {
-            throw new Error(`PDF-Seite ${page} konnte nicht gerastert werden.`);
+            throw new Error(
+              uiLanguage === 'en'
+                ? `PDF page ${page} could not be rasterized.`
+                : `PDF-Seite ${page} konnte nicht gerastert werden.`
+            );
           }
           return raster;
         }}

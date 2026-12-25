@@ -159,8 +159,22 @@ function renderSingleNoteXml(
           .sort((a, b) => a.verse - b.verse)
           .map((ly) => {
             const safeVerse = Math.max(1, Math.min(20, Math.round(Number(ly.verse) || 1)));
+            const isCont =
+              ly.extendType === 'continue' ||
+              ly.extendType === 'stop' ||
+              (ly.text.trim() === '' && Boolean(ly.extend));
+            if (isCont) {
+              const extType = ly.extendType === 'continue' ? 'continue' : 'stop';
+              return `\n        <lyric number="${safeVerse}">\n          <extend type="${extType}"/>\n        </lyric>`;
+            }
             const safeSyllabic = ALLOWED_SYLLABICS.has(ly.syllabic) ? ly.syllabic : 'single';
-            return `\n        <lyric number="${safeVerse}">\n          <syllabic>${safeSyllabic}</syllabic>\n          <text>${escapeXml(ly.text)}</text>${ly.extend ? '\n          <extend/>' : ''}\n        </lyric>`;
+            const extendTag =
+              ly.extendType === 'start'
+                ? '\n          <extend type="start"/>'
+                : ly.extend
+                  ? '\n          <extend/>'
+                  : '';
+            return `\n        <lyric number="${safeVerse}">\n          <syllabic>${safeSyllabic}</syllabic>\n          <text>${escapeXml(ly.text)}</text>${extendTag}\n        </lyric>`;
           })
           .join('')
       : '';

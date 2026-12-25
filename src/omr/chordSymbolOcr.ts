@@ -18,6 +18,7 @@ import {
   normalizeChordOcrText,
   parseChordSymbol,
 } from '../utils/chordSymbolParser.ts';
+import { getGrandStaffLowerSystemIds } from '../utils/lyricSyllableParser.ts';
 
 // Include full German letters + digits + punctuation/parentheses so numbers like "-1"
 // and German words (lyrics/tempo) are NOT coerced into single-letter chords like "A".
@@ -549,14 +550,24 @@ export async function detectChordSymbolsForSystems(
     (a, b) => (a.leftTopY + a.rightTopY) / 2 - (b.leftTopY + b.rightTopY) / 2
   );
 
-  const resolvedSearchBands: Record<string, ChordSearchBand> = {};
+  const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+  const resolvedSearchBands: Record<string, ChordSearchBand> = Object.create(null);
+  const lowerGrandStaffIds = getGrandStaffLowerSystemIds(ordered);
   const rowsBySystem: Array<{ sys: GuidedStaffSystem; avgGap: number; rows: TextRowCluster[] }> = [];
   let totalCandidateTokens = 0;
 
   for (let sIdx = 0; sIdx < ordered.length; sIdx++) {
     const sys = ordered[sIdx];
+    if (!sys?.id || UNSAFE_KEYS.has(sys.id)) continue;
+    const manual =
+      options.searchBands && Object.prototype.hasOwnProperty.call(options.searchBands, sys.id)
+        ? options.searchBands[sys.id]
+        : undefined;
+    const isDefaultDisabledGrandLower =
+      sys.chordsEnabled === undefined && lowerGrandStaffIds.has(sys.id) && !manual;
+    if (sys.chordsEnabled === false || isDefaultDisabledGrandLower) continue;
+
     const prevSys = sIdx > 0 ? ordered[sIdx - 1] : null;
-    const manual = options.searchBands?.[sys.id];
     const band =
       manual &&
       Number.isFinite(manual.topY) &&
