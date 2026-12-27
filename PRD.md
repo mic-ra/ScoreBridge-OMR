@@ -20,6 +20,9 @@ ScoreBridge OMR läuft vollständig lokal als eigenständige, browserunabhängig
 - **Oberflächensprache (Standard):** English
 - **Update-Prüfung beim Start:** Aktiv (Standard)
 
+### Optionale Performance- & Desktop-Roadmap (Rust / Tauri)
+- **Führender Migrationsplan:** `rust-implementation-plan.md` (8 einheitliche Inkremente ohne Neuschrieb der React-Oberfläche: Phase 1 portiert den klassischen OMR-Kern nach Rust `omr-core` → WebAssembly; Phase 2 wechselt die Desktop-Hülle bei Bedarf von Electron auf Tauri v2).
+
 ### Relevante Pfade im MuseScore-Referenz-Repository
 - `src/importexport/musicxml/` — Zweistufiger MusicXML-Importer (`importmxmlpass1.cpp`, `importmxmlpass2.cpp`)
 - `src/engraving/` — Interne Partitur-DOM-Repräsentation (`Score`, `Measure`, `Chord`, `Note`)
