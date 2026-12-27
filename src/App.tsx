@@ -4,6 +4,7 @@ import {
   Check,
   Download,
   ExternalLink,
+  Eye,
   Globe,
   RefreshCw,
   Settings,
@@ -24,6 +25,7 @@ import {
 import { UiLanguageProvider } from './context/UiLanguageContext.tsx';
 import { LanguageFlagDropdown } from './components/LanguageFlagDropdown.tsx';
 import { OmrScannerView } from './components/OmrScannerView.tsx';
+import { SplashScreenModal } from './components/SplashScreenModal.tsx';
 
 const FALLBACK_APP_VERSION =
   (import.meta.env.VITE_APP_VERSION || '2.5.0').replace(/^v/i, '');
@@ -31,6 +33,15 @@ const STORAGE_AUTO_CHECK_UPDATES_KEY = 'scorebridge_auto_check_updates_v1';
 
 export default function App() {
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
+  const [splashPreviewOpen, setSplashPreviewOpen] = useState<boolean>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const raw = params.get('splashPreview') ?? params.get('splashpreview');
+      return raw === '1' || raw === 'true';
+    } catch {
+      return false;
+    }
+  });
   const settingsRef = useRef<HTMLDivElement | null>(null);
 
   const [uiLanguage, setUiLanguage] = useState<UiLanguage>(() => {
@@ -532,6 +543,20 @@ export default function App() {
               </div>
             )}
           </div>
+
+          <div className="pt-3 border-t border-slate-100 flex items-center justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                setSettingsMenuOpen(false);
+                setSplashPreviewOpen(true);
+              }}
+              className="px-2.5 py-1.5 text-[11px] font-medium rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 hover:text-slate-900 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Eye className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
+              <span>{t.splashPreviewButton}</span>
+            </button>
+          </div>
         </div>
       )}
     </div>
@@ -601,6 +626,11 @@ export default function App() {
         <main className="flex-1 min-h-0 flex flex-col w-full overflow-hidden">
           <OmrScannerView headerEndSlot={settingsControl} topBanner={updateBanner} />
         </main>
+        <SplashScreenModal
+          open={splashPreviewOpen}
+          version={installedAppVersion}
+          onClose={() => setSplashPreviewOpen(false)}
+        />
       </div>
     </UiLanguageProvider>
   );

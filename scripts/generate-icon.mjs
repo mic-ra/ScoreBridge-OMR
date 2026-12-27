@@ -165,21 +165,109 @@ function buildMultiPngIco(images) {
   return out;
 }
 
+function encodePngBufferToBmp24(pngBuffer) {
+  const png = PNG.sync.read(pngBuffer);
+  const { width, height, data } = png;
+  const rowStride = Math.ceil((width * 3) / 4) * 4;
+  const pixelDataSize = rowStride * height;
+  const fileSize = 54 + pixelDataSize;
+  const bmp = Buffer.alloc(fileSize);
+
+  // BITMAPFILEHEADER (14 bytes)
+  bmp.write('BM', 0, 'ascii');
+  bmp.writeUInt32LE(fileSize, 2);
+  bmp.writeUInt32LE(0, 6);
+  bmp.writeUInt32LE(54, 10);
+
+  // BITMAPINFOHEADER (40 bytes)
+  bmp.writeUInt32LE(40, 14);
+  bmp.writeInt32LE(width, 18);
+  bmp.writeInt32LE(height, 22);
+  bmp.writeUInt16LE(1, 26);
+  bmp.writeUInt16LE(24, 28);
+  bmp.writeUInt32LE(0, 30);
+  bmp.writeUInt32LE(pixelDataSize, 34);
+  bmp.writeInt32LE(2835, 38);
+  bmp.writeInt32LE(2835, 42);
+  bmp.writeUInt32LE(0, 46);
+  bmp.writeUInt32LE(0, 50);
+
+  for (let y = 0; y < height; y++) {
+    const srcY = height - 1 - y;
+    const dstRowOffset = 54 + y * rowStride;
+    for (let x = 0; x < width; x++) {
+      const srcIdx = (srcY * width + x) * 4;
+      const dstIdx = dstRowOffset + x * 3;
+      const alpha = data[srcIdx + 3] / 255;
+      // Composite onto #060a1f background so no transparent black fringes appear
+      const r = Math.round(data[srcIdx] * alpha + 6 * (1 - alpha));
+      const g = Math.round(data[srcIdx + 1] * alpha + 10 * (1 - alpha));
+      const b = Math.round(data[srcIdx + 2] * alpha + 31 * (1 - alpha));
+      bmp[dstIdx] = b;
+      bmp[dstIdx + 1] = g;
+      bmp[dstIdx + 2] = r;
+    }
+  }
+
+  return bmp;
+}
+
+function buildPortableSplashSvg(appVersion) {
+  const cleanVer = String(appVersion || '2.5.0').trim().replace(/^v/i, '');
+  const versionText = `v${cleanVer} (portable)`;
+  const logoSvg = `<svg viewBox="0 0 725 725" width="64" height="64" x="32" y="34">
+    <path fill="#ffff00" d="M 130,0 C 58.498993,0 0,58.498993 0,130 v 31.1875 H 60.000003 V 130 c 0,-39.298877 30.70112,-69.999997 69.999997,-69.999997 h 31.1875 V 0 Z M 563.8125,0 V 60.000003 H 595 c 39.29888,0 70,30.70112 70,69.999997 v 31.1875 h 60 V 130 C 725,58.498993 666.50101,0 595,0 Z M 0,563.8125 V 595 c 0,71.50101 58.498993,130 130,130 h 31.1875 V 665 H 130 C 90.701123,665 60.000003,634.29888 60.000003,595 v -31.1875 z m 665,0 V 595 c 0,39.29888 -30.70112,70 -70,70 h -31.1875 v 60 H 595 c 71.50101,0 130,-58.49899 130,-130 v -31.1875 z" />
+    <g transform="translate(-76.153687,-76.153687)">
+      <path fill="#0ceefe" d="m 477.72986,465.93689 -82.07226,77.99024 c -0.002,0.002 -0.004,0.0137 -0.004,0.0137 v 28.05991 a 8.2154514,8.2154514 112.5 0 1 -2.40625,5.8092 l -0.19178,0.19178 c -11.9354,11.9354 -15.25612,8.79378 -14.69999,-7.97876 0.29039,-8.75823 -1.07185,-17.29877 -4.26253,-25.21497 -14.5669,-36.14104 -61.79551,-46.49121 -105.48437,-23.11914 -43.68853,23.3719 -69.87067,72.76402 -52.72656,107.75586 10.75605,21.9535 29.13733,40.0747 49.06836,48.83789 41.52687,18.06343 90.3876,8.72027 128.15039,-13.9961 73.55206,-53.86138 84.80731,-120.99934 84.63281,-198.34375 -4e-5,-0.01 -9.1e-4,-0.009 -0.004,-0.006 z" />
+      <rect fill="#0ceefe" stroke="#ff0000" stroke-width="0.711795" width="113.23007" height="105.94585" x="545.80267" y="779.25739" rx="0.0063759699" transform="matrix(0.72490238,-0.68885161,0,1,0,0)" />
+      <path fill="#0ceefe" d="m 395.65564,216.10291 v 152.63281 l 82.07422,-77.99023 c 57.22995,-54.84807 98.44339,-48.34874 130.8919,-21.74476 30.10356,24.68139 28.62056,36.10281 3.25849,36.10218 -33.13708,0 -60,26.86292 -60,60 0,33.13708 26.86292,60 60,60 33.13708,0 60,-26.86292 60,-60 -0.003,-1.11661 -0.0366,-2.23294 -0.10156,-3.34766 0,-76.48877 -131.568,-290.207393 -276.12305,-145.65234 z" />
+    </g>
+  </svg>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="200" viewBox="0 0 460 200">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#050824"/>
+      <stop offset="60%" stop-color="#091130"/>
+      <stop offset="100%" stop-color="#070d23"/>
+    </linearGradient>
+    <linearGradient id="accentBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0ceefe"/>
+      <stop offset="70%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#ffff00"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="460" height="200" fill="url(#bgGrad)"/>
+  <rect x="0.5" y="0.5" width="459" height="199" fill="none" stroke="#334155" stroke-width="1"/>
+  ${logoSvg}
+  <text x="114" y="64" fill="#0ceefe" font-family="Segoe UI, Arial, Liberation Sans, DejaVu Sans, sans-serif" font-size="24" font-weight="700">ScoreBridge OMR</text>
+  <text x="114" y="88" fill="#94a3b8" font-family="Segoe UI, Arial, Liberation Sans, DejaVu Sans, sans-serif" font-size="14" font-weight="600">${versionText}</text>
+  <text x="32" y="142" fill="#e2e8f0" font-family="Segoe UI, Arial, Liberation Sans, DejaVu Sans, sans-serif" font-size="13">Unpacking portable runtime &amp; tuning the staff lines...</text>
+  <rect x="32" y="158" width="396" height="6" rx="3" fill="#1e293b"/>
+  <rect x="32" y="158" width="140" height="6" rx="3" fill="url(#accentBar)"/>
+</svg>`;
+}
+
 const repoRoot = path.resolve(import.meta.dirname, '..');
 const resourcesDir = path.join(repoRoot, 'electron-resources');
 const publicDir = path.join(repoRoot, 'public');
 fs.mkdirSync(resourcesDir, { recursive: true });
 fs.mkdirSync(publicDir, { recursive: true });
 
+const pkgJson = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf-8'));
+const appVersion = String(pkgJson.version || '2.5.0').replace(/^v/i, '');
+
 const svgPath = path.join(resourcesDir, 'icon.svg');
 let renderSvgSize = null;
+let ResvgClass = null;
 
 if (fs.existsSync(svgPath)) {
   try {
     const { Resvg } = await import('@resvg/resvg-js');
-    const svgContent = fs.readFileSync(svgPath, 'utf-8');
+    ResvgClass = Resvg;
+    const rawIconSvg = fs.readFileSync(svgPath, 'utf-8');
     renderSvgSize = (size) => {
-      const resvg = new Resvg(svgContent, { fitTo: { mode: 'width', value: size } });
+      const resvg = new Resvg(rawIconSvg, { fitTo: { mode: 'width', value: size } });
       return Buffer.from(resvg.render().asPng());
     };
   } catch (err) {
@@ -202,5 +290,30 @@ fs.writeFileSync(path.join(resourcesDir, 'icon.ico'), icoBuffer);
 fs.writeFileSync(path.join(publicDir, 'icon-256.png'), png256);
 fs.writeFileSync(path.join(publicDir, 'favicon.ico'), icoBuffer);
 
-console.log('Successfully generated electron-resources/icon.png and electron-resources/icon.ico from icon.svg');
+// Generate 24-bit BMP splash banner for electron-builder portable SFX extraction
+let portableSplashPngBuffer;
+if (ResvgClass) {
+  const splashSvg = buildPortableSplashSvg(appVersion);
+  const resvg = new ResvgClass(splashSvg, {
+    fitTo: { mode: 'width', value: 460 },
+    font: { loadSystemFonts: true },
+  });
+  portableSplashPngBuffer = Buffer.from(resvg.render().asPng());
+} else {
+  const fallbackSplash = new PNG({ width: 460, height: 200 });
+  for (let i = 0; i < fallbackSplash.data.length; i += 4) {
+    fallbackSplash.data[i] = 6;
+    fallbackSplash.data[i + 1] = 10;
+    fallbackSplash.data[i + 2] = 31;
+    fallbackSplash.data[i + 3] = 255;
+  }
+  portableSplashPngBuffer = PNG.sync.write(fallbackSplash);
+}
+fs.writeFileSync(
+  path.join(resourcesDir, 'portable-splash.bmp'),
+  encodePngBufferToBmp24(portableSplashPngBuffer)
+);
 
+console.log(
+  `Successfully generated icon.png, icon.ico, and portable-splash.bmp (v${appVersion})`
+);

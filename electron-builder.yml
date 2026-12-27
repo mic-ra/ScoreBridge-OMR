@@ -22,6 +22,7 @@ win:
 portable:
   artifactName: ScoreBridgeOMR-Portable-v${version}-${arch}.${ext}
   requestExecutionLevel: user
+  splashImage: electron-resources/portable-splash.bmp
 nsis:
   artifactName: ScoreBridgeOMR-Setup-v${version}-${arch}.${ext}
   oneClick: false

@@ -8354,8 +8354,8 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
       {/* STEP 1: UPLOAD DIALOG */}
       {activeStep === 1 && (
         <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 flex flex-col">
-          <section className="flex-1 min-h-0 w-full bg-white border border-slate-200 rounded-xl p-6 flex flex-col gap-5">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-200">
+          <section className="w-full grow shrink-0 basis-auto bg-white border border-slate-200 rounded-xl p-6 flex flex-col gap-5">
+          <div className="shrink-0 flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-200">
             <div className="flex items-center gap-3">
               <img
                 src="/favicon.svg"
@@ -8383,7 +8383,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
           </div>
 
           {isAppendingPage && (
-            <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-blue-900">
+            <div className="shrink-0 bg-blue-50 border border-blue-200 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-blue-900">
               <span className="font-medium">
                 {wt.appendModeBanner(pendingAppendPageKey ?? activePdfPageKey)}
               </span>
@@ -8397,7 +8397,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
             </div>
           )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch lg:grow lg:shrink-0 lg:basis-auto">
             <div
               onDragOver={(e) => e.preventDefault()}
               onDrop={handleDrop}
@@ -8406,7 +8406,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   fileInputRef.current?.click();
                 }
               }}
-              className={`lg:col-span-7 border border-dashed rounded-lg p-6 flex flex-col items-center justify-center text-center transition-colors min-h-[200px] ${
+              className={`border border-dashed rounded-lg p-6 flex flex-col items-center justify-center text-center transition-colors min-h-[200px] lg:h-full ${
                 isCurrentLocked || isSourceLoading || isStepLoading
                   ? 'border-slate-200 bg-slate-50/60 opacity-70 cursor-not-allowed'
                   : 'border-slate-300 hover:border-blue-600 bg-slate-50/70 hover:bg-blue-50/30 cursor-pointer'
@@ -8442,9 +8442,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
               )}
             </div>
 
-            <div className="lg:col-span-5 bg-slate-50 border border-slate-200 rounded-lg p-4 flex flex-col justify-between gap-4">
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-2">
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 flex flex-col justify-between gap-4">
+              <div className="flex flex-col gap-3 flex-1">
+                <div className="shrink-0 flex items-start justify-between gap-2">
                   <div className="space-y-1 min-w-0">
                     <p className="text-xs font-semibold text-slate-700">{wt.activeSource}</p>
                     <p className="text-xs font-mono text-slate-800 truncate">
@@ -8466,7 +8466,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 </div>
 
                 {pdfFile && pdfPageCount > 1 && (
-                  <div className="flex items-center gap-2 text-xs tabular-nums">
+                  <div className="shrink-0 flex items-center gap-2 text-xs tabular-nums">
                     <span className="text-slate-600">{wt.pdfPageLabel}</span>
                     <button
                       type="button"
@@ -8491,12 +8491,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 )}
 
                 {sourceBase64 ? (
-                  <div className="relative border border-slate-200 bg-white rounded-md p-2 flex items-center justify-center overflow-hidden">
-                    <img
-                      src={sourceBase64}
-                      alt={wt.previewAlt}
-                      className="max-h-40 w-auto object-contain"
-                    />
+                  <div className="relative flex-1 min-h-[256px] overflow-hidden">
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <img
+                        src={sourceBase64}
+                        alt={wt.previewAlt}
+                        className="max-w-full max-h-full w-auto h-auto object-contain border border-slate-200 rounded-md bg-white"
+                      />
+                    </div>
                     {isMultiPagePdf && completedPdfPages.includes(pdfPage) && (
                       <div
                         className="absolute inset-0 flex items-center justify-center pointer-events-none"
@@ -8511,14 +8513,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                     )}
                   </div>
                 ) : (
-                  <div className="border border-slate-200 bg-white/70 rounded-md h-32 flex items-center justify-center text-xs text-slate-400">
+                  <div className="border border-slate-200 bg-white/70 rounded-md flex-1 min-h-[256px] flex items-center justify-center text-xs text-slate-400">
                     {wt.previewPlaceholder}
                   </div>
                 )}
               </div>
 
               {!isCurrentLocked && (
-                <div className="space-y-2">
+                <div className="space-y-2 shrink-0">
                   {renderAutoDetectGroup(false)}
                   <div className="grid grid-cols-2 gap-2">
                     <button
@@ -8556,7 +8558,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
           {(sourceError || stepError) && (
             <div
               role="alert"
-              className="bg-red-50 border border-red-200 rounded-lg p-3.5 flex items-start gap-2.5 text-xs text-red-900"
+              className="shrink-0 bg-red-50 border border-red-200 rounded-lg p-3.5 flex items-start gap-2.5 text-xs text-red-900"
             >
               <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" aria-hidden="true" />
               <div>

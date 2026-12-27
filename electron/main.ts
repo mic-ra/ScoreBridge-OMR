@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { app, BrowserWindow, dialog, Menu, shell, utilityProcess, type UtilityProcess } from 'electron';
+import { buildElectronSplashHtml, SPLASH_STAGES } from '../src/shared/splashScreen';
 
 const LOOPBACK_URL_RE = /^http:\/\/127\.0\.0\.1:\d+$/;
 const ALLOWED_GITHUB_HOSTS = new Set([
@@ -105,10 +106,90 @@ if (!gotSingleInstanceLock) {
   process.exit(0);
 }
 
+const SPLASH_PREVIEW_HOLD =
+  process.argv.includes('--splash-preview') || process.env.SCOREBRIDGE_SPLASH_HOLD === '1';
+
 let mainWindow: BrowserWindow | null = null;
+let splashWindow: BrowserWindow | null = null;
 let serverProcess: UtilityProcess | null = null;
 let activeServerUrl: string | null = null;
 let isQuitting = false;
+
+function closeSplashWindow(): void {
+  if (!splashWindow || splashWindow.isDestroyed()) {
+    splashWindow = null;
+    return;
+  }
+  try {
+    splashWindow.close();
+  } catch {
+    // Ignore close errors
+  }
+  splashWindow = null;
+}
+
+function updateSplashProgress(percent: number, stageLabel: string): void {
+  if (!splashWindow || splashWindow.isDestroyed()) return;
+  const pctLiteral = JSON.stringify(percent);
+  const labelLiteral = JSON.stringify(stageLabel);
+  void splashWindow.webContents
+    .executeJavaScript(`window.__updateSplash && window.__updateSplash(${pctLiteral}, ${labelLiteral});`, true)
+    .catch(() => {
+      // Splash may not have finished initial script evaluation yet
+    });
+}
+
+function createSplashWindow(): BrowserWindow {
+  const iconPng = path.join(APP_DIR, 'icon.png');
+  const win = new BrowserWindow({
+    width: 480,
+    height: 240,
+    frame: false,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    center: true,
+    show: false,
+    skipTaskbar: !SPLASH_PREVIEW_HOLD,
+    title: APP_TITLE,
+    backgroundColor: '#060a1f',
+    ...(fs.existsSync(iconPng) ? { icon: iconPng } : {}),
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+    },
+  });
+
+  win.webContents.on('will-navigate', (event) => {
+    event.preventDefault();
+  });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+
+  win.once('ready-to-show', () => {
+    if (!win.isDestroyed()) {
+      win.show();
+    }
+  });
+
+  win.on('closed', () => {
+    if (splashWindow === win) {
+      splashWindow = null;
+    }
+  });
+
+  splashWindow = win;
+  const html = buildElectronSplashHtml({
+    version: APP_VERSION,
+    isPortable: IS_PORTABLE,
+    holdPreview: SPLASH_PREVIEW_HOLD,
+  });
+  void win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+  return win;
+}
 
 function stopLocalServer(): void {
   if (!serverProcess) return;
@@ -336,8 +417,14 @@ function createMainWindow(serverUrl: string): void {
   });
 
   win.once('ready-to-show', () => {
-    win.show();
-    win.focus();
+    updateSplashProgress(SPLASH_STAGES[3].percent, SPLASH_STAGES[3].label);
+    setTimeout(() => {
+      if (!win.isDestroyed()) {
+        win.show();
+        win.focus();
+      }
+      closeSplashWindow();
+    }, 180);
   });
 
   win.on('closed', () => {
@@ -372,9 +459,20 @@ app.on('window-all-closed', () => {
 app.whenReady()
   .then(async () => {
     try {
+      createSplashWindow();
+      updateSplashProgress(SPLASH_STAGES[0].percent, SPLASH_STAGES[0].label);
+
+      if (SPLASH_PREVIEW_HOLD) {
+        return;
+      }
+
+      updateSplashProgress(SPLASH_STAGES[1].percent, SPLASH_STAGES[1].label);
       activeServerUrl = await startLocalServer();
+
+      updateSplashProgress(SPLASH_STAGES[2].percent, SPLASH_STAGES[2].label);
       createMainWindow(activeServerUrl);
     } catch (err) {
+      closeSplashWindow();
       const message = err instanceof Error ? err.message : String(err);
       dialog.showErrorBox(`${APP_TITLE} — Startup Error`, message);
       isQuitting = true;
@@ -383,6 +481,7 @@ app.whenReady()
     }
   })
   .catch((err) => {
+    closeSplashWindow();
     const message = err instanceof Error ? err.message : String(err);
     dialog.showErrorBox(`${APP_TITLE} — Fatal Error`, message);
     isQuitting = true;
