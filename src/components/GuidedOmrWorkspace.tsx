@@ -127,6 +127,7 @@ import {
 import { GroupedStaffList, GroupedTrackList } from './StaffGroupList.tsx';
 import {
   GuidedOverlayCanvas,
+  type ControlInputMode,
   type EraseTarget,
   type FocusTarget,
   type LyricCellNav,
@@ -453,6 +454,23 @@ const AccidentalSvgIcon: React.FC<{ kind: 'sharp' | 'flat'; className?: string }
     </svg>
   );
 
+const KeySignatureModeIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-4' }) => (
+  <svg viewBox="0 0 26 20" fill="none" className={className} aria-hidden="true">
+    {[
+      { x: 1.5, y: 0.4 },
+      { x: 9.2, y: 4.0 },
+      { x: 16.9, y: -1.4 },
+    ].map(({ x, y }) => (
+      <g key={`${x}-${y}`} transform={`translate(${x} ${y}) scale(0.56)`}>
+        <line x1="5.6" y1="2.2" x2="5.6" y2="18.2" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
+        <line x1="10.4" y1="1.6" x2="10.4" y2="17.4" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
+        <line x1="2.2" y1="7.8" x2="13.8" y2="5.9" stroke="currentColor" strokeWidth="2.7" strokeLinecap="round" />
+        <line x1="2.2" y1="13.8" x2="13.8" y2="11.9" stroke="currentColor" strokeWidth="2.7" strokeLinecap="round" />
+      </g>
+    ))}
+  </svg>
+);
+
 interface KeySignatureControlProps {
   value: number | '';
   disabled?: boolean;
@@ -566,6 +584,231 @@ const KeySignatureControl: React.FC<KeySignatureControlProps> = ({
     </div>
   );
 };
+
+const ALLOWED_TIME_BEATS = [2, 3, 4, 5, 6, 7, 9, 12] as const;
+const ALLOWED_TIME_BEAT_TYPES = [2, 4, 8, 16] as const;
+
+interface AllowedNumberSpinbuttonProps {
+  id?: string;
+  ariaLabel: string;
+  allowedValues: readonly number[];
+  value: number | '';
+  placeholder?: string;
+  disabled?: boolean;
+  compact?: boolean;
+  onChange: (nextVal: number) => void;
+}
+
+const AllowedNumberSpinbutton: React.FC<AllowedNumberSpinbuttonProps> = ({
+  id,
+  ariaLabel,
+  allowedValues,
+  value,
+  placeholder = '—',
+  disabled = false,
+  compact = false,
+  onChange,
+}) => {
+  const [draft, setDraft] = useState<string>(value === '' ? '' : String(value));
+
+  useEffect(() => {
+    setDraft(value === '' ? '' : String(value));
+  }, [value]);
+
+  const stepValue = (dir: -1 | 1) => {
+    if (disabled || allowedValues.length === 0) return;
+    if (value === '') {
+      const target = dir > 0 ? allowedValues[0] : allowedValues[allowedValues.length - 1];
+      setDraft(String(target));
+      onChange(target);
+      return;
+    }
+    const idx = allowedValues.indexOf(value);
+    let nextVal: number;
+    if (idx >= 0) {
+      const nextIdx = Math.max(0, Math.min(allowedValues.length - 1, idx + dir));
+      nextVal = allowedValues[nextIdx];
+    } else if (dir > 0) {
+      nextVal =
+        allowedValues.find((v) => v > value) ?? allowedValues[allowedValues.length - 1];
+    } else {
+      nextVal =
+        [...allowedValues].reverse().find((v) => v < value) ?? allowedValues[0];
+    }
+    setDraft(String(nextVal));
+    if (nextVal !== value) onChange(nextVal);
+  };
+
+  const commitOrRevert = (rawText: string) => {
+    const trimmed = rawText.trim();
+    if (trimmed !== '') {
+      const parsed = Number(trimmed);
+      if (Number.isInteger(parsed) && allowedValues.includes(parsed)) {
+        setDraft(String(parsed));
+        if (parsed !== value) onChange(parsed);
+        return;
+      }
+    }
+    setDraft(value === '' ? '' : String(value));
+  };
+
+  return (
+    <div
+      onClick={(e) => e.stopPropagation()}
+      className={`inline-flex items-stretch rounded border border-violet-300 bg-white overflow-hidden ${
+        compact ? 'h-7' : 'w-full h-8'
+      } ${disabled ? 'opacity-50 bg-slate-100' : ''}`}
+    >
+      <input
+        id={id}
+        type="text"
+        inputMode="numeric"
+        role="spinbutton"
+        aria-label={ariaLabel}
+        aria-valuemin={allowedValues[0]}
+        aria-valuemax={allowedValues[allowedValues.length - 1]}
+        aria-valuenow={typeof value === 'number' ? value : undefined}
+        disabled={disabled}
+        placeholder={value === '' ? placeholder : undefined}
+        value={draft}
+        onChange={(e) => {
+          const raw = e.target.value;
+          if (raw === '') {
+            setDraft('');
+            return;
+          }
+          if (!/^\d+$/.test(raw)) return;
+          const matchesPrefix = allowedValues.some((v) => String(v).startsWith(raw));
+          if (!matchesPrefix) return;
+          setDraft(raw);
+          const parsed = Number(raw);
+          if (allowedValues.includes(parsed) && parsed !== value) {
+            onChange(parsed);
+          }
+        }}
+        onBlur={(e) => commitOrRevert(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            stepValue(1);
+          } else if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            stepValue(-1);
+          } else if (e.key === 'Enter') {
+            e.preventDefault();
+            commitOrRevert(draft);
+            e.currentTarget.blur();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            setDraft(value === '' ? '' : String(value));
+            e.currentTarget.blur();
+          }
+        }}
+        className={`bg-white font-mono tabular-nums text-slate-900 text-center focus:outline-none focus:bg-violet-50/40 disabled:bg-slate-100 disabled:text-slate-400 ${
+          compact ? 'w-7 px-0.5 text-[11px]' : 'flex-1 min-w-0 px-1.5 text-xs'
+        }`}
+      />
+      <div
+        className={`flex flex-col border-l border-violet-200 shrink-0 ${
+          compact ? 'w-4' : 'w-5'
+        }`}
+      >
+        <button
+          type="button"
+          tabIndex={-1}
+          disabled={
+            disabled ||
+            (value !== '' && allowedValues.indexOf(value) === allowedValues.length - 1)
+          }
+          aria-label={`${ariaLabel} +`}
+          onClick={() => stepValue(1)}
+          className="flex-1 flex items-center justify-center border-b border-violet-200 text-slate-700 hover:bg-violet-50 active:bg-violet-100 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 select-none"
+        >
+          <svg viewBox="0 0 10 10" className="w-2.5 h-2.5" fill="none" aria-hidden="true">
+            <path d="M5 2.2V7.8M2.2 5H7.8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          tabIndex={-1}
+          disabled={
+            disabled ||
+            (value !== '' && allowedValues.indexOf(value) === 0)
+          }
+          aria-label={`${ariaLabel} −`}
+          onClick={() => stepValue(-1)}
+          className="flex-1 flex items-center justify-center text-slate-700 hover:bg-violet-50 active:bg-violet-100 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 select-none"
+        >
+          <svg viewBox="0 0 10 10" className="w-2.5 h-2.5" fill="none" aria-hidden="true">
+            <path d="M2.2 5H7.8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  );
+};
+
+const NoteValueModeIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+    <path d="M7.5 14.5V4.8L16 3.2V13" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M7.5 5.4L16 3.8" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+    <ellipse cx="5.2" cy="14.8" rx="2.7" ry="2" transform="rotate(-18 5.2 14.8)" fill="currentColor" />
+    <ellipse cx="13.7" cy="13.3" rx="2.7" ry="2" transform="rotate(-18 13.7 13.3)" fill="currentColor" />
+  </svg>
+);
+
+const EighthRestModeIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+    <circle cx="7.4" cy="6.6" r="1.9" fill="currentColor" />
+    <path
+      d="M8.6 7.4C10.1 8.1 11.7 7.6 12.9 6.0L8.8 16.5"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+const ArcModeIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+    <path
+      d="M2.6 13.2C5.2 6.8 14.8 6.8 17.4 13.2"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+    />
+    <circle cx="3.2" cy="14.6" r="1.5" fill="currentColor" />
+    <circle cx="16.8" cy="14.6" r="1.5" fill="currentColor" />
+  </svg>
+);
+
+const MetronomeModeIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+    <path
+      d="M6.4 3.4H13.6L16.4 16.8H3.6L6.4 3.4Z"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinejoin="round"
+    />
+    <line x1="5.2" y1="13.8" x2="14.8" y2="13.8" stroke="currentColor" strokeWidth="1.4" />
+    <line x1="10" y1="13.8" x2="15.2" y2="5.4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+    <circle cx="13.4" cy="8.3" r="1.3" fill="currentColor" />
+  </svg>
+);
+
+const ChordStackModeIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+    {[4.2, 10, 15.8].map((cy) => (
+      <path
+        key={cy}
+        fill="currentColor"
+        fillRule="evenodd"
+        d={`M 5.4 ${cy} A 4.6 2.9 0 1 0 14.6 ${cy} A 4.6 2.9 0 1 0 5.4 ${cy} Z M 7.9 ${cy} A 2.1 1.65 0 1 1 12.1 ${cy} A 2.1 1.65 0 1 1 7.9 ${cy} Z`}
+      />
+    ))}
+  </svg>
+);
 
 export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
   headerEndSlot,
@@ -738,9 +981,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     dots: 0,
     voices: [1],
   });
-  const [controlAddKind, setControlAddKind] = useState<'note' | 'rest'>('note');
-  const [controlHeaderTab, setControlHeaderTab] = useState<'clef' | 'key' | 'time' | 'harmony'>('clef');
-  const [controlHeaderSystemId, setControlHeaderSystemId] = useState<'all' | string>('all');
+  const [controlInputMode, setControlInputMode] = useState<ControlInputMode>('note');
   const [selectedHarmonyId, setSelectedHarmonyId] = useState<string | null>(null);
   const [editingHarmonyId, setEditingHarmonyId] = useState<string | null>(null);
   const [harmonyDraftText, setHarmonyDraftText] = useState<string>('C');
@@ -960,7 +1201,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     const prevStep = prevActiveStepRef.current;
     prevActiveStepRef.current = activeStep;
 
-    if (!isHarmonyStep && !(activeStep === 13 && controlHeaderTab === 'harmony')) {
+    if (!isHarmonyStep && !(activeStep === 13 && controlInputMode === 'harmony')) {
       setEditingHarmonyId(null);
     }
     if (!isLyricsStep) {
@@ -1071,7 +1312,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         }
       }
     }
-  }, [activeStep, isHarmonyStep, isLyricsStep, controlHeaderTab, sourceBase64, sourceMimeType]);
+  }, [activeStep, isHarmonyStep, isLyricsStep, controlInputMode, sourceBase64, sourceMimeType]);
   // Steps are never locked; all edits are saved directly while lockedSteps tracks completed steps
   const isCurrentLocked = false;
   const stepMeta = STEPS_META[activeStep - 1];
@@ -1205,16 +1446,48 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
       setAnchorArcId(ids[0] ?? null);
     } else if (omrStep === 12) {
       const restrictVoice = voiceDisplayMode === 'filter' && voiceFilter !== 'all';
-      const nhIds = session.noteheads
-        .filter((n) => !restrictVoice || getNoteheadVoices(n).includes(voiceFilter))
-        .map((n) => n.id);
-      const rIds = (session.rests ?? [])
-        .filter((r) => !restrictVoice || getRestVoices(r).includes(voiceFilter))
-        .map((r) => r.id);
-      setSelectedNoteheadIds(nhIds);
-      setAnchorNoteheadId(nhIds[0] ?? null);
-      setSelectedRestIds(rIds);
-      setAnchorRestId(rIds[0] ?? null);
+      if (controlInputMode === 'arc') {
+        const arcIds = (session.arcs ?? [])
+          .filter((a) => !restrictVoice || getArcVoices(a).includes(voiceFilter))
+          .map((a) => a.id);
+        setSelectedArcIds(arcIds);
+        setAnchorArcId(arcIds[0] ?? null);
+      } else if (controlInputMode === 'clef') {
+        const ids = session.systems.map((s) => s.id);
+        setSelectedClefSystemIds(ids);
+        setAnchorClefSystemId(ids[0] ?? null);
+      } else if (controlInputMode === 'key') {
+        const ids = session.systems.map((s) => s.id);
+        setSelectedKeyBoxSystemIds(ids);
+        setAnchorKeyBoxSystemId(ids[0] ?? null);
+      } else if (controlInputMode === 'time') {
+        const ids = session.systems.map((s) => s.id);
+        setSelectedTimeSignatureSystemIds(ids);
+        setAnchorTimeSignatureSystemId(ids[0] ?? null);
+      } else if (controlInputMode === 'rest') {
+        const rIds = (session.rests ?? [])
+          .filter((r) => !restrictVoice || getRestVoices(r).includes(voiceFilter))
+          .map((r) => r.id);
+        setSelectedRestIds(rIds);
+        setAnchorRestId(rIds[0] ?? null);
+      } else if (controlInputMode === 'accidental') {
+        const nhIds = session.noteheads
+          .filter((n) => !restrictVoice || getNoteheadVoices(n).includes(voiceFilter))
+          .map((n) => n.id);
+        setSelectedNoteheadIds(nhIds);
+        setAnchorNoteheadId(nhIds[0] ?? null);
+      } else if (controlInputMode === 'note') {
+        const nhIds = session.noteheads
+          .filter((n) => !restrictVoice || getNoteheadVoices(n).includes(voiceFilter))
+          .map((n) => n.id);
+        const rIds = (session.rests ?? [])
+          .filter((r) => !restrictVoice || getRestVoices(r).includes(voiceFilter))
+          .map((r) => r.id);
+        setSelectedNoteheadIds(nhIds);
+        setAnchorNoteheadId(nhIds[0] ?? null);
+        setSelectedRestIds(rIds);
+        setAnchorRestId(rIds[0] ?? null);
+      }
     }
   };
 
@@ -1229,10 +1502,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     if (omrStep !== 7 || toolMode !== 'add' || stemAddToolKind !== 'beam' || isCurrentLocked) {
       setPendingBeamStartNoteId(null);
     }
-    if (omrStep !== 10 || toolMode !== 'add' || isCurrentLocked) {
+    if (
+      !(omrStep === 10 || (omrStep === 12 && !isLyricsStep && controlInputMode === 'arc')) ||
+      toolMode !== 'add' ||
+      isCurrentLocked
+    ) {
       setPendingArcStartNoteId(null);
     }
-  }, [omrStep, toolMode, stemAddToolKind, isCurrentLocked]);
+  }, [omrStep, isLyricsStep, controlInputMode, toolMode, stemAddToolKind, isCurrentLocked]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1302,6 +1579,16 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     });
     return rank;
   }, [orderedSystemIds]);
+
+  const accoladeCountsByIndex = useMemo(() => {
+    const map = new Map<number, number>();
+    if (!session) return map;
+    session.systems.forEach((sys, idx) => {
+      const aIdx = sys.accoladeIndex ?? idx + 1;
+      map.set(aIdx, (map.get(aIdx) ?? 0) + 1);
+    });
+    return map;
+  }, [session]);
 
   const orderedBarlineIds = useMemo(() => {
     if (!session) return [];
@@ -1428,8 +1715,18 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     setAnchorBarlineId(res.anchor);
   };
 
+  const switchControlMode = (nextMode: ControlInputMode) => {
+    setControlInputMode(nextMode);
+    if (nextMode !== 'harmony') {
+      setEditingHarmonyId(null);
+    }
+    if ((nextMode === 'clef' || nextMode === 'time') && toolMode === 'add') {
+      setToolMode('select');
+    }
+  };
+
   const clearOtherControlSelections = (
-    keep: 'notehead' | 'beam' | 'rest' | 'clef' | 'keybox' | 'timesig' | 'harmony'
+    keep: 'notehead' | 'beam' | 'rest' | 'arc' | 'clef' | 'keybox' | 'timesig' | 'harmony'
   ) => {
     if (keep !== 'notehead' && keep !== 'rest') {
       setSelectedNoteheadIds([]);
@@ -1448,6 +1745,10 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
       setAnchorNoteheadId(null);
       setSelectedBeamIds([]);
       setAnchorBeamId(null);
+    }
+    if (keep !== 'arc') {
+      setSelectedArcIds([]);
+      setAnchorArcId(null);
     }
     if (keep !== 'clef') {
       setSelectedClefSystemIds([]);
@@ -1474,6 +1775,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     if (id !== null) {
       setSelectedBeamIds([]);
       setAnchorBeamId(null);
+      if (omrStep === 12 && !isLyricsStep && controlInputMode !== 'accidental') {
+        switchControlMode('note');
+      }
       if (!opts?.shiftKey && !opts?.ctrlKey) {
         clearOtherControlSelections('notehead');
       }
@@ -1494,8 +1798,13 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     const res = computeMultiSelection(orderedRestIds, selectedRestIds, anchorRestId, id, opts);
     setSelectedRestIds(res.ids);
     setAnchorRestId(res.anchor);
-    if (id !== null && !opts?.shiftKey && !opts?.ctrlKey) {
-      clearOtherControlSelections('rest');
+    if (id !== null) {
+      if (omrStep === 12 && !isLyricsStep) {
+        switchControlMode('rest');
+      }
+      if (!opts?.shiftKey && !opts?.ctrlKey) {
+        clearOtherControlSelections('rest');
+      }
     }
   };
 
@@ -1503,6 +1812,12 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     const res = computeMultiSelection(orderedArcIds, selectedArcIds, anchorArcId, id, opts);
     setSelectedArcIds(res.ids);
     setAnchorArcId(res.anchor);
+    if (id !== null && omrStep === 12 && !isLyricsStep) {
+      switchControlMode('arc');
+      if (!opts?.shiftKey && !opts?.ctrlKey) {
+        clearOtherControlSelections('arc');
+      }
+    }
   };
 
   const handleSelectClef = (systemId: string | null, opts?: SelectionModifierOpts) => {
@@ -1515,8 +1830,13 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     );
     setSelectedClefSystemIds(res.ids);
     setAnchorClefSystemId(res.anchor);
-    if (systemId !== null && !opts?.shiftKey && !opts?.ctrlKey) {
-      clearOtherControlSelections('clef');
+    if (systemId !== null) {
+      if (omrStep === 12 && !isLyricsStep) {
+        switchControlMode('clef');
+      }
+      if (!opts?.shiftKey && !opts?.ctrlKey) {
+        clearOtherControlSelections('clef');
+      }
     }
   };
 
@@ -1530,8 +1850,13 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     );
     setSelectedKeyBoxSystemIds(res.ids);
     setAnchorKeyBoxSystemId(res.anchor);
-    if (systemId !== null && !opts?.shiftKey && !opts?.ctrlKey) {
-      clearOtherControlSelections('keybox');
+    if (systemId !== null) {
+      if (omrStep === 12 && !isLyricsStep) {
+        switchControlMode('key');
+      }
+      if (!opts?.shiftKey && !opts?.ctrlKey) {
+        clearOtherControlSelections('keybox');
+      }
     }
   };
 
@@ -1545,13 +1870,21 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     );
     setSelectedTimeSignatureSystemIds(res.ids);
     setAnchorTimeSignatureSystemId(res.anchor);
-    if (systemId !== null && !opts?.shiftKey && !opts?.ctrlKey) {
-      clearOtherControlSelections('timesig');
+    if (systemId !== null) {
+      if (omrStep === 12 && !isLyricsStep) {
+        switchControlMode('time');
+      }
+      if (!opts?.shiftKey && !opts?.ctrlKey) {
+        clearOtherControlSelections('timesig');
+      }
     }
   };
 
   const handleSelectHarmony = (id: string | null) => {
     if (id !== null) {
+      if (omrStep === 12 && !isLyricsStep) {
+        switchControlMode('harmony');
+      }
       clearOtherControlSelections('harmony');
     }
     setSelectedHarmonyId(id);
@@ -1634,6 +1967,30 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
       const next = mergeIds(selectedLyricBandIds, selection.lyricBands);
       setSelectedLyricBandIds(next);
       setAnchorLyricBandId(next[next.length - 1] ?? null);
+    }
+
+    if (omrStep === 12 && !isLyricsStep && !opts.additive) {
+      if ((selection.arcs?.length ?? 0) > 0) {
+        clearOtherControlSelections('arc');
+        switchControlMode('arc');
+      } else if ((selection.clefs?.length ?? 0) > 0) {
+        clearOtherControlSelections('clef');
+        switchControlMode('clef');
+      } else if ((selection.keyBoxes?.length ?? 0) > 0) {
+        clearOtherControlSelections('keybox');
+        switchControlMode('key');
+      } else if ((selection.timeSignatures?.length ?? 0) > 0) {
+        clearOtherControlSelections('timesig');
+        switchControlMode('time');
+      } else if ((selection.rests?.length ?? 0) > 0 && (selection.noteheads?.length ?? 0) === 0) {
+        clearOtherControlSelections('rest');
+        switchControlMode('rest');
+      } else if ((selection.noteheads?.length ?? 0) > 0) {
+        clearOtherControlSelections('notehead');
+        if (controlInputMode !== 'accidental') {
+          switchControlMode('note');
+        }
+      }
     }
   };
 
@@ -4064,7 +4421,10 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
           };
         } else if (omrStep === 8) {
           merged = { ...merged, dots: dotInputPreset };
-        } else if (omrStep === 11) {
+        } else if (
+          omrStep === 11 ||
+          (omrStep === 12 && !isLyricsStep && controlInputMode === 'accidental')
+        ) {
           merged = { ...merged, localAccidental: accidentalInputPreset };
         }
 
@@ -4935,8 +5295,28 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         return selectedArcIds.length;
       case 11:
         return selectedNoteheads.filter((n) => n.localAccidental !== 'none').length;
-      case 12:
-        return selectedNoteheadIds.length + selectedRestIds.length;
+      case 12: {
+        const effMap = resolveEffectiveTimeSignaturesBySystem(
+          session.systems,
+          session.timeSignature,
+          session.timeSignatures
+        );
+        const tsDeleteCount = selectedTimeSignatureSystemIds.filter((sysId) => {
+          const ts = effMap.get(sysId)?.source;
+          return ts && !ts.cleared && ts.detectedBy !== 'inherited';
+        }).length;
+        const kbDeleteCount = selectedKeyBoxSystemIds.filter((sysId) =>
+          session.keyBoxes.some((kb) => kb.systemId === sysId)
+        ).length;
+        return (
+          selectedNoteheadIds.length +
+          selectedRestIds.length +
+          selectedArcIds.length +
+          (selectedHarmonyId ? 1 : 0) +
+          tsDeleteCount +
+          kbDeleteCount
+        );
+      }
       default:
         return 0;
     }
@@ -4948,6 +5328,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     selectedBarlineIds.length,
     selectedBeamIds.length,
     selectedHarmonyId,
+    selectedKeyBoxSystemIds,
     selectedLyricBandIds.length,
     selectedLyricId,
     selectedNoteheadIds.length,
@@ -5005,13 +5386,30 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
           ? 'Remove local accidental from selected notes'
           : 'Lokales Vorzeichen der ausgewählten Noten entfernen';
       case 12:
-        return isEn
-          ? 'Remove selected notes/rests'
-          : 'Ausgewählte Noten/Pausen entfernen';
+        return selectedHarmonyId
+          ? isEn
+            ? 'Remove selected chord symbol'
+            : 'Ausgewähltes Akkordsymbol entfernen'
+          : selectedArcIds.length > 0
+            ? isEn
+              ? 'Remove selected arc(s)'
+              : 'Ausgewählte(n) Bögen entfernen'
+            : isEn
+              ? 'Remove selected items'
+              : 'Ausgewählte Elemente entfernen';
       default:
         return isEn ? 'Remove selected items' : 'Ausgewählte Elemente entfernen';
     }
-  }, [isHarmonyStep, isLyricsStep, omrStep, selectedLyricBandIds.length, showLyricsSearchBands, uiLanguage]);
+  }, [
+    isHarmonyStep,
+    isLyricsStep,
+    omrStep,
+    selectedArcIds.length,
+    selectedHarmonyId,
+    selectedLyricBandIds.length,
+    showLyricsSearchBands,
+    uiLanguage,
+  ]);
 
   const clearTimeSignaturesForSystems = (sysIds: Set<string>) => {
     if (!session || sysIds.size === 0 || isCurrentLocked) return;
@@ -5149,29 +5547,82 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         break;
       }
       case 12: {
-        if (selectedNoteheadIds.length === 0 && selectedRestIds.length === 0) return;
-        commitDiscreteMutation();
-        const nhSel = new Set(selectedNoteheadIds);
-        const rSel = new Set(selectedRestIds);
-        setSession((prev) =>
-          prev
-            ? {
+        if (selectedNoteheadIds.length > 0 || selectedRestIds.length > 0) {
+          commitDiscreteMutation();
+          const nhSel = new Set(selectedNoteheadIds);
+          const rSel = new Set(selectedRestIds);
+          setSession((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  noteheads: prev.noteheads.filter((n) => !nhSel.has(n.id)),
+                  beams: (prev.beams ?? [])
+                    .map((bm) => ({ ...bm, noteIds: bm.noteIds.filter((id) => !nhSel.has(id)) }))
+                    .filter((bm) => bm.noteIds.length >= 2),
+                  arcs: (prev.arcs ?? []).filter(
+                    (a) => !nhSel.has(a.startNoteId) && !nhSel.has(a.endNoteId)
+                  ),
+                  rests: (prev.rests ?? []).filter((r) => !rSel.has(r.id)),
+                }
+              : prev
+          );
+          setSelectedNoteheadIds([]);
+          setAnchorNoteheadId(null);
+          setSelectedRestIds([]);
+          setAnchorRestId(null);
+        }
+        if (selectedArcIds.length > 0) {
+          removeSelectedArcs();
+        }
+        if (selectedHarmonyId) {
+          commitDiscreteMutation();
+          setSession((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  harmonies: (prev.harmonies ?? []).filter((h) => h.id !== selectedHarmonyId),
+                }
+              : prev
+          );
+          setSelectedHarmonyId(null);
+          setEditingHarmonyId(null);
+          setHarmonyEditText('');
+        }
+        if (selectedTimeSignatureSystemIds.length > 0) {
+          clearTimeSignaturesForSystems(new Set(selectedTimeSignatureSystemIds));
+        }
+        if (selectedKeyBoxSystemIds.length > 0) {
+          const kbSel = new Set(selectedKeyBoxSystemIds);
+          const hasAnyBox = session.keyBoxes.some((kb) => kbSel.has(kb.systemId));
+          if (hasAnyBox) {
+            commitDiscreteMutation();
+            setSession((prev) => {
+              if (!prev) return prev;
+              const nextKeyBoxes = prev.keyBoxes.filter((kb) => !kbSel.has(kb.systemId));
+              const firstSysId = prev.systems[0]?.id;
+              const nextGlobalFifths =
+                nextKeyBoxes.length === 0 || (firstSysId && kbSel.has(firstSysId))
+                  ? 0
+                  : firstSysId
+                    ? getSystemKeyFifths(firstSysId, nextKeyBoxes, 0)
+                    : 0;
+              return {
                 ...prev,
-                noteheads: prev.noteheads.filter((n) => !nhSel.has(n.id)),
-                beams: (prev.beams ?? [])
-                  .map((bm) => ({ ...bm, noteIds: bm.noteIds.filter((id) => !nhSel.has(id)) }))
-                  .filter((bm) => bm.noteIds.length >= 2),
-                arcs: (prev.arcs ?? []).filter(
-                  (a) => !nhSel.has(a.startNoteId) && !nhSel.has(a.endNoteId)
+                keyFifths: nextGlobalFifths,
+                keyBoxes: nextKeyBoxes,
+                noteheads: recomputeGuidedNoteheads(
+                  prev.noteheads,
+                  prev.systems,
+                  prev.clefs,
+                  nextGlobalFifths,
+                  nextKeyBoxes
                 ),
-                rests: (prev.rests ?? []).filter((r) => !rSel.has(r.id)),
-              }
-            : prev
-        );
-        setSelectedNoteheadIds([]);
-        setAnchorNoteheadId(null);
-        setSelectedRestIds([]);
-        setAnchorRestId(null);
+              };
+            });
+            setSelectedKeyBoxSystemIds([]);
+            setAnchorKeyBoxSystemId(null);
+          }
+        }
         break;
       }
     }
@@ -5854,6 +6305,1631 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     setHarmonyError(null);
   };
 
+  const formatGroupedStaffRowLabel = (sys: GuidedStaffSystem, allSystems: GuidedStaffSystem[]) => {
+    const idx = allSystems.findIndex((s) => s.id === sys.id);
+    const accIdx = sys.accoladeIndex ?? (idx >= 0 ? idx + 1 : 1);
+    const accCount = accoladeCountsByIndex.get(accIdx) ?? 1;
+    if (accCount >= 2) {
+      return `S${sys.trackIndex ?? 1}${sys.partName ? ` · ${sys.partName}` : ''}`;
+    }
+    return sys.partName ? sys.partName : uiLanguage === 'en' ? 'Single staff' : 'Einzelzeile';
+  };
+
+  const renderClefsPanel = (inControl = false) => {
+    if (!session) return null;
+    const hasClefSelection = selectedClefSystemIds.length > 0;
+    const targetSystems = hasClefSelection
+      ? session.systems.filter((sys) => selectedClefSystemIds.includes(sys.id))
+      : session.systems;
+    const targetClefs = targetSystems.map(
+      (sys) => session.clefs.find((c) => c.systemId === sys.id)?.clef ?? null
+    );
+    const nonNullClefs = targetClefs.filter((c): c is ClefType => c !== null);
+    const uniqueClefs = Array.from(new Set(nonNullClefs));
+    const allAssigned = targetSystems.length > 0 && nonNullClefs.length === targetSystems.length;
+    const allMatch = allAssigned && uniqueClefs.length === 1;
+
+    return (
+      <div className="space-y-3 text-xs">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-medium text-slate-700 tabular-nums">
+            {uiLanguage === 'en' ? 'Clefs' : 'Notenschlüssel'}: {session.clefs.length}
+          </span>
+          {session.systems.length > 0 && (
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => selectNeighborClef(-1)}
+                className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+              >
+                {uiLanguage === 'en' ? '← Prev' : '← Vorherige'}
+              </button>
+              <button
+                type="button"
+                onClick={() => selectNeighborClef(1)}
+                className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+              >
+                {uiLanguage === 'en' ? 'Next →' : 'Nächste →'}
+              </button>
+            </div>
+          )}
+        </div>
+        <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2.5">
+          <div>
+            <span className="block font-semibold text-slate-800 mb-1.5">
+              {hasClefSelection
+                ? uiLanguage === 'en'
+                  ? `Apply to selected staves (${targetSystems.length})`
+                  : `Für ausgewählte Zeilen übernehmen (${targetSystems.length})`
+                : session.systems.length > 1
+                  ? uiLanguage === 'en'
+                    ? 'Apply to all staves'
+                    : 'Für alle Zeilen übernehmen'
+                  : uiLanguage === 'en'
+                    ? 'Clef'
+                    : 'Notenschlüssel'}
+            </span>
+            <ClefIconBar
+              ariaLabel={
+                hasClefSelection
+                  ? uiLanguage === 'en'
+                    ? `Clef for ${targetSystems.length} selected staves`
+                    : `Notenschlüssel für ${targetSystems.length} ausgewählte Zeilen`
+                  : uiLanguage === 'en'
+                    ? 'Clef for all staves'
+                    : 'Notenschlüssel für alle Zeilen'
+              }
+              disabled={isCurrentLocked || targetSystems.length === 0}
+              value={allMatch ? uniqueClefs[0] : ''}
+              onChange={(nextClef) =>
+                updateClefs(nextClef, hasClefSelection ? selectedClefSystemIds : undefined)
+              }
+            />
+            {!allMatch && (
+              <p className="text-[11px] text-slate-500 mt-1">
+                {uniqueClefs.length > 1
+                  ? uiLanguage === 'en'
+                    ? `Mixed (${uniqueClefs.length} clefs) — choose a symbol to align`
+                    : `Unterschiedlich (${uniqueClefs.length} Schlüssel) — Symbol zum Angleichen wählen`
+                  : uiLanguage === 'en'
+                    ? 'No clef assigned yet — choose a symbol'
+                    : 'Noch kein Schlüssel zugewiesen — Symbol wählen'}
+              </p>
+            )}
+          </div>
+
+          {session.systems.length > 1 && (
+            <div className="space-y-1.5 pt-1 border-t border-slate-200">
+              <div className="flex items-center justify-between gap-2">
+                <span className="block font-semibold text-slate-800">
+                  {hasClefSelection
+                    ? uiLanguage === 'en'
+                      ? `Selected clefs (${targetSystems.length} of ${session.systems.length}):`
+                      : `Ausgewählte Notenschlüssel (${targetSystems.length} von ${session.systems.length}):`
+                    : uiLanguage === 'en'
+                      ? 'Clef per instrument / staff:'
+                      : 'Notenschlüssel je Instrument / Zeile:'}
+                </span>
+                {hasClefSelection && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectClef(null)}
+                    className="text-[11px] font-medium text-blue-700 hover:text-blue-900 underline cursor-pointer shrink-0"
+                  >
+                    {uiLanguage === 'en' ? 'Show all staves' : 'Alle Zeilen anzeigen'}
+                  </button>
+                )}
+              </div>
+              <GroupedStaffList
+                systems={targetSystems}
+                showAccoladeLabels
+                accoladeCountsByIndex={accoladeCountsByIndex}
+                className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5"
+                renderRow={(sys) => {
+                  const existing = session.clefs.find((c) => c.systemId === sys.id);
+                  const isSel = selectedClefSystemIds.includes(sys.id);
+                  const sysLabel = formatGroupedStaffRowLabel(sys, session.systems);
+                  return (
+                    <div
+                      onClick={() => handleSelectClef(sys.id)}
+                      className={`flex items-center justify-between gap-2 border rounded-md px-2 py-1.5 cursor-pointer transition-colors ${
+                        isSel
+                          ? 'bg-red-50/70 border-red-300'
+                          : 'bg-white border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      <span className="text-[11px] font-medium text-slate-700 truncate" title={sysLabel}>
+                        {sysLabel}
+                      </span>
+                      <ClefIconBar
+                        compact
+                        ariaLabel={`${uiLanguage === 'en' ? 'Clef for' : 'Notenschlüssel für'} ${sysLabel}`}
+                        disabled={isCurrentLocked}
+                        value={existing?.clef ?? ''}
+                        onChange={(nextClef) => updateClefForSystem(sys.id, nextClef)}
+                      />
+                    </div>
+                  );
+                }}
+              />
+            </div>
+          )}
+        </div>
+        {!inControl && !hasClefSelection && session.systems.length > 1 && (
+          <p className="text-[11px] text-slate-500">
+            {uiLanguage === 'en'
+              ? 'Click a clef on the score (or Shift + drag) to filter the list or move it along the staff lines.'
+              : 'Klicke einen Notenschlüssel im Blatt an (oder Shift + Rahmen), um die Liste zu filtern oder entlang der Notenlinien zu verschieben.'}
+          </p>
+        )}
+      </div>
+    );
+  };
+
+  const renderKeySignaturesPanel = (inControl = false) => {
+    if (!session) return null;
+    const hasKeySelection = selectedKeyBoxSystemIds.length > 0;
+    const targetSystems = hasKeySelection
+      ? session.systems.filter((sys) => selectedKeyBoxSystemIds.includes(sys.id))
+      : session.systems;
+    const sysFifthsList = targetSystems.map((sys) =>
+      getSystemKeyFifths(sys.id, session.keyBoxes, session.keyFifths)
+    );
+    const uniqueFifths = Array.from(new Set(sysFifthsList));
+    const allMatch = uniqueFifths.length <= 1;
+
+    return (
+      <div className="space-y-3 text-xs">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-medium text-slate-700 tabular-nums">
+            {uiLanguage === 'en' ? 'Key signatures' : 'Tonarten'}: {session.systems.length}
+          </span>
+          {session.systems.length > 0 && (
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => selectNeighborKeyBox(-1)}
+                className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+              >
+                {uiLanguage === 'en' ? '← Prev' : '← Vorherige'}
+              </button>
+              <button
+                type="button"
+                onClick={() => selectNeighborKeyBox(1)}
+                className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+              >
+                {uiLanguage === 'en' ? 'Next →' : 'Nächste →'}
+              </button>
+            </div>
+          )}
+        </div>
+        <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-3 space-y-2.5">
+          <div>
+            <label htmlFor="key-sig-count" className="block font-semibold text-amber-950 mb-1.5">
+              {hasKeySelection
+                ? uiLanguage === 'en'
+                  ? `Apply to selected staves (${targetSystems.length})`
+                  : `Für ausgewählte Zeilen übernehmen (${targetSystems.length})`
+                : session.systems.length > 1
+                  ? uiLanguage === 'en'
+                    ? 'Apply to all staves'
+                    : 'Für alle Zeilen übernehmen'
+                  : uiLanguage === 'en'
+                    ? 'Key signature'
+                    : 'Tonart / Generalvorzeichen'}
+            </label>
+            <KeySignatureControl
+              inputId="key-sig-count"
+              ariaLabel={
+                hasKeySelection
+                  ? uiLanguage === 'en'
+                    ? `Key signature for ${targetSystems.length} selected staves`
+                    : `Tonart für ${targetSystems.length} ausgewählte Zeilen`
+                  : uiLanguage === 'en'
+                    ? 'Key signature for all staves'
+                    : 'Tonart für alle Zeilen'
+              }
+              disabled={isCurrentLocked}
+              value={allMatch ? (uniqueFifths[0] ?? session.keyFifths) : ''}
+              onChange={(nextFifths) =>
+                updateKeyFifths(
+                  nextFifths,
+                  hasKeySelection ? selectedKeyBoxSystemIds : undefined
+                )
+              }
+            />
+            {!allMatch ? (
+              <p className="text-[11px] text-amber-900/80 mt-1">
+                {uiLanguage === 'en'
+                  ? `Mixed (${uniqueFifths.length} keys) — choose a symbol or number to align`
+                  : `Unterschiedlich (${uniqueFifths.length} Tonarten) — Symbol oder Zahl zum Angleichen wählen`}
+              </p>
+            ) : (
+              <p className="text-[10px] text-slate-500 mt-1">
+                {uiLanguage === 'en'
+                  ? 'Positive = sharps (♯), negative = flats (♭), 0 = C major / A minor.'
+                  : 'Positive Werte = Kreuze (♯), negative Werte = b (♭), 0 = C-Dur / a-Moll.'}
+              </p>
+            )}
+          </div>
+
+          {session.systems.length > 1 && (
+            <div className="space-y-1.5 pt-1 border-t border-amber-200/80">
+              <div className="flex items-center justify-between gap-2">
+                <span className="block font-semibold text-amber-950">
+                  {hasKeySelection
+                    ? uiLanguage === 'en'
+                      ? `Key signature for selected staves (${targetSystems.length} of ${session.systems.length}):`
+                      : `Tonart für ausgewählte Zeilen (${targetSystems.length} von ${session.systems.length}):`
+                    : uiLanguage === 'en'
+                      ? 'Key signature per instrument / staff:'
+                      : 'Tonart je Instrument / Zeile:'}
+                </span>
+                {hasKeySelection && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectKeyBox(null)}
+                    className="text-[11px] font-medium text-amber-900 hover:text-amber-950 underline cursor-pointer shrink-0"
+                  >
+                    {uiLanguage === 'en' ? 'Show all staves' : 'Alle Zeilen anzeigen'}
+                  </button>
+                )}
+              </div>
+              <GroupedStaffList
+                systems={targetSystems}
+                showAccoladeLabels
+                accoladeCountsByIndex={accoladeCountsByIndex}
+                className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5"
+                renderRow={(sys) => {
+                  const sysFifths = getSystemKeyFifths(sys.id, session.keyBoxes, session.keyFifths);
+                  const isKeySel = selectedKeyBoxSystemIds.includes(sys.id);
+                  const sysLabel = formatGroupedStaffRowLabel(sys, session.systems);
+                  return (
+                    <div
+                      onClick={() => handleSelectKeyBox(sys.id)}
+                      className={`flex items-center justify-between gap-2 rounded-md px-2 py-1.5 border cursor-pointer transition-colors ${
+                        isKeySel
+                          ? 'bg-red-50/70 border-red-300'
+                          : 'bg-white border-amber-200/90 hover:border-amber-400'
+                      }`}
+                    >
+                      <span
+                        className="text-[11px] font-medium text-slate-700 truncate"
+                        title={`${sysLabel}: ${formatKeySignatureLabel(sysFifths, uiLanguage)}`}
+                      >
+                        {sysLabel}
+                      </span>
+                      <KeySignatureControl
+                        compact
+                        ariaLabel={`${uiLanguage === 'en' ? 'Key signature for' : 'Tonart für'} ${sysLabel}`}
+                        disabled={isCurrentLocked}
+                        value={sysFifths}
+                        onChange={(nextFifths) => updateKeyFifthsForSystem(sys.id, nextFifths)}
+                      />
+                    </div>
+                  );
+                }}
+              />
+            </div>
+          )}
+        </div>
+        {!inControl && !hasKeySelection && session.systems.length > 1 && (
+          <p className="text-[11px] text-slate-500">
+            {uiLanguage === 'en'
+              ? 'Click a key signature box on the score (or Shift + drag) to filter the list. Use + / Erase to add or remove boxes (removing sets 0 accidentals).'
+              : 'Klicke einen Tonart-Bereich im Blatt an (oder Shift + Rahmen), um die Liste zu filtern. Mit + / Löschen lassen sich Rahmen hinzufügen oder entfernen (0 Vz.).'}
+          </p>
+        )}
+      </div>
+    );
+  };
+
+  const renderTimeSignaturesPanel = (inControl = false) => {
+    if (!session) return null;
+    const effMap = resolveEffectiveTimeSignaturesBySystem(
+      session.systems,
+      session.timeSignature,
+      session.timeSignatures
+    );
+    const hasTsSelection = selectedTimeSignatureSystemIds.length > 0;
+    const targetSystems = hasTsSelection
+      ? session.systems.filter((sys) => selectedTimeSignatureSystemIds.includes(sys.id))
+      : session.systems;
+    const targetEntries = targetSystems.map(
+      (sys) => effMap.get(sys.id) ?? { ...session.timeSignature, systemId: sys.id }
+    );
+    const uniqueBeats = Array.from(new Set(targetEntries.map((e) => e.beats)));
+    const uniqueBeatTypes = Array.from(new Set(targetEntries.map((e) => e.beatType)));
+    const beatsMatch = uniqueBeats.length <= 1;
+    const beatTypesMatch = uniqueBeatTypes.length <= 1;
+
+    const tsSourceLabel = (ts: GuidedTimeSignature) =>
+      uiLanguage === 'en'
+        ? ts.cleared
+          ? 'Removed'
+          : ts.detectedBy === 'header-cv'
+            ? 'Score image'
+            : ts.detectedBy === 'manual'
+              ? 'Manual'
+              : ts.detectedBy === 'inherited'
+                ? 'Inherited'
+                : 'Analysis'
+        : ts.cleared
+          ? 'Entfernt'
+          : ts.detectedBy === 'header-cv'
+            ? 'Notenbild'
+            : ts.detectedBy === 'manual'
+              ? 'Manuell'
+              : ts.detectedBy === 'inherited'
+                ? 'Übernommen'
+                : 'Analyse';
+
+    return (
+      <div className="space-y-3 text-xs">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-medium text-slate-700 tabular-nums">
+            {uiLanguage === 'en' ? 'Time signatures' : 'Taktangaben'}: {session.systems.length}
+          </span>
+          {session.systems.length > 0 && (
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => selectNeighborTimeSignature(-1)}
+                className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+              >
+                {uiLanguage === 'en' ? '← Prev' : '← Vorherige'}
+              </button>
+              <button
+                type="button"
+                onClick={() => selectNeighborTimeSignature(1)}
+                className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+              >
+                {uiLanguage === 'en' ? 'Next →' : 'Nächste →'}
+              </button>
+            </div>
+          )}
+        </div>
+        <div className="bg-violet-50/70 border border-violet-200 rounded-lg p-3 space-y-2.5">
+          <span className="block font-semibold text-violet-950">
+            {hasTsSelection
+              ? uiLanguage === 'en'
+                ? `Apply to selected staves (${targetSystems.length})`
+                : `Für ausgewählte Zeilen übernehmen (${targetSystems.length})`
+              : session.systems.length > 1
+                ? uiLanguage === 'en'
+                  ? 'Apply to all staves'
+                  : 'Für alle Zeilen übernehmen'
+                : session.timeSignature.cleared
+                  ? uiLanguage === 'en'
+                    ? 'Time signature removed (select default/manual)'
+                    : 'Taktangabe entfernt (Standard/Manuell wählbar)'
+                  : uiLanguage === 'en'
+                    ? `Detected time signature (${tsSourceLabel(session.timeSignature)})`
+                    : `Erkannte Taktangabe (${tsSourceLabel(session.timeSignature)})`}
+          </span>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label htmlFor="ts-beats" className="block text-slate-600 mb-1">
+                {uiLanguage === 'en' ? 'Numerator' : 'Zähler'}
+              </label>
+              <AllowedNumberSpinbutton
+                id="ts-beats"
+                ariaLabel={uiLanguage === 'en' ? 'Numerator' : 'Zähler'}
+                allowedValues={ALLOWED_TIME_BEATS}
+                disabled={isCurrentLocked || targetSystems.length === 0}
+                value={beatsMatch ? (uniqueBeats[0] ?? session.timeSignature.beats) : ''}
+                placeholder={uiLanguage === 'en' ? 'Mixed' : '—'}
+                onChange={(nextBeats) =>
+                  updateTimeSignatures(
+                    { beats: nextBeats },
+                    hasTsSelection ? selectedTimeSignatureSystemIds : undefined
+                  )
+                }
+              />
+            </div>
+            <div>
+              <label htmlFor="ts-type" className="block text-slate-600 mb-1">
+                {uiLanguage === 'en' ? 'Denominator' : 'Nenner'}
+              </label>
+              <AllowedNumberSpinbutton
+                id="ts-type"
+                ariaLabel={uiLanguage === 'en' ? 'Denominator' : 'Nenner'}
+                allowedValues={ALLOWED_TIME_BEAT_TYPES}
+                disabled={isCurrentLocked || targetSystems.length === 0}
+                value={beatTypesMatch ? (uniqueBeatTypes[0] ?? session.timeSignature.beatType) : ''}
+                placeholder={uiLanguage === 'en' ? 'Mixed' : '—'}
+                onChange={(nextBeatType) =>
+                  updateTimeSignatures(
+                    { beatType: nextBeatType },
+                    hasTsSelection ? selectedTimeSignatureSystemIds : undefined
+                  )
+                }
+              />
+            </div>
+          </div>
+
+          {session.systems.length > 1 && (
+            <div className="space-y-1.5 pt-1 border-t border-violet-200/80">
+              <div className="flex items-center justify-between gap-2">
+                <span className="block font-semibold text-violet-950">
+                  {hasTsSelection
+                    ? uiLanguage === 'en'
+                      ? `Time signature for selected staves (${targetSystems.length} of ${session.systems.length}):`
+                      : `Taktangabe für ausgewählte Zeilen (${targetSystems.length} von ${session.systems.length}):`
+                    : uiLanguage === 'en'
+                      ? 'Time signature per staff:'
+                      : 'Taktangabe je Zeile:'}
+                </span>
+                {hasTsSelection && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTimeSignature(null)}
+                    className="text-[11px] font-medium text-violet-900 hover:text-violet-950 underline cursor-pointer shrink-0"
+                  >
+                    {uiLanguage === 'en' ? 'Show all staves' : 'Alle Zeilen anzeigen'}
+                  </button>
+                )}
+              </div>
+              <GroupedStaffList
+                systems={targetSystems}
+                showAccoladeLabels
+                accoladeCountsByIndex={accoladeCountsByIndex}
+                className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5"
+                renderRow={(sys) => {
+                  const eff = effMap.get(sys.id);
+                  const tsBeats = eff?.beats ?? session.timeSignature.beats;
+                  const tsBeatType = eff?.beatType ?? session.timeSignature.beatType;
+                  const isTsSel = selectedTimeSignatureSystemIds.includes(sys.id);
+                  const sysLabel = formatGroupedStaffRowLabel(sys, session.systems);
+                  return (
+                    <div
+                      onClick={() => handleSelectTimeSignature(sys.id)}
+                      className={`flex items-center justify-between gap-1.5 rounded-md px-2 py-1.5 border cursor-pointer transition-colors ${
+                        isTsSel
+                          ? 'bg-red-50/70 border-red-300'
+                          : 'bg-white border-violet-200/90 hover:border-violet-400'
+                      }`}
+                    >
+                      <span className="min-w-0 text-[11px] font-medium text-slate-700 truncate" title={sysLabel}>
+                        {sysLabel}
+                      </span>
+                      <div
+                        className="flex items-center gap-1 shrink-0"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <AllowedNumberSpinbutton
+                          compact
+                          ariaLabel={`${uiLanguage === 'en' ? 'Numerator for' : 'Zähler für'} ${sysLabel}`}
+                          allowedValues={ALLOWED_TIME_BEATS}
+                          disabled={isCurrentLocked}
+                          value={tsBeats}
+                          onChange={(nextBeats) =>
+                            updateTimeSignatures({ beats: nextBeats }, [sys.id])
+                          }
+                        />
+                        <span className="text-slate-400 font-mono">/</span>
+                        <AllowedNumberSpinbutton
+                          compact
+                          ariaLabel={`${uiLanguage === 'en' ? 'Denominator for' : 'Nenner für'} ${sysLabel}`}
+                          allowedValues={ALLOWED_TIME_BEAT_TYPES}
+                          disabled={isCurrentLocked}
+                          value={tsBeatType}
+                          onChange={(nextBeatType) =>
+                            updateTimeSignatures({ beatType: nextBeatType }, [sys.id])
+                          }
+                        />
+                      </div>
+                    </div>
+                  );
+                }}
+              />
+            </div>
+          )}
+        </div>
+
+        {!inControl && (
+          session.noteheads.length > 0 || (session.rests ?? []).length > 0 ? (
+            <div className="border border-slate-200 rounded-lg max-h-40 overflow-y-auto divide-y divide-slate-100">
+              {measureAnalysis.measures.map((m, idx) => {
+                const expB = m.expectedBeats ?? measureAnalysis.expectedBeats;
+                return (
+                  <button
+                    key={`${m.systemId}-${m.measureNumber}-${idx}`}
+                    type="button"
+                    onClick={() => focusPoint(m.midX, m.badgeY + 40)}
+                    className="w-full px-3 py-1.5 flex items-center justify-between tabular-nums hover:bg-slate-50 text-left cursor-pointer"
+                  >
+                    <span className="text-slate-700 font-mono truncate pr-2">
+                      {m.isPickup
+                        ? uiLanguage === 'en'
+                          ? 'Pickup'
+                          : 'Auftakt'
+                        : uiLanguage === 'en'
+                          ? `Measure ${m.measureNumber}`
+                          : `Takt ${m.measureNumber}`}
+                      {measureAnalysis.hasMultiTrack
+                        ? ` · A${m.accoladeIndex}·S${m.trackIndex}${m.partName ? ` ${m.partName}` : ''}`
+                        : ''}
+                    </span>
+                    <span className={m.ok ? 'text-emerald-700 font-medium shrink-0' : 'text-amber-700 font-medium shrink-0'}>
+                      {m.missingSegment
+                        ? uiLanguage === 'en'
+                          ? 'Missing barline'
+                          : 'Fehlender Taktstrich'
+                        : m.hasVoice2
+                          ? uiLanguage === 'en'
+                            ? `V1: ${m.voice1Beats}/${expB} · V2: ${m.voice2Beats}/${expB}`
+                            : `St.1: ${m.voice1Beats}/${expB} · St.2: ${m.voice2Beats}/${expB}`
+                          : m.isPickup
+                            ? uiLanguage === 'en'
+                              ? `${m.voice1Beats} / ${expB} beats (pickup)`
+                              : `${m.voice1Beats} / ${expB} Schläge (Auftakt)`
+                            : uiLanguage === 'en'
+                              ? `${m.voice1Beats} / ${expB} beats`
+                              : `${m.voice1Beats} / ${expB} Schläge`}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-[11px] text-slate-500">
+              {uiLanguage === 'en'
+                ? 'Noteheads and rests are detected in the following steps; beat count checking per measure follows in Step 13 (Review).'
+                : 'Notenköpfe und Pausen werden in den nächsten Schritten erkannt; die Schlagzahl-Prüfung je Takt folgt anschließend in Schritt 13 (Kontrolle).'}
+            </p>
+          )
+        )}
+      </div>
+    );
+  };
+
+  const renderArcsPanel = () => {
+    if (!session) return null;
+    return (
+      <div className="space-y-3 text-xs">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-medium text-slate-700 tabular-nums">
+            {uiLanguage === 'en' ? 'Detected arcs' : 'Erkannte Bögen'}:{' '}
+            {(session.arcs ?? []).length}
+          </span>
+          {(session.arcs ?? []).length > 0 && (
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => selectNeighborArc(-1)}
+                className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+              >
+                {uiLanguage === 'en' ? '← Prev' : '← Vorherige'}
+              </button>
+              <button
+                type="button"
+                onClick={() => selectNeighborArc(1)}
+                className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+              >
+                {uiLanguage === 'en' ? 'Next →' : 'Nächste →'}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {!isCurrentLocked && toolMode === 'add' && (
+          <div className="bg-violet-50/80 border border-violet-200 rounded-lg p-3 space-y-2.5">
+            <div className="space-y-0.5">
+              <span className="block font-semibold text-violet-950">
+                {uiLanguage === 'en' ? 'Arc input (+ tool)' : 'Bogen-Eingabe (+ Werkzeug)'}
+              </span>
+              <p className="text-[11px] text-violet-900/75">
+                {uiLanguage === 'en'
+                  ? 'Click a note to add an arc to the next note. Drag across multiple notes to span them.'
+                  : 'Klick auf eine Note setzt einen Bogen zur nächsten. Mit gehaltener Maustaste über mehrere Noten ziehen.'}
+              </p>
+            </div>
+            <div>
+              <span className="block text-violet-900/80 mb-1">
+                {uiLanguage === 'en' ? 'Arc type:' : 'Bogen-Typ:'}
+              </span>
+              <div className="grid grid-cols-3 gap-1">
+                {(
+                  [
+                    ['auto', 'Auto'],
+                    ['tie', uiLanguage === 'en' ? 'Tie' : 'Haltebogen'],
+                    ['slur', uiLanguage === 'en' ? 'Slur' : 'Bindebogen'],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setArcInputPreset((p) => ({ ...p, kind: k }))}
+                    className={`py-1 px-1.5 rounded border text-center cursor-pointer ${
+                      arcInputPreset.kind === k
+                        ? 'bg-violet-700 text-white border-violet-700'
+                        : 'bg-white border-violet-200 text-slate-700'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <span className="block text-violet-900/80 mb-1">
+                {uiLanguage === 'en' ? 'Placement:' : 'Bogenlage:'}
+              </span>
+              <div className="grid grid-cols-3 gap-1">
+                {(
+                  [
+                    ['auto', 'Auto'],
+                    ['above', uiLanguage === 'en' ? 'Above ◠' : 'Oben ◠'],
+                    ['below', uiLanguage === 'en' ? 'Below ◡' : 'Unten ◡'],
+                  ] as const
+                ).map(([pl, label]) => (
+                  <button
+                    key={pl}
+                    type="button"
+                    onClick={() => setArcInputPreset((p) => ({ ...p, placement: pl }))}
+                    className={`py-1 px-1.5 rounded border text-center cursor-pointer ${
+                      arcInputPreset.placement === pl
+                        ? 'bg-violet-700 text-white border-violet-700'
+                        : 'bg-white border-violet-200 text-slate-700'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {toolMode !== 'add' && selectedArcs.length > 0 ? (
+          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-slate-800 tabular-nums">
+                {selectedArcs.length === 1 && selectedArc
+                  ? selectedArc.kind === 'tie'
+                    ? uiLanguage === 'en'
+                      ? 'Tie (duration)'
+                      : 'Haltebogen (H)'
+                    : uiLanguage === 'en'
+                      ? 'Slur (legato)'
+                      : 'Bindebogen (B)'
+                  : uiLanguage === 'en'
+                    ? `${selectedArcs.length} arcs selected`
+                    : `${selectedArcs.length} Bögen ausgewählt`}
+              </span>
+            </div>
+
+            {!isCurrentLocked && (
+              <div className="space-y-2.5">
+                <div>
+                  <span className="block text-slate-600 mb-1">
+                    {uiLanguage === 'en' ? 'Type:' : 'Typ:'}
+                  </span>
+                  <div className="grid grid-cols-2 gap-1">
+                    {(
+                      [
+                        ['tie', uiLanguage === 'en' ? 'Tie (duration)' : 'Haltebogen (Tondauer)'],
+                        ['slur', uiLanguage === 'en' ? 'Slur (legato)' : 'Bindebogen (Legato)'],
+                      ] as [ArcKind, string][]
+                    ).map(([k, label]) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => updateSelectedArcs({ kind: k })}
+                        className={`py-1 px-2 rounded border text-center cursor-pointer ${
+                          selectedArcs.every((a) => a.kind === k)
+                            ? 'bg-emerald-700 text-white border-emerald-700'
+                            : 'bg-white border-slate-300 text-slate-700'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <span className="block text-slate-600 mb-1">
+                    {uiLanguage === 'en' ? 'Placement:' : 'Bogenlage:'}
+                  </span>
+                  <div className="grid grid-cols-2 gap-1">
+                    {(
+                      [
+                        ['above', uiLanguage === 'en' ? 'Above ◠' : 'Oben ◠'],
+                        ['below', uiLanguage === 'en' ? 'Below ◡' : 'Unten ◡'],
+                      ] as [ArcPlacement, string][]
+                    ).map(([pl, label]) => (
+                      <button
+                        key={pl}
+                        type="button"
+                        onClick={() => updateSelectedArcs({ placement: pl })}
+                        className={`py-1 px-2 rounded border text-center cursor-pointer ${
+                          selectedArcs.every((a) => a.placement === pl)
+                            ? 'bg-emerald-700 text-white border-emerald-700'
+                            : 'bg-white border-slate-300 text-slate-700'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-600">
+                    {uiLanguage === 'en' ? 'Arc height:' : 'Bogenwölbung:'}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateSelectedArcs((a) => ({
+                          archHeight: Math.max(8, a.archHeight - 3),
+                        }))
+                      }
+                      className="px-2 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100 cursor-pointer"
+                    >
+                      −
+                    </button>
+                    <span className="font-mono tabular-nums text-slate-700 px-1.5">
+                      {selectedArc ? `${selectedArc.archHeight} px` : '—'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateSelectedArcs((a) => ({
+                          archHeight: Math.min(72, a.archHeight + 3),
+                        }))
+                      }
+                      className="px-2 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100 cursor-pointer"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <span className="block text-slate-600 mb-1">
+                    {uiLanguage === 'en' ? 'Voice:' : 'Stimme:'}
+                  </span>
+                  <div className="grid grid-cols-2 gap-1">
+                    {(
+                      (selectedArcs.some(
+                        (a) =>
+                          getSystemVoiceCount(session.systems.find((s) => s.id === a.systemId)) ===
+                          2
+                      )
+                        ? [1, 2]
+                        : [1]) as VoiceNumber[]
+                    ).map((v) => {
+                      const allActive = selectedArcs.every((a) => getArcVoices(a).includes(v));
+                      const someActive =
+                        !allActive && selectedArcs.some((a) => getArcVoices(a).includes(v));
+                      const arrow = v === 1 || v === 3 ? '↑' : '↓';
+                      return (
+                        <button
+                          key={v}
+                          type="button"
+                          aria-pressed={allActive}
+                          onClick={() => toggleSelectedArcVoice(v)}
+                          className={`py-1 px-1.5 rounded border text-center font-medium cursor-pointer transition-colors ${
+                            allActive
+                              ? 'bg-blue-700 text-white border-blue-700'
+                              : someActive
+                                ? 'bg-blue-50 text-blue-800 border-blue-400'
+                                : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          {v} {arrow}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    {uiLanguage === 'en'
+                      ? 'Single-voice staves allow Voice 1 only (enable 2 voices in Step 1).'
+                      : 'Bei einstimmigen Zeilen ist nur Stimme 1 verfügbar (2 Stimmen in Schritt 1 aktivierbar).'}
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : toolMode !== 'add' ? (
+          <p className="text-slate-500">
+            {uiLanguage === 'en'
+              ? 'Click an arc to adjust it (drag arch handle, change type/placement) or choose "+" and click start and end notes.'
+              : 'Klicke auf einen Bogen zur Anpassung (Wölbungs-Griff ziehen, Typ/Lage ändern) oder wähle „+“ und klicke Start- sowie Endnote nacheinander an.'}
+          </p>
+        ) : null}
+      </div>
+    );
+  };
+
+  const renderHarmoniesPanel = (inControl = false) => {
+    if (!session) return null;
+    const currentMode: ChordNotationMode = session.chordNotationMode ?? 'auto';
+    const currentHarmonies = session.harmonies ?? [];
+    const effectiveNotation = resolveEffectiveChordNotation(currentMode, currentHarmonies);
+    const selectedHarmony = selectedHarmonyId
+      ? currentHarmonies.find((h) => h.id === selectedHarmonyId) ?? null
+      : null;
+    const hasManualBands =
+      Boolean(session.harmonySearchBands) &&
+      Object.keys(session.harmonySearchBands ?? {}).length > 0;
+    const isEn = uiLanguage === 'en';
+
+    const handleSetNotationMode = (nextMode: ChordNotationMode) => {
+      commitDiscreteMutation();
+      setSession((prev) =>
+        prev
+          ? {
+              ...prev,
+              chordNotationMode: nextMode,
+              harmonies: reformatHarmoniesForMode(prev.harmonies ?? [], nextMode),
+            }
+          : prev
+      );
+      setHarmonyError(null);
+    };
+
+    const handleRunHarmonyOcr = async (useManualBands: boolean) => {
+      if (!session || isHarmonyOcrLoading) return;
+      const payloadBands =
+        useManualBands && hasManualBands ? session.harmonySearchBands : undefined;
+      setShowHarmonySearchBands(false);
+      setIsHarmonyOcrLoading(true);
+      setHarmonyError(null);
+      setHarmonyStatusMessage(null);
+      try {
+        const resp = await fetch('/api/omr/guided/harmonies', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sessionId: session.sessionId,
+            fileBase64: sourceBase64 ?? undefined,
+            mimeType: sourceMimeType ?? undefined,
+            filename: session.filename,
+            systems: session.systems,
+            clefs: session.clefs,
+            keyBoxes: session.keyBoxes,
+            timeSignature: session.timeSignature,
+            timeSignatures: session.timeSignatures,
+            noteheads: session.noteheads,
+            rests: session.rests ?? [],
+            notationMode: currentMode,
+            searchBands: payloadBands,
+          }),
+        });
+        const data = (await resp.json()) as {
+          harmonies?: GuidedHarmonyItem[];
+          detectedNotation?: 'de' | 'en';
+          scannedClusters?: number;
+          resolvedSearchBands?: Record<string, ChordSearchBand>;
+          error?: string;
+        };
+        if (!resp.ok) {
+          throw new Error(
+            data.error || (isEn ? 'Chord detection failed.' : 'Akkorderkennung fehlgeschlagen.')
+          );
+        }
+        const found = Array.isArray(data.harmonies) ? data.harmonies : [];
+        commitDiscreteMutation();
+        setSession((prev) =>
+          prev
+            ? {
+                ...prev,
+                harmonies: found,
+                harmonySearchBands:
+                  useManualBands && hasManualBands
+                    ? prev.harmonySearchBands
+                    : data.resolvedSearchBands ?? prev.harmonySearchBands,
+              }
+            : prev
+        );
+        setSelectedHarmonyId(found[0]?.id ?? null);
+        setHarmonyEditText(found[0]?.rawText ?? '');
+        setHarmonyStatusMessage(
+          found.length > 0
+            ? isEn
+              ? `${found.length} chord${found.length === 1 ? '' : 's'} detected (${(data.detectedNotation ?? effectiveNotation).toUpperCase()})`
+              : `${found.length} Akkord${found.length === 1 ? '' : 'e'} erkannt (${(data.detectedNotation ?? effectiveNotation).toUpperCase()})`
+            : isEn
+              ? `No chord symbols found (${data.scannedClusters ?? 0} regions checked).`
+              : `Keine Akkordsymbole gefunden (${data.scannedClusters ?? 0} Bereiche geprüft).`
+        );
+      } catch (err) {
+        setHarmonyError(
+          err instanceof Error
+            ? err.message
+            : isEn
+              ? 'Error during chord detection.'
+              : 'Fehler bei der Akkorderkennung.'
+        );
+      } finally {
+        setIsHarmonyOcrLoading(false);
+      }
+    };
+
+    const applySelectedHarmonyEdit = () => {
+      if (!selectedHarmony) return;
+      const parsed = parseChordSymbol(harmonyEditText, currentMode);
+      if (!parsed) {
+        setHarmonyError(
+          isEn
+            ? `Invalid chord symbol: "${harmonyEditText}"`
+            : `Ungültiges Akkordsymbol: „${harmonyEditText}“`
+        );
+        return;
+      }
+      const eff = resolveEffectiveChordNotation(currentMode, [
+        ...currentHarmonies.filter((h) => h.id !== selectedHarmony.id),
+        { rawText: parsed.rawText },
+      ]);
+      const nextDisplay = formatChordSymbol(parsed, eff, 'unicode');
+      commitDiscreteMutation();
+      setSession((prev) =>
+        prev
+          ? {
+              ...prev,
+              harmonies: (prev.harmonies ?? []).map((h) =>
+                h.id === selectedHarmony.id
+                  ? {
+                      ...h,
+                      rawText: parsed.rawText,
+                      displayText: nextDisplay,
+                      parenthesized: parsed.parenthesized || undefined,
+                      width: Math.max(28, nextDisplay.length * 9 + 8),
+                      rootStep: parsed.rootStep,
+                      rootAlter: parsed.rootAlter,
+                      kind: parsed.kind,
+                      kindText: parsed.kindText,
+                      bassStep: parsed.bassStep,
+                      bassAlter: parsed.bassAlter,
+                    }
+                  : h
+              ),
+            }
+          : prev
+      );
+      setHarmonyEditText(parsed.rawText);
+      setHarmonyError(null);
+    };
+
+    const lowerGrandIds = getGrandStaffLowerSystemIds(session.systems);
+    const isSystemChordActive = (sys: GuidedStaffSystem): boolean => {
+      if (sys.chordsEnabled === true) return true;
+      if (sys.chordsEnabled === false) return false;
+      return !lowerGrandIds.has(sys.id);
+    };
+    const hasAnyActiveChordSystem = session.systems.some(isSystemChordActive);
+    const hasExplicitChordToggle = session.systems.some((s) => s.chordsEnabled !== undefined);
+    const chordTrackMap = new Map<number, GuidedStaffSystem[]>();
+    for (const sys of [...session.systems].sort((a, b) => a.leftTopY - b.leftTopY)) {
+      const trackNum = sys.trackIndex ?? 1;
+      const list = chordTrackMap.get(trackNum) ?? [];
+      list.push(sys);
+      chordTrackMap.set(trackNum, list);
+    }
+    const chordTracks = Array.from(chordTrackMap.entries()).sort((a, b) => a[0] - b[0]);
+
+    const handleToggleChordTrack = (trackSystems: GuidedStaffSystem[], enable: boolean) => {
+      if (isCurrentLocked || isHarmonyOcrLoading) return;
+      const targetSet = new Set(trackSystems.map((s) => s.id));
+      commitDiscreteMutation();
+      if (!enable) {
+        setSession((prev) => {
+          if (!prev) return prev;
+          const nextBands: Record<string, ChordSearchBand> = {};
+          for (const [k, v] of Object.entries(prev.harmonySearchBands ?? {})) {
+            if (!targetSet.has(k)) nextBands[k] = v;
+          }
+          return {
+            ...prev,
+            systems: prev.systems.map((s) =>
+              targetSet.has(s.id) ? { ...s, chordsEnabled: false } : s
+            ),
+            harmonySearchBands: nextBands,
+          };
+        });
+        return;
+      }
+      setSession((prev) => {
+        if (!prev) return prev;
+        const nextBands: Record<string, ChordSearchBand> = {
+          ...(prev.harmonySearchBands ?? {}),
+        };
+        for (const sys of trackSystems) {
+          if (!nextBands[sys.id]) {
+            nextBands[sys.id] = buildFallbackHarmonyBand(sys);
+          }
+        }
+        return {
+          ...prev,
+          systems: prev.systems.map((s) =>
+            targetSet.has(s.id) ? { ...s, chordsEnabled: true } : s
+          ),
+          harmonySearchBands: nextBands,
+        };
+      });
+    };
+
+    const ensureDefaultSearchBands = () => {
+      if (hasManualBands) return;
+      const defaults: Record<string, ChordSearchBand> = {};
+      for (const sys of session.systems) {
+        if (!isSystemChordActive(sys)) continue;
+        defaults[sys.id] = buildFallbackHarmonyBand(sys);
+      }
+      setSession((prev) => (prev ? { ...prev, harmonySearchBands: defaults } : prev));
+    };
+
+    return (
+      <div className="space-y-3 text-xs">
+        <div className="bg-emerald-50/70 border border-emerald-200 rounded-lg p-2.5 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-emerald-950 text-[11px]">Notation (H/B &amp; ♯/♭)</span>
+            <span className="text-[10px] font-medium text-emerald-700">
+              {isEn ? 'Active:' : 'Aktiv:'}{' '}
+              {effectiveNotation === 'de' ? 'DE (H/B)' : 'EN (B/Bb)'}
+            </span>
+          </div>
+          <div className="grid grid-cols-3 gap-1">
+            {(
+              [
+                ['auto', 'Auto'],
+                ['de', 'DE (H/B)'],
+                ['en', 'EN (B/Bb)'],
+              ] as const
+            ).map(([modeKey, label]) => (
+              <button
+                key={modeKey}
+                type="button"
+                disabled={isCurrentLocked}
+                onClick={() => handleSetNotationMode(modeKey)}
+                className={`py-1 px-1.5 rounded border text-[11px] font-medium cursor-pointer disabled:opacity-50 ${
+                  currentMode === modeKey
+                    ? 'bg-emerald-700 text-white border-emerald-700'
+                    : 'bg-white border-emerald-200 text-emerald-900 hover:bg-emerald-100/60'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {!inControl && (
+          <>
+            {/* Primary search & optional manual search band controls */}
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                disabled={isCurrentLocked || isHarmonyOcrLoading || !hasAnyActiveChordSystem}
+                onClick={() => handleRunHarmonyOcr(showHarmonySearchBands || hasManualBands)}
+                className="w-full py-2 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
+              >
+                {isHarmonyOcrLoading ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                    <span>{isEn ? 'Searching chords offline…' : 'Suche Akkorde offline…'}</span>
+                  </>
+                ) : (
+                  <>
+                    <ScanText className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{isEn ? 'Find chords' : 'Akkorde suchen'}</span>
+                  </>
+                )}
+              </button>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={isCurrentLocked}
+                  onClick={() => {
+                    const next = !showHarmonySearchBands;
+                    if (next) ensureDefaultSearchBands();
+                    setToolMode('select');
+                    setShowHarmonySearchBands(next);
+                  }}
+                  className={`flex-1 py-1.5 px-2.5 rounded-lg border text-[11px] font-medium cursor-pointer transition-colors ${
+                    showHarmonySearchBands
+                      ? 'bg-emerald-100 border-emerald-500 text-emerald-950'
+                      : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  {showHarmonySearchBands
+                    ? isEn
+                      ? 'Confirm search band'
+                      : 'Suchbereich bestätigen'
+                    : isEn
+                      ? 'Adjust search band'
+                      : 'Suchbereich anpassen'}
+                </button>
+                {(hasManualBands || hasExplicitChordToggle) && (
+                  <button
+                    type="button"
+                    disabled={isCurrentLocked}
+                    onClick={() => {
+                      commitDiscreteMutation();
+                      setSession((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              systems: prev.systems.map((s) =>
+                                s.chordsEnabled === undefined
+                                  ? s
+                                  : { ...s, chordsEnabled: undefined }
+                              ),
+                              harmonySearchBands: undefined,
+                            }
+                          : prev
+                      );
+                      setShowHarmonySearchBands(false);
+                    }}
+                    className="py-1.5 px-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] text-slate-600 cursor-pointer"
+                    title={
+                      isEn
+                        ? 'Reset search bands and staff selection to automatic'
+                        : 'Suchbereich & Zeilenauswahl auf Automatik zurücksetzen'
+                    }
+                  >
+                    Auto
+                  </button>
+                )}
+              </div>
+
+              {chordTracks.length > 0 && (
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-800 text-[11px]">
+                      {isEn ? 'Chord staves' : 'Akkord-Zeilen'}
+                    </span>
+                    {!hasAnyActiveChordSystem && (
+                      <span className="text-[10px] text-amber-800 font-medium">
+                        {isEn ? 'No staff active' : 'Keine Spur aktiv'}
+                      </span>
+                    )}
+                  </div>
+                  <GroupedTrackList
+                    tracks={chordTracks}
+                    className="space-y-1 max-h-32 overflow-y-auto pr-0.5"
+                    renderRow={(trackNum, trackSystems) => {
+                      const enabledCount = trackSystems.filter(isSystemChordActive).length;
+                      const allChecked = enabledCount === trackSystems.length;
+                      const isMixed = enabledCount > 0 && !allChecked;
+                      const partNames = Array.from(
+                        new Set(
+                          trackSystems
+                            .map((s) => s.partName?.trim())
+                            .filter((name): name is string => Boolean(name))
+                        )
+                      );
+                      const label = `S${trackNum}${partNames.length > 0 ? ` · ${partNames.join(' / ')}` : ''}`;
+                      const isLowerGrand = trackSystems.every((s) => lowerGrandIds.has(s.id));
+                      return (
+                        <label
+                          key={`chord-track-${trackNum}`}
+                          className="flex items-center justify-between gap-2 px-1.5 py-1 rounded hover:bg-white cursor-pointer select-none"
+                          title={
+                            isMixed
+                              ? isEn
+                                ? `${enabledCount} of ${trackSystems.length} staves active — click enables all`
+                                : `${enabledCount} von ${trackSystems.length} Systemen aktiv — Klick aktiviert alle`
+                              : isLowerGrand
+                                ? isEn
+                                  ? 'Lower staff of a piano brace (off by default)'
+                                  : 'Untere Zeile einer Klavierklammer (standardmäßig aus)'
+                                : isEn
+                                  ? `Toggle ${trackSystems.length} ${trackSystems.length === 1 ? 'staff' : 'staves'}`
+                                  : `${trackSystems.length} ${trackSystems.length === 1 ? 'System' : 'Systeme'} umschalten`
+                          }
+                        >
+                          <span className="flex items-center gap-1.5 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={allChecked}
+                              ref={(el) => {
+                                if (el) el.indeterminate = isMixed;
+                              }}
+                              disabled={isCurrentLocked || isHarmonyOcrLoading}
+                              onChange={() => handleToggleChordTrack(trackSystems, !allChecked)}
+                              className="w-3.5 h-3.5 accent-emerald-700 cursor-pointer shrink-0 disabled:cursor-not-allowed"
+                            />
+                            <span className="text-[11px] text-slate-800 truncate">{label}</span>
+                          </span>
+                          <span className="text-[10px] text-slate-500 shrink-0 tabular-nums">
+                            {isMixed
+                              ? `${enabledCount}/${trackSystems.length}`
+                              : isLowerGrand && !allChecked
+                                ? isEn
+                                  ? 'Auto off'
+                                  : 'Auto aus'
+                                : trackSystems.length > 1
+                                  ? `${trackSystems.length} Syst.`
+                                  : ''}
+                          </span>
+                        </label>
+                      );
+                    }}
+                  />
+                </div>
+              )}
+
+              {showHarmonySearchBands && (
+                <p className="text-[10px] text-emerald-800 bg-emerald-50/70 border border-emerald-200 rounded px-2 py-1">
+                  {isEn ? (
+                    <>
+                      Add bands with <strong>+</strong>, remove them with the{' '}
+                      <strong>Erase</strong> tool, or drag edges to resize. Then click{' '}
+                      <strong>Find chords</strong> or <strong>Confirm search band</strong>.
+                    </>
+                  ) : (
+                    <>
+                      Bereiche mit <strong>+</strong> hinzufügen, mit dem{' '}
+                      <strong>Lösch-Werkzeug</strong> entfernen oder Kanten ziehen. Klicke dann auf{' '}
+                      <strong>Akkorde suchen</strong> oder{' '}
+                      <strong>Suchbereich bestätigen</strong>.
+                    </>
+                  )}
+                </p>
+              )}
+            </div>
+
+            {harmonyStatusMessage && (
+              <p className="text-[11px] text-emerald-900 bg-emerald-50 border border-emerald-200 rounded px-2.5 py-1.5">
+                {harmonyStatusMessage}
+              </p>
+            )}
+          </>
+        )}
+
+        {harmonyError && (
+          <p className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded px-2.5 py-1.5">
+            {harmonyError}
+          </p>
+        )}
+
+        {selectedHarmony && !isCurrentLocked && (
+          <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-1.5">
+            <span className="block font-semibold text-slate-800 text-[11px]">
+              {isEn ? 'Selected chord:' : 'Ausgewählter Akkord:'}{' '}
+              <span className="text-emerald-800">{selectedHarmony.displayText}</span>
+            </span>
+            <div className="flex gap-1.5 items-center">
+              <input
+                type="text"
+                value={harmonyEditText}
+                onChange={(e) => setHarmonyEditText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') applySelectedHarmonyEdit();
+                }}
+                aria-label={isEn ? 'Edit chord' : 'Akkord korrigieren'}
+                className="flex-1 min-w-0 px-2 py-1 bg-white border border-emerald-300 rounded text-xs text-slate-900"
+              />
+              <button
+                type="button"
+                aria-pressed={Boolean(selectedHarmony.parenthesized)}
+                title={
+                  isEn
+                    ? 'Toggle parentheses around chord'
+                    : 'Akkord in Klammern setzen / Klammern entfernen'
+                }
+                onClick={() => {
+                  const nextParen = !selectedHarmony.parenthesized;
+                  const eff = resolveEffectiveChordNotation(currentMode, currentHarmonies);
+                  const bareRaw = selectedHarmony.rawText.replace(/^[([{]+|[)\]}]+$/g, '');
+                  const nextRaw = nextParen ? `(${bareRaw})` : bareRaw;
+                  const nextDisplay = formatChordSymbol(
+                    { ...selectedHarmony, parenthesized: nextParen },
+                    eff,
+                    'unicode'
+                  );
+                  commitDiscreteMutation();
+                  setSession((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          harmonies: (prev.harmonies ?? []).map((h) =>
+                            h.id === selectedHarmony.id
+                              ? {
+                                  ...h,
+                                  parenthesized: nextParen || undefined,
+                                  rawText: nextRaw,
+                                  displayText: nextDisplay,
+                                  width: Math.max(28, nextDisplay.length * 9 + 8),
+                                }
+                              : h
+                          ),
+                        }
+                      : prev
+                  );
+                  setHarmonyEditText(nextRaw);
+                }}
+                className={`px-1.5 py-1 rounded border text-[11px] font-mono font-bold cursor-pointer ${
+                  selectedHarmony.parenthesized
+                    ? 'bg-emerald-100 border-emerald-500 text-emerald-900'
+                    : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                ( )
+              </button>
+              <button
+                type="button"
+                onClick={applySelectedHarmonyEdit}
+                className="px-2 py-1 bg-emerald-700 hover:bg-emerald-800 text-white rounded text-[11px] font-medium cursor-pointer"
+              >
+                OK
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  commitDiscreteMutation();
+                  setSession((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          harmonies: (prev.harmonies ?? []).filter(
+                            (h) => h.id !== selectedHarmony.id
+                          ),
+                        }
+                      : prev
+                  );
+                  setSelectedHarmonyId(null);
+                  setHarmonyEditText('');
+                }}
+                aria-label={isEn ? 'Delete chord' : 'Akkord löschen'}
+                title={isEn ? 'Delete chord' : 'Akkord löschen'}
+                className="p-1 text-red-600 hover:bg-red-50 rounded cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Manual add preset */}
+        <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-1.5">
+          <label htmlFor="harmony-draft-input" className="block font-medium text-slate-700 text-[11px]">
+            {isEn
+              ? 'Template for "+" click above a staff:'
+              : 'Vorlage für „+“-Klick über einer Notenzeile:'}
+          </label>
+          <input
+            id="harmony-draft-input"
+            type="text"
+            value={harmonyDraftText}
+            onChange={(e) => setHarmonyDraftText(e.target.value)}
+            placeholder={
+              isEn
+                ? 'e.g. C, (Gm), Am7, Bb, F#, Eb/Bb'
+                : 'z.B. C, (Gm), Am7, H7, B, Fis, Es/B'
+            }
+            className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+          <p className="text-[10px] text-slate-500">
+            {isEn ? (
+              <>
+                After adding, inline editing opens immediately. Chips can be dragged freely (X/Y),
+                double-clicked to edit, and wrapped in <span className="font-mono">(...)</span>.
+              </>
+            ) : (
+              <>
+                Nach dem Hinzufügen öffnet sich direkt die Inline-Eingabe (markiert zum
+                Überschreiben). Chips lassen sich frei (X/Y) verschieben, per Doppelklick
+                bearbeiten und mit <span className="font-mono">(...)</span> klammern.
+              </>
+            )}
+          </p>
+        </div>
+
+        {/* List of current harmonies (click selects, double-click edits inline) */}
+        <div className="space-y-1 max-h-56 overflow-y-auto pr-0.5">
+          {currentHarmonies.length === 0 ? (
+            <p className="text-[11px] text-slate-500 py-2 text-center border border-dashed border-slate-200 rounded-lg">
+              {isEn ? 'No chord symbols yet.' : 'Noch keine Akkordsymbole vorhanden.'}
+            </p>
+          ) : (
+            currentHarmonies.map((h) => {
+              const isSel = h.id === selectedHarmonyId;
+              return (
+                <button
+                  key={h.id}
+                  type="button"
+                  onClick={() => {
+                    handleSelectHarmony(h.id);
+                    setHarmonyError(null);
+                  }}
+                  onDoubleClick={() => {
+                    handleSelectHarmony(h.id);
+                    setEditingHarmonyId(h.id);
+                    setHarmonyError(null);
+                  }}
+                  title={
+                    isEn
+                      ? 'Click: Select · Double-click: Edit inline on score'
+                      : 'Klick: Auswählen · Doppelklick: Inline im Blatt bearbeiten'
+                  }
+                  className={`w-full px-2.5 py-1.5 rounded border text-left flex items-center justify-between gap-2 cursor-pointer ${
+                    isSel
+                      ? 'bg-red-50 border-red-400 text-red-950'
+                      : 'bg-white border-emerald-200 text-slate-800 hover:bg-emerald-50/50'
+                  }`}
+                >
+                  <span className="font-semibold">{h.displayText}</span>
+                  <span className="text-[10px] text-slate-500">
+                    {h.source === 'ocr' && typeof h.confidence === 'number'
+                      ? `OCR ${h.confidence}%`
+                      : isEn
+                        ? 'Manual'
+                        : 'Manuell'}
+                  </span>
+                </button>
+              );
+            })
+          )}
+        </div>
+
+        {!inControl && (
+          <p className="text-[10px] text-slate-500 border-t border-slate-200 pt-2">
+            {isEn ? (
+              <>
+                Exported as MusicXML 4.0 <code className="font-mono">&lt;harmony&gt;</code>. Lyrics
+                follow in Step 14.
+              </>
+            ) : (
+              <>
+                Exportiert als MusicXML-4.0-<code className="font-mono">&lt;harmony&gt;</code>.
+                Liedtexte folgen in Schritt 14.
+              </>
+            )}
+          </p>
+        )}
+      </div>
+    );
+  };
+
+  const renderCompactMeasureChecklist = () => {
+    if (!session) return null;
+    const isEn = uiLanguage === 'en';
+
+    const selectMeasureNotesAndRests = (
+      notes: GuidedNotehead[],
+      rests: GuidedRest[]
+    ) => {
+      const fn = notes
+        .filter((n) => voiceFilter === 'all' || getNoteheadVoices(n).includes(voiceFilter))
+        .map((n) => n.id);
+      const fr = rests
+        .filter((r) => voiceFilter === 'all' || getRestVoices(r).includes(voiceFilter))
+        .map((r) => r.id);
+      clearOtherControlSelections('notehead');
+      setSelectedNoteheadIds(fn);
+      setAnchorNoteheadId(fn[0] ?? null);
+      setSelectedRestIds(fr);
+      setAnchorRestId(fr[0] ?? null);
+    };
+
+    const grouped: Array<{
+      key: string;
+      measureNumber: number;
+      isPickup: boolean;
+      accoladeIndex: number;
+      cells: typeof measureAnalysis.measures;
+    }> = [];
+    const byKey = new Map<string, (typeof grouped)[number]>();
+    measureAnalysis.measures.forEach((m) => {
+      const k = `${m.accoladeIndex}:${m.colIndex}`;
+      let g = byKey.get(k);
+      if (!g) {
+        g = {
+          key: k,
+          measureNumber: m.measureNumber,
+          isPickup: m.isPickup,
+          accoladeIndex: m.accoladeIndex,
+          cells: [],
+        };
+        byKey.set(k, g);
+        grouped.push(g);
+      }
+      g.cells.push(m);
+    });
+
+    return (
+      <div className="space-y-1">
+        <span className="block font-medium text-slate-700">
+          {isEn
+            ? 'Measure checklist (click centers measure):'
+            : 'Takt-Checkliste (Klick zentriert Takt):'}
+        </span>
+        <div className="border border-slate-200 rounded-lg max-h-56 overflow-y-auto divide-y divide-slate-100">
+          {grouped.length === 0 ? (
+            <p className="text-[11px] text-slate-500 px-3 py-2 text-center">
+              {isEn ? 'No measures detected.' : 'Keine Takte erkannt.'}
+            </p>
+          ) : (
+            grouped.map((g) => {
+              const refCell = g.cells[0];
+              const measureTitle = `${
+                g.isPickup
+                  ? isEn
+                    ? 'Pickup'
+                    : 'Auftakt'
+                  : isEn
+                    ? `Measure ${g.measureNumber}`
+                    : `Takt ${g.measureNumber}`
+              } - A${g.accoladeIndex}`;
+
+              return (
+                <div
+                  key={g.key}
+                  className="px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-1.5 hover:bg-slate-50/70"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (refCell) focusPoint(refCell.midX, refCell.badgeY + 40);
+                      selectMeasureNotesAndRests(
+                        g.cells.flatMap((c) => c.notes),
+                        g.cells.flatMap((c) => c.rests)
+                      );
+                    }}
+                    className="font-mono font-medium text-slate-800 hover:text-blue-700 text-left cursor-pointer shrink-0"
+                  >
+                    {measureTitle}
+                  </button>
+                  <div className="flex flex-wrap items-center gap-1 justify-end">
+                    {g.cells.map((c) => {
+                      const expB = c.expectedBeats ?? measureAnalysis.expectedBeats;
+                      const showTrackPrefix = measureAnalysis.hasMultiTrack || g.cells.length > 1;
+                      const statusText = c.missingSegment
+                        ? '?'
+                        : c.ok
+                          ? '✓'
+                          : c.hasVoice2
+                            ? `${c.voice1Beats}/${expB}·${c.voice2Beats}/${expB}`
+                            : `${c.voice1Beats}/${expB}`;
+                      return (
+                        <button
+                          key={`${g.key}-${c.systemId}`}
+                          type="button"
+                          title={`${
+                            c.partName ||
+                            (isEn ? `Staff ${c.trackIndex}` : `Spur ${c.trackIndex}`)
+                          }: ${
+                            c.missingSegment
+                              ? isEn
+                                ? 'Missing barline'
+                                : 'Fehlender Taktstrich'
+                              : `${c.voice1Beats}/${expB} ${isEn ? 'beats' : 'Schläge'}`
+                          }`}
+                          onClick={() => {
+                            focusPoint(c.midX, c.badgeY + 40);
+                            selectMeasureNotesAndRests(c.notes, c.rests);
+                          }}
+                          className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border text-[10px] font-mono tabular-nums cursor-pointer transition-colors ${
+                            c.ok
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                              : 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100'
+                          }`}
+                        >
+                          {showTrackPrefix && (
+                            <span className="text-slate-600 font-semibold">S{c.trackIndex}</span>
+                          )}
+                          <span>{statusText}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+    );
+  };
+
   const renderBreadcrumbBar = () => (
     <header className="w-full shrink-0 bg-white border-b border-slate-200 px-3 pt-1.5 pb-1 flex items-start gap-2 relative z-30">
       {showPageJumpControl && (
@@ -6249,7 +8325,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
               beamInputPreset={beamInputPreset}
               dotInputPreset={dotInputPreset}
               restInputPreset={restInputPreset}
-              controlAddKind={controlAddKind}
+              controlInputMode={controlInputMode}
               arcInputPreset={arcInputPreset}
               accidentalInputPreset={accidentalInputPreset}
               pendingBeamStartNoteId={pendingBeamStartNoteId}
@@ -6410,6 +8486,11 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                     : isControlStep
                       ? deriveStemDirectionFromVoices(pVoices, pNoteType)
                       : getStandardSingleVoiceStemDirection(staffPos, pNoteType);
+                const pDots: 0 | 1 | 2 =
+                  isControlStep && typeof stemInputPreset.dots === 'number'
+                    ? stemInputPreset.dots
+                    : 0;
+                const pStemSide = isControlStep ? stemInputPreset.stemSide ?? 'auto' : 'auto';
                 const newNh: GuidedNotehead = {
                   id: `nh-${Date.now()}`,
                   systemId,
@@ -6421,11 +8502,19 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   stemDirection: pStemDir,
                   stemLength: pNoteType === 'whole' ? 0 : Math.round(g * 3),
                   beamLevel: 0,
-                  dots: 0,
+                  dots: pDots,
                   noteType: pNoteType,
-                  durationBeats: noteTypeToBeats(pNoteType, 0),
+                  durationBeats: noteTypeToBeats(pNoteType, pDots),
                   voices: pVoices,
                   voice: voicesToLegacyVoice(pVoices),
+                  upStemSide:
+                    pStemSide !== 'auto' && (pStemDir === 'up' || pStemDir === 'both')
+                      ? pStemSide
+                      : undefined,
+                  downStemSide:
+                    pStemSide !== 'auto' && (pStemDir === 'down' || pStemDir === 'both')
+                      ? pStemSide
+                      : undefined,
                   localAccidental: 'none',
                 };
                 setSession((prev) =>
@@ -6485,18 +8574,6 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 setAnchorRestId(newRest.id);
               }}
               isHarmonyMode={isHarmonyStep}
-              allowHarmonyEditInControl={omrStep === 12 && !isLyricsStep && controlHeaderTab === 'harmony'}
-              onSelectHeaderKindInControl={(kind, systemId, harmonyId) => {
-                setControlHeaderTab(kind);
-                if (systemId) setControlHeaderSystemId(systemId);
-                if (kind === 'clef' && systemId) handleSelectClef(systemId);
-                if (kind === 'key' && systemId) handleSelectKeyBox(systemId);
-                if (kind === 'time' && systemId) handleSelectTimeSignature(systemId);
-                if (kind === 'harmony' && harmonyId) {
-                  handleSelectHarmony(harmonyId);
-                  setHarmonyError(null);
-                }
-              }}
               harmonies={session.harmonies ?? []}
               showHarmonySearchBands={isHarmonyStep && showHarmonySearchBands}
               harmonySearchBands={session.harmonySearchBands ?? {}}
@@ -7831,674 +9908,13 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
             )}
 
             {/* OMR STEP 3 (UI STEP 4) CONTROLS: Clefs */}
-            {omrStep === 3 && (() => {
-              const hasClefSelection = selectedClefSystemIds.length > 0;
-              const targetSystems = hasClefSelection
-                ? session.systems.filter((sys) => selectedClefSystemIds.includes(sys.id))
-                : session.systems;
-              const targetClefs = targetSystems.map(
-                (sys) => session.clefs.find((c) => c.systemId === sys.id)?.clef ?? null
-              );
-              const nonNullClefs = targetClefs.filter((c): c is ClefType => c !== null);
-              const uniqueClefs = Array.from(new Set(nonNullClefs));
-              const allAssigned = targetSystems.length > 0 && nonNullClefs.length === targetSystems.length;
-              const allMatch = allAssigned && uniqueClefs.length === 1;
-              const hasMultiAcc = session.systems.some((other) => {
-                const aIdx = other.accoladeIndex;
-                return (
-                  aIdx !== undefined &&
-                  session.systems.filter((x) => x.accoladeIndex === aIdx).length >= 2
-                );
-              });
-
-              return (
-                <div className="space-y-3 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-slate-700 tabular-nums">
-                      {uiLanguage === 'en' ? 'Clefs' : 'Notenschlüssel'}: {session.clefs.length}
-                    </span>
-                    {session.systems.length > 0 && (
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => selectNeighborClef(-1)}
-                          className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
-                        >
-                          {uiLanguage === 'en' ? '← Prev' : '← Vorherige'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => selectNeighborClef(1)}
-                          className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
-                        >
-                          {uiLanguage === 'en' ? 'Next →' : 'Nächste →'}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2.5">
-                    <div>
-                      <span className="block font-semibold text-slate-800 mb-1.5">
-                        {hasClefSelection
-                          ? uiLanguage === 'en'
-                            ? `Apply to selected staves (${targetSystems.length})`
-                            : `Für ausgewählte Zeilen übernehmen (${targetSystems.length})`
-                          : session.systems.length > 1
-                            ? uiLanguage === 'en'
-                              ? 'Apply to all staves'
-                              : 'Für alle Zeilen übernehmen'
-                            : uiLanguage === 'en'
-                              ? 'Clef'
-                              : 'Notenschlüssel'}
-                      </span>
-                      <ClefIconBar
-                        ariaLabel={
-                          hasClefSelection
-                            ? uiLanguage === 'en'
-                              ? `Clef for ${targetSystems.length} selected staves`
-                              : `Notenschlüssel für ${targetSystems.length} ausgewählte Zeilen`
-                            : uiLanguage === 'en'
-                              ? 'Clef for all staves'
-                              : 'Notenschlüssel für alle Zeilen'
-                        }
-                        disabled={isCurrentLocked || targetSystems.length === 0}
-                        value={allMatch ? uniqueClefs[0] : ''}
-                        onChange={(nextClef) =>
-                          updateClefs(
-                            nextClef,
-                            hasClefSelection ? selectedClefSystemIds : undefined
-                          )
-                        }
-                      />
-                      {!allMatch && (
-                        <p className="text-[11px] text-slate-500 mt-1">
-                          {uniqueClefs.length > 1
-                            ? uiLanguage === 'en'
-                              ? `Mixed (${uniqueClefs.length} clefs) — choose a symbol to align`
-                              : `Unterschiedlich (${uniqueClefs.length} Schlüssel) — Symbol zum Angleichen wählen`
-                            : uiLanguage === 'en'
-                              ? 'No clef assigned yet — choose a symbol'
-                              : 'Noch kein Schlüssel zugewiesen — Symbol wählen'}
-                        </p>
-                      )}
-                    </div>
-
-                    {session.systems.length > 1 && (
-                      <div className="space-y-1.5 pt-1 border-t border-slate-200">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="block font-semibold text-slate-800">
-                            {hasClefSelection
-                              ? uiLanguage === 'en'
-                                ? `Selected clefs (${targetSystems.length} of ${session.systems.length}):`
-                                : `Ausgewählte Notenschlüssel (${targetSystems.length} von ${session.systems.length}):`
-                              : uiLanguage === 'en'
-                                ? 'Clef per instrument / staff:'
-                                : 'Notenschlüssel je Instrument / Zeile:'}
-                          </span>
-                          {hasClefSelection && (
-                            <button
-                              type="button"
-                              onClick={() => handleSelectClef(null)}
-                              className="text-[11px] font-medium text-blue-700 hover:text-blue-900 underline cursor-pointer shrink-0"
-                            >
-                              {uiLanguage === 'en' ? 'Show all staves' : 'Alle Zeilen anzeigen'}
-                            </button>
-                          )}
-                        </div>
-                        <GroupedStaffList
-                          systems={targetSystems}
-                          className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5"
-                          renderRow={(sys) => {
-                            const idx = session.systems.findIndex((s) => s.id === sys.id);
-                            const existing = session.clefs.find((c) => c.systemId === sys.id);
-                            const isSel = selectedClefSystemIds.includes(sys.id);
-                            const sysLabel = hasMultiAcc
-                              ? `A${sys.accoladeIndex ?? idx + 1}·S${sys.trackIndex ?? 1}${
-                                  sys.partName ? ` · ${sys.partName}` : ''
-                                }`
-                              : sys.partName
-                                ? `${uiLanguage === 'en' ? 'Staff' : 'Zeile'} ${idx + 1} · ${sys.partName}`
-                                : `${uiLanguage === 'en' ? 'Staff' : 'Zeile'} ${idx + 1}`;
-                            return (
-                              <div
-                                onClick={() => handleSelectClef(sys.id)}
-                                className={`flex items-center justify-between gap-2 border rounded-md px-2 py-1.5 cursor-pointer transition-colors ${
-                                  isSel
-                                    ? 'bg-red-50/70 border-red-300'
-                                    : 'bg-white border-slate-200 hover:border-slate-300'
-                                }`}
-                              >
-                                <span
-                                  className="text-[11px] font-medium text-slate-700 truncate"
-                                  title={sysLabel}
-                                >
-                                  {sysLabel}
-                                </span>
-                                <ClefIconBar
-                                  compact
-                                  ariaLabel={`${uiLanguage === 'en' ? 'Clef for' : 'Notenschlüssel für'} ${sysLabel}`}
-                                  disabled={isCurrentLocked}
-                                  value={existing?.clef ?? ''}
-                                  onChange={(nextClef) => updateClefForSystem(sys.id, nextClef)}
-                                />
-                              </div>
-                            );
-                          }}
-                        />
-                      </div>
-                    )}
-                  </div>
-                  {!hasClefSelection && session.systems.length > 1 && (
-                    <p className="text-[11px] text-slate-500">
-                      {uiLanguage === 'en'
-                        ? 'Click a clef on the score (or Shift + drag) to filter the list or move it along the staff lines.'
-                        : 'Klicke einen Notenschlüssel im Blatt an (oder Shift + Rahmen), um die Liste zu filtern oder entlang der Notenlinien zu verschieben.'}
-                    </p>
-                  )}
-                </div>
-              );
-            })()}
+            {omrStep === 3 && renderClefsPanel(false)}
 
             {/* OMR STEP 4 (UI STEP 5) CONTROLS: Key Signatures (Tonart / Generalvorzeichen) */}
-            {omrStep === 4 && (() => {
-              const hasKeySelection = selectedKeyBoxSystemIds.length > 0;
-              const targetSystems = hasKeySelection
-                ? session.systems.filter((sys) => selectedKeyBoxSystemIds.includes(sys.id))
-                : session.systems;
-              const sysFifthsList = targetSystems.map((sys) =>
-                getSystemKeyFifths(sys.id, session.keyBoxes, session.keyFifths)
-              );
-              const uniqueFifths = Array.from(new Set(sysFifthsList));
-              const allMatch = uniqueFifths.length <= 1;
-              const hasMultiAcc = session.systems.some((other) => {
-                const aIdx = other.accoladeIndex;
-                return (
-                  aIdx !== undefined &&
-                  session.systems.filter((x) => x.accoladeIndex === aIdx).length >= 2
-                );
-              });
-
-              return (
-                <div className="space-y-3 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-slate-700 tabular-nums">
-                      {uiLanguage === 'en' ? 'Key signatures' : 'Tonarten'}: {session.systems.length}
-                    </span>
-                    {session.systems.length > 0 && (
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => selectNeighborKeyBox(-1)}
-                          className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
-                        >
-                          {uiLanguage === 'en' ? '← Prev' : '← Vorherige'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => selectNeighborKeyBox(1)}
-                          className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
-                        >
-                          {uiLanguage === 'en' ? 'Next →' : 'Nächste →'}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                  <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-3 space-y-2.5">
-                    <div>
-                      <label
-                        htmlFor="key-sig-count"
-                        className="block font-semibold text-amber-950 mb-1.5"
-                      >
-                        {hasKeySelection
-                          ? uiLanguage === 'en'
-                            ? `Apply to selected staves (${targetSystems.length})`
-                            : `Für ausgewählte Zeilen übernehmen (${targetSystems.length})`
-                          : session.systems.length > 1
-                            ? uiLanguage === 'en'
-                              ? 'Apply to all staves'
-                              : 'Für alle Zeilen übernehmen'
-                            : uiLanguage === 'en'
-                              ? 'Key signature'
-                              : 'Tonart / Generalvorzeichen'}
-                      </label>
-                      <KeySignatureControl
-                        inputId="key-sig-count"
-                        ariaLabel={
-                          hasKeySelection
-                            ? uiLanguage === 'en'
-                              ? `Key signature for ${targetSystems.length} selected staves`
-                              : `Tonart für ${targetSystems.length} ausgewählte Zeilen`
-                            : uiLanguage === 'en'
-                              ? 'Key signature for all staves'
-                              : 'Tonart für alle Zeilen'
-                        }
-                        disabled={isCurrentLocked}
-                        value={allMatch ? (uniqueFifths[0] ?? session.keyFifths) : ''}
-                        onChange={(nextFifths) =>
-                          updateKeyFifths(
-                            nextFifths,
-                            hasKeySelection ? selectedKeyBoxSystemIds : undefined
-                          )
-                        }
-                      />
-                      {!allMatch ? (
-                        <p className="text-[11px] text-amber-900/80 mt-1">
-                          {uiLanguage === 'en'
-                            ? `Mixed (${uniqueFifths.length} keys) — choose a symbol or number to align`
-                            : `Unterschiedlich (${uniqueFifths.length} Tonarten) — Symbol oder Zahl zum Angleichen wählen`}
-                        </p>
-                      ) : (
-                        <p className="text-[10px] text-slate-500 mt-1">
-                          {uiLanguage === 'en'
-                            ? 'Positive = sharps (♯), negative = flats (♭), 0 = C major / A minor.'
-                            : 'Positive Werte = Kreuze (♯), negative Werte = b (♭), 0 = C-Dur / a-Moll.'}
-                        </p>
-                      )}
-                    </div>
-
-                    {session.systems.length > 1 && (
-                      <div className="space-y-1.5 pt-1 border-t border-amber-200/80">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="block font-semibold text-amber-950">
-                            {hasKeySelection
-                              ? uiLanguage === 'en'
-                                ? `Key signature for selected staves (${targetSystems.length} of ${session.systems.length}):`
-                                : `Tonart für ausgewählte Zeilen (${targetSystems.length} von ${session.systems.length}):`
-                              : uiLanguage === 'en'
-                                ? 'Key signature per instrument / staff:'
-                                : 'Tonart je Instrument / Zeile:'}
-                          </span>
-                          {hasKeySelection && (
-                            <button
-                              type="button"
-                              onClick={() => handleSelectKeyBox(null)}
-                              className="text-[11px] font-medium text-amber-900 hover:text-amber-950 underline cursor-pointer shrink-0"
-                            >
-                              {uiLanguage === 'en' ? 'Show all staves' : 'Alle Zeilen anzeigen'}
-                            </button>
-                          )}
-                        </div>
-                        <GroupedStaffList
-                          systems={targetSystems}
-                          className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5"
-                          renderRow={(sys) => {
-                            const idx = session.systems.findIndex((s) => s.id === sys.id);
-                            const sysFifths = getSystemKeyFifths(
-                              sys.id,
-                              session.keyBoxes,
-                              session.keyFifths
-                            );
-                            const isKeySel = selectedKeyBoxSystemIds.includes(sys.id);
-                            const sysLabel = hasMultiAcc
-                              ? `A${sys.accoladeIndex ?? idx + 1}·S${sys.trackIndex ?? 1}${
-                                  sys.partName ? ` · ${sys.partName}` : ''
-                                }`
-                              : sys.partName
-                                ? `${uiLanguage === 'en' ? 'Staff' : 'Zeile'} ${idx + 1} · ${sys.partName}`
-                                : `${uiLanguage === 'en' ? 'Staff' : 'Zeile'} ${idx + 1}`;
-                            return (
-                              <div
-                                onClick={() => handleSelectKeyBox(sys.id)}
-                                className={`flex items-center justify-between gap-2 rounded-md px-2 py-1.5 border cursor-pointer transition-colors ${
-                                  isKeySel
-                                    ? 'bg-red-50/70 border-red-300'
-                                    : 'bg-white border-amber-200/90 hover:border-amber-400'
-                                }`}
-                              >
-                                <span
-                                  className="text-[11px] font-medium text-slate-700 truncate"
-                                  title={`${sysLabel}: ${formatKeySignatureLabel(sysFifths, uiLanguage)}`}
-                                >
-                                  {sysLabel}
-                                </span>
-                                <KeySignatureControl
-                                  compact
-                                  ariaLabel={`${uiLanguage === 'en' ? 'Key signature for' : 'Tonart für'} ${sysLabel}`}
-                                  disabled={isCurrentLocked}
-                                  value={sysFifths}
-                                  onChange={(nextFifths) =>
-                                    updateKeyFifthsForSystem(sys.id, nextFifths)
-                                  }
-                                />
-                              </div>
-                            );
-                          }}
-                        />
-                      </div>
-                    )}
-                  </div>
-                  {!hasKeySelection && session.systems.length > 1 && (
-                    <p className="text-[11px] text-slate-500">
-                      {uiLanguage === 'en'
-                        ? 'Click a key signature box on the score (or Shift + drag) to filter the list. Use + / Erase to add or remove boxes (removing sets 0 accidentals).'
-                        : 'Klicke einen Tonart-Bereich im Blatt an (oder Shift + Rahmen), um die Liste zu filtern. Mit + / Löschen lassen sich Rahmen hinzufügen oder entfernen (0 Vz.).'}
-                    </p>
-                  )}
-                </div>
-              );
-            })()}
+            {omrStep === 4 && renderKeySignaturesPanel(false)}
 
             {/* OMR STEP 5 (UI STEP 6) CONTROLS: Time Signature */}
-            {omrStep === 5 && (() => {
-              const effMap = resolveEffectiveTimeSignaturesBySystem(
-                session.systems,
-                session.timeSignature,
-                session.timeSignatures
-              );
-              const hasTsSelection = selectedTimeSignatureSystemIds.length > 0;
-              const targetSystems = hasTsSelection
-                ? session.systems.filter((sys) => selectedTimeSignatureSystemIds.includes(sys.id))
-                : session.systems;
-              const targetEntries = targetSystems.map(
-                (sys) => effMap.get(sys.id) ?? { ...session.timeSignature, systemId: sys.id }
-              );
-              const uniqueBeats = Array.from(new Set(targetEntries.map((e) => e.beats)));
-              const uniqueBeatTypes = Array.from(new Set(targetEntries.map((e) => e.beatType)));
-              const beatsMatch = uniqueBeats.length <= 1;
-              const beatTypesMatch = uniqueBeatTypes.length <= 1;
-              const hasMultiAcc = session.systems.some((other) => {
-                const aIdx = other.accoladeIndex;
-                return (
-                  aIdx !== undefined &&
-                  session.systems.filter((x) => x.accoladeIndex === aIdx).length >= 2
-                );
-              });
-
-              const tsSourceLabel = (ts: GuidedTimeSignature) =>
-                uiLanguage === 'en'
-                  ? ts.cleared
-                    ? 'Removed'
-                    : ts.detectedBy === 'header-cv'
-                      ? 'Score image'
-                      : ts.detectedBy === 'manual'
-                        ? 'Manual'
-                        : ts.detectedBy === 'inherited'
-                          ? 'Inherited'
-                          : 'Analysis'
-                  : ts.cleared
-                    ? 'Entfernt'
-                    : ts.detectedBy === 'header-cv'
-                      ? 'Notenbild'
-                      : ts.detectedBy === 'manual'
-                        ? 'Manuell'
-                        : ts.detectedBy === 'inherited'
-                          ? 'Übernommen'
-                          : 'Analyse';
-
-              return (
-                <div className="space-y-3 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-slate-700 tabular-nums">
-                      {uiLanguage === 'en' ? 'Time signatures' : 'Taktangaben'}: {session.systems.length}
-                    </span>
-                    {session.systems.length > 0 && (
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => selectNeighborTimeSignature(-1)}
-                          className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
-                        >
-                          {uiLanguage === 'en' ? '← Prev' : '← Vorherige'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => selectNeighborTimeSignature(1)}
-                          className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
-                        >
-                          {uiLanguage === 'en' ? 'Next →' : 'Nächste →'}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                  <div className="bg-violet-50/70 border border-violet-200 rounded-lg p-3 space-y-2.5">
-                    <span className="block font-semibold text-violet-950">
-                      {hasTsSelection
-                        ? uiLanguage === 'en'
-                          ? `Apply to selected staves (${targetSystems.length})`
-                          : `Für ausgewählte Zeilen übernehmen (${targetSystems.length})`
-                        : session.systems.length > 1
-                          ? uiLanguage === 'en'
-                            ? 'Apply to all staves'
-                            : 'Für alle Zeilen übernehmen'
-                          : session.timeSignature.cleared
-                            ? uiLanguage === 'en'
-                              ? 'Time signature removed (select default/manual)'
-                              : 'Taktangabe entfernt (Standard/Manuell wählbar)'
-                            : uiLanguage === 'en'
-                              ? `Detected time signature (${tsSourceLabel(session.timeSignature)})`
-                              : `Erkannte Taktangabe (${tsSourceLabel(session.timeSignature)})`}
-                    </span>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label htmlFor="ts-beats" className="block text-slate-600 mb-1">
-                          {uiLanguage === 'en' ? 'Numerator' : 'Zähler'}
-                        </label>
-                        <select
-                          id="ts-beats"
-                          disabled={isCurrentLocked}
-                          value={beatsMatch ? String(uniqueBeats[0] ?? session.timeSignature.beats) : ''}
-                          onChange={(e) => {
-                            if (e.target.value === '') return;
-                            updateTimeSignatures(
-                              { beats: Number(e.target.value) },
-                              hasTsSelection ? selectedTimeSignatureSystemIds : undefined
-                            );
-                          }}
-                          className="w-full bg-white border border-violet-300 rounded px-2 py-1.5 font-mono"
-                        >
-                          {!beatsMatch && (
-                            <option value="">
-                              {uiLanguage === 'en' ? 'Mixed' : 'Unterschiedlich'}
-                            </option>
-                          )}
-                          {[2, 3, 4, 5, 6, 7, 9, 12].map((b) => (
-                            <option key={b} value={b}>
-                              {b}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label htmlFor="ts-type" className="block text-slate-600 mb-1">
-                          {uiLanguage === 'en' ? 'Denominator' : 'Nenner'}
-                        </label>
-                        <select
-                          id="ts-type"
-                          disabled={isCurrentLocked}
-                          value={
-                            beatTypesMatch
-                              ? String(uniqueBeatTypes[0] ?? session.timeSignature.beatType)
-                              : ''
-                          }
-                          onChange={(e) => {
-                            if (e.target.value === '') return;
-                            updateTimeSignatures(
-                              { beatType: Number(e.target.value) },
-                              hasTsSelection ? selectedTimeSignatureSystemIds : undefined
-                            );
-                          }}
-                          className="w-full bg-white border border-violet-300 rounded px-2 py-1.5 font-mono"
-                        >
-                          {!beatTypesMatch && (
-                            <option value="">
-                              {uiLanguage === 'en' ? 'Mixed' : 'Unterschiedlich'}
-                            </option>
-                          )}
-                          {[2, 4, 8, 16].map((bt) => (
-                            <option key={bt} value={bt}>
-                              {bt}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-
-                    {session.systems.length > 1 && (
-                      <div className="space-y-1.5 pt-1 border-t border-violet-200/80">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="block font-semibold text-violet-950">
-                            {hasTsSelection
-                              ? uiLanguage === 'en'
-                                ? `Time signature for selected staves (${targetSystems.length} of ${session.systems.length}):`
-                                : `Taktangabe für ausgewählte Zeilen (${targetSystems.length} von ${session.systems.length}):`
-                              : uiLanguage === 'en'
-                                ? 'Time signature per staff:'
-                                : 'Taktangabe je Zeile:'}
-                          </span>
-                          {hasTsSelection && (
-                            <button
-                              type="button"
-                              onClick={() => handleSelectTimeSignature(null)}
-                              className="text-[11px] font-medium text-violet-900 hover:text-violet-950 underline cursor-pointer shrink-0"
-                            >
-                              {uiLanguage === 'en' ? 'Show all staves' : 'Alle Zeilen anzeigen'}
-                            </button>
-                          )}
-                        </div>
-                        <GroupedStaffList
-                          systems={targetSystems}
-                          className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5"
-                          renderRow={(sys) => {
-                            const idx = session.systems.findIndex((s) => s.id === sys.id);
-                            const eff = effMap.get(sys.id);
-                            const rawTs = (session.timeSignatures ?? []).find(
-                              (t) => t.systemId === sys.id
-                            );
-                            const tsSource = rawTs ?? eff?.source ?? session.timeSignature;
-                            const tsBeats = eff?.beats ?? session.timeSignature.beats;
-                            const tsBeatType = eff?.beatType ?? session.timeSignature.beatType;
-                            const isTsSel = selectedTimeSignatureSystemIds.includes(sys.id);
-                            const sysLabel = hasMultiAcc
-                              ? `A${sys.accoladeIndex ?? idx + 1}·S${sys.trackIndex ?? 1}${
-                                  sys.partName ? ` · ${sys.partName}` : ''
-                                }`
-                              : sys.partName
-                                ? `${uiLanguage === 'en' ? 'Staff' : 'Zeile'} ${idx + 1} · ${sys.partName}`
-                                : `${uiLanguage === 'en' ? 'Staff' : 'Zeile'} ${idx + 1}`;
-                            return (
-                              <div
-                                onClick={() => handleSelectTimeSignature(sys.id)}
-                                className={`flex items-center justify-between gap-2 rounded-md px-2 py-1.5 border cursor-pointer transition-colors ${
-                                  isTsSel
-                                    ? 'bg-red-50/70 border-red-300'
-                                    : 'bg-white border-violet-200/90 hover:border-violet-400'
-                                }`}
-                              >
-                                <div className="min-w-0">
-                                  <span
-                                    className="block text-[11px] font-medium text-slate-700 truncate"
-                                    title={sysLabel}
-                                  >
-                                    {sysLabel}
-                                  </span>
-                                  <span className="block text-[10px] text-slate-500">
-                                    {tsSourceLabel(tsSource)}
-                                  </span>
-                                </div>
-                                <div
-                                  className="flex items-center gap-1 shrink-0"
-                                  onClick={(e) => e.stopPropagation()}
-                                >
-                                  <select
-                                    aria-label={`${uiLanguage === 'en' ? 'Numerator for' : 'Zähler für'} ${sysLabel}`}
-                                    disabled={isCurrentLocked}
-                                    value={tsBeats}
-                                    onChange={(e) =>
-                                      updateTimeSignatures(
-                                        { beats: Number(e.target.value) },
-                                        [sys.id]
-                                      )
-                                    }
-                                    className="bg-white border border-slate-300 rounded px-1.5 py-1 text-[11px] font-mono text-slate-900"
-                                  >
-                                    {[2, 3, 4, 5, 6, 7, 9, 12].map((b) => (
-                                      <option key={b} value={b}>
-                                        {b}
-                                      </option>
-                                    ))}
-                                  </select>
-                                  <span className="text-slate-400 font-mono">/</span>
-                                  <select
-                                    aria-label={`${uiLanguage === 'en' ? 'Denominator for' : 'Nenner für'} ${sysLabel}`}
-                                    disabled={isCurrentLocked}
-                                    value={tsBeatType}
-                                    onChange={(e) =>
-                                      updateTimeSignatures(
-                                        { beatType: Number(e.target.value) },
-                                        [sys.id]
-                                      )
-                                    }
-                                    className="bg-white border border-slate-300 rounded px-1.5 py-1 text-[11px] font-mono text-slate-900"
-                                  >
-                                    {[2, 4, 8, 16].map((bt) => (
-                                      <option key={bt} value={bt}>
-                                        {bt}
-                                      </option>
-                                    ))}
-                                  </select>
-                                </div>
-                              </div>
-                            );
-                          }}
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  {session.noteheads.length > 0 || (session.rests ?? []).length > 0 ? (
-                    <div className="border border-slate-200 rounded-lg max-h-40 overflow-y-auto divide-y divide-slate-100">
-                      {measureAnalysis.measures.map((m, idx) => {
-                        const expB = m.expectedBeats ?? measureAnalysis.expectedBeats;
-                        return (
-                          <button
-                            key={`${m.systemId}-${m.measureNumber}-${idx}`}
-                            type="button"
-                            onClick={() => focusPoint(m.midX, m.badgeY + 40)}
-                            className="w-full px-3 py-1.5 flex items-center justify-between tabular-nums hover:bg-slate-50 text-left cursor-pointer"
-                          >
-                            <span className="text-slate-700 font-mono truncate pr-2">
-                              {m.isPickup
-                                ? uiLanguage === 'en'
-                                  ? 'Pickup'
-                                  : 'Auftakt'
-                                : uiLanguage === 'en'
-                                  ? `Measure ${m.measureNumber}`
-                                  : `Takt ${m.measureNumber}`}
-                              {measureAnalysis.hasMultiTrack
-                                ? ` · A${m.accoladeIndex}·S${m.trackIndex}${m.partName ? ` ${m.partName}` : ''}`
-                                : ''}
-                            </span>
-                            <span className={m.ok ? 'text-emerald-700 font-medium shrink-0' : 'text-amber-700 font-medium shrink-0'}>
-                              {m.missingSegment
-                                ? uiLanguage === 'en'
-                                  ? 'Missing barline'
-                                  : 'Fehlender Taktstrich'
-                                : m.hasVoice2
-                                  ? uiLanguage === 'en'
-                                    ? `V1: ${m.voice1Beats}/${expB} · V2: ${m.voice2Beats}/${expB}`
-                                    : `St.1: ${m.voice1Beats}/${expB} · St.2: ${m.voice2Beats}/${expB}`
-                                  : m.isPickup
-                                    ? uiLanguage === 'en'
-                                      ? `${m.voice1Beats} / ${expB} beats (pickup)`
-                                      : `${m.voice1Beats} / ${expB} Schläge (Auftakt)`
-                                    : uiLanguage === 'en'
-                                      ? `${m.voice1Beats} / ${expB} beats`
-                                      : `${m.voice1Beats} / ${expB} Schläge`}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <p className="text-[11px] text-slate-500">
-                      {uiLanguage === 'en'
-                        ? 'Noteheads and rests are detected in the following steps; beat count checking per measure follows in Step 13 (Review).'
-                        : 'Notenköpfe und Pausen werden in den nächsten Schritten erkannt; die Schlagzahl-Prüfung je Takt folgt anschließend in Schritt 13 (Kontrolle).'}
-                    </p>
-                  )}
-                </div>
-              );
-            })()}
+            {omrStep === 5 && renderTimeSignaturesPanel(false)}
 
             {/* OMR STEPS 6, 7, 11 (UI STEPS 7, 8, 12) NOTEHEAD, BEAM & LOCAL ACCIDENTAL INSPECTOR */}
             {(omrStep === 6 || omrStep === 7 || omrStep === 11) && !isHarmonyStep && (
@@ -9466,796 +10882,10 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
             )}
 
             {/* OMR STEP 10 (UI STEP 11) CONTROLS: Ties & Slurs (Bögen) */}
-            {omrStep === 10 && (
-              <div className="space-y-3 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium text-slate-700 tabular-nums">
-                    {uiLanguage === 'en' ? 'Detected arcs' : 'Erkannte Bögen'}:{' '}
-                    {(session.arcs ?? []).length}
-                  </span>
-                  {(session.arcs ?? []).length > 0 && (
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => selectNeighborArc(-1)}
-                        className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
-                      >
-                        {uiLanguage === 'en' ? '← Prev' : '← Vorherige'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => selectNeighborArc(1)}
-                        className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
-                      >
-                        {uiLanguage === 'en' ? 'Next →' : 'Nächste →'}
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {!isCurrentLocked && toolMode === 'add' && (
-                  <div className="bg-violet-50/80 border border-violet-200 rounded-lg p-3 space-y-2.5">
-                    <div className="space-y-0.5">
-                      <span className="block font-semibold text-violet-950">
-                        {uiLanguage === 'en' ? 'Arc input (+ tool)' : 'Bogen-Eingabe (+ Werkzeug)'}
-                      </span>
-                      <p className="text-[11px] text-violet-900/75">
-                        {uiLanguage === 'en'
-                          ? 'Click a note to add an arc to the next note. Drag across multiple notes to span them.'
-                          : 'Klick auf eine Note setzt einen Bogen zur nächsten. Mit gehaltener Maustaste über mehrere Noten ziehen.'}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="block text-violet-900/80 mb-1">
-                        {uiLanguage === 'en' ? 'Arc type:' : 'Bogen-Typ:'}
-                      </span>
-                      <div className="grid grid-cols-3 gap-1">
-                        {(
-                          [
-                            ['auto', 'Auto'],
-                            ['tie', uiLanguage === 'en' ? 'Tie' : 'Haltebogen'],
-                            ['slur', uiLanguage === 'en' ? 'Slur' : 'Bindebogen'],
-                          ] as const
-                        ).map(([k, label]) => (
-                          <button
-                            key={k}
-                            type="button"
-                            onClick={() => setArcInputPreset((p) => ({ ...p, kind: k }))}
-                            className={`py-1 px-1.5 rounded border text-center cursor-pointer ${
-                              arcInputPreset.kind === k
-                                ? 'bg-violet-700 text-white border-violet-700'
-                                : 'bg-white border-violet-200 text-slate-700'
-                            }`}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <span className="block text-violet-900/80 mb-1">
-                        {uiLanguage === 'en' ? 'Placement:' : 'Bogenlage:'}
-                      </span>
-                      <div className="grid grid-cols-3 gap-1">
-                        {(
-                          [
-                            ['auto', 'Auto'],
-                            ['above', uiLanguage === 'en' ? 'Above ◠' : 'Oben ◠'],
-                            ['below', uiLanguage === 'en' ? 'Below ◡' : 'Unten ◡'],
-                          ] as const
-                        ).map(([pl, label]) => (
-                          <button
-                            key={pl}
-                            type="button"
-                            onClick={() => setArcInputPreset((p) => ({ ...p, placement: pl }))}
-                            className={`py-1 px-1.5 rounded border text-center cursor-pointer ${
-                              arcInputPreset.placement === pl
-                                ? 'bg-violet-700 text-white border-violet-700'
-                                : 'bg-white border-violet-200 text-slate-700'
-                            }`}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {toolMode !== 'add' && selectedArcs.length > 0 ? (
-                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-slate-800 tabular-nums">
-                        {selectedArcs.length === 1 && selectedArc
-                          ? selectedArc.kind === 'tie'
-                            ? uiLanguage === 'en'
-                              ? 'Tie (duration)'
-                              : 'Haltebogen (H)'
-                            : uiLanguage === 'en'
-                              ? 'Slur (legato)'
-                              : 'Bindebogen (B)'
-                          : uiLanguage === 'en'
-                            ? `${selectedArcs.length} arcs selected`
-                            : `${selectedArcs.length} Bögen ausgewählt`}
-                      </span>
-                    </div>
-
-                    {!isCurrentLocked && (
-                      <div className="space-y-2.5">
-                        <div>
-                          <span className="block text-slate-600 mb-1">
-                            {uiLanguage === 'en' ? 'Type:' : 'Typ:'}
-                          </span>
-                          <div className="grid grid-cols-2 gap-1">
-                            {(
-                              [
-                                [
-                                  'tie',
-                                  uiLanguage === 'en' ? 'Tie (duration)' : 'Haltebogen (Tondauer)',
-                                ],
-                                [
-                                  'slur',
-                                  uiLanguage === 'en' ? 'Slur (legato)' : 'Bindebogen (Legato)',
-                                ],
-                              ] as [ArcKind, string][]
-                            ).map(([k, label]) => (
-                              <button
-                                key={k}
-                                type="button"
-                                onClick={() => updateSelectedArcs({ kind: k })}
-                                className={`py-1 px-2 rounded border text-center cursor-pointer ${
-                                  selectedArcs.every((a) => a.kind === k)
-                                    ? 'bg-emerald-700 text-white border-emerald-700'
-                                    : 'bg-white border-slate-300 text-slate-700'
-                                }`}
-                              >
-                                {label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-
-                        <div>
-                          <span className="block text-slate-600 mb-1">
-                            {uiLanguage === 'en' ? 'Placement:' : 'Bogenlage:'}
-                          </span>
-                          <div className="grid grid-cols-2 gap-1">
-                            {(
-                              [
-                                ['above', uiLanguage === 'en' ? 'Above ◠' : 'Oben ◠'],
-                                ['below', uiLanguage === 'en' ? 'Below ◡' : 'Unten ◡'],
-                              ] as [ArcPlacement, string][]
-                            ).map(([pl, label]) => (
-                              <button
-                                key={pl}
-                                type="button"
-                                onClick={() => updateSelectedArcs({ placement: pl })}
-                                className={`py-1 px-2 rounded border text-center cursor-pointer ${
-                                  selectedArcs.every((a) => a.placement === pl)
-                                    ? 'bg-emerald-700 text-white border-emerald-700'
-                                    : 'bg-white border-slate-300 text-slate-700'
-                                }`}
-                              >
-                                {label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between">
-                          <span className="text-slate-600">
-                            {uiLanguage === 'en' ? 'Arc height:' : 'Bogenwölbung:'}
-                          </span>
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateSelectedArcs((a) => ({
-                                  archHeight: Math.max(8, a.archHeight - 3),
-                                }))
-                              }
-                              className="px-2 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100 cursor-pointer"
-                            >
-                              −
-                            </button>
-                            <span className="font-mono tabular-nums text-slate-700 px-1.5">
-                              {selectedArc ? `${selectedArc.archHeight} px` : '—'}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateSelectedArcs((a) => ({
-                                  archHeight: Math.min(72, a.archHeight + 3),
-                                }))
-                              }
-                              className="px-2 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100 cursor-pointer"
-                            >
-                              +
-                            </button>
-                          </div>
-                        </div>
-
-                        <div>
-                          <span className="block text-slate-600 mb-1">
-                            {uiLanguage === 'en' ? 'Voice:' : 'Stimme:'}
-                          </span>
-                          <div className="grid grid-cols-2 gap-1">
-                            {(
-                              (selectedArcs.some(
-                                (a) =>
-                                  getSystemVoiceCount(
-                                    session.systems.find((s) => s.id === a.systemId)
-                                  ) === 2
-                              )
-                                ? [1, 2]
-                                : [1]) as VoiceNumber[]
-                            ).map((v) => {
-                              const allActive = selectedArcs.every((a) =>
-                                getArcVoices(a).includes(v)
-                              );
-                              const someActive =
-                                !allActive &&
-                                selectedArcs.some((a) => getArcVoices(a).includes(v));
-                              const arrow = v === 1 || v === 3 ? '↑' : '↓';
-                              return (
-                                <button
-                                  key={v}
-                                  type="button"
-                                  aria-pressed={allActive}
-                                  onClick={() => toggleSelectedArcVoice(v)}
-                                  className={`py-1 px-1.5 rounded border text-center font-medium cursor-pointer transition-colors ${
-                                    allActive
-                                      ? 'bg-blue-700 text-white border-blue-700'
-                                      : someActive
-                                        ? 'bg-blue-50 text-blue-800 border-blue-400'
-                                        : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
-                                  }`}
-                                >
-                                  {v} {arrow}
-                                </button>
-                              );
-                            })}
-                          </div>
-                          <p className="text-[11px] text-slate-500 mt-1">
-                            {uiLanguage === 'en'
-                              ? 'Single-voice staves allow Voice 1 only (enable 2 voices in Step 1).'
-                              : 'Bei einstimmigen Zeilen ist nur Stimme 1 verfügbar (2 Stimmen in Schritt 1 aktivierbar).'}
-                          </p>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ) : toolMode !== 'add' ? (
-                  <p className="text-slate-500">
-                    {uiLanguage === 'en'
-                      ? 'Click an arc to adjust it (drag arch handle, change type/placement) or choose "+" and click start and end notes.'
-                      : 'Klicke auf einen Bogen zur Anpassung (Wölbungs-Griff ziehen, Typ/Lage ändern) oder wähle „+“ und klicke Start- sowie Endnote nacheinander an.'}
-                  </p>
-                ) : null}
-              </div>
-            )}
+            {omrStep === 10 && renderArcsPanel()}
 
             {/* STEP 13: Dedicated optional Akkorde (Chord Symbols) Step */}
-            {isHarmonyStep && (() => {
-              const currentMode: ChordNotationMode = session.chordNotationMode ?? 'auto';
-              const currentHarmonies = session.harmonies ?? [];
-              const effectiveNotation = resolveEffectiveChordNotation(
-                currentMode,
-                currentHarmonies
-              );
-              const selectedHarmony = selectedHarmonyId
-                ? currentHarmonies.find((h) => h.id === selectedHarmonyId) ?? null
-                : null;
-              const hasManualBands =
-                Boolean(session.harmonySearchBands) &&
-                Object.keys(session.harmonySearchBands ?? {}).length > 0;
-
-              const handleSetNotationMode = (nextMode: ChordNotationMode) => {
-                commitDiscreteMutation();
-                setSession((prev) =>
-                  prev
-                    ? {
-                        ...prev,
-                        chordNotationMode: nextMode,
-                        harmonies: reformatHarmoniesForMode(prev.harmonies ?? [], nextMode),
-                      }
-                    : prev
-                );
-                setHarmonyError(null);
-              };
-
-              const handleRunHarmonyOcr = async (useManualBands: boolean) => {
-                if (!session || isHarmonyOcrLoading) return;
-                const payloadBands =
-                  useManualBands && hasManualBands ? session.harmonySearchBands : undefined;
-                setShowHarmonySearchBands(false);
-                setIsHarmonyOcrLoading(true);
-                setHarmonyError(null);
-                setHarmonyStatusMessage(null);
-                try {
-                  const resp = await fetch('/api/omr/guided/harmonies', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                      sessionId: session.sessionId,
-                      fileBase64: sourceBase64 ?? undefined,
-                      mimeType: sourceMimeType ?? undefined,
-                      filename: session.filename,
-                      systems: session.systems,
-                      clefs: session.clefs,
-                      keyBoxes: session.keyBoxes,
-                      timeSignature: session.timeSignature,
-                      timeSignatures: session.timeSignatures,
-                      noteheads: session.noteheads,
-                      rests: session.rests ?? [],
-                      notationMode: currentMode,
-                      searchBands: payloadBands,
-                    }),
-                  });
-                  const data = (await resp.json()) as {
-                    harmonies?: GuidedHarmonyItem[];
-                    detectedNotation?: 'de' | 'en';
-                    scannedClusters?: number;
-                    resolvedSearchBands?: Record<string, ChordSearchBand>;
-                    error?: string;
-                  };
-                  if (!resp.ok) {
-                    throw new Error(
-                      data.error ||
-                        (uiLanguage === 'en'
-                          ? 'Chord detection failed.'
-                          : 'Akkorderkennung fehlgeschlagen.')
-                    );
-                  }
-                  const found = Array.isArray(data.harmonies) ? data.harmonies : [];
-                  commitDiscreteMutation();
-                  setSession((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          harmonies: found,
-                          harmonySearchBands:
-                            useManualBands && hasManualBands
-                              ? prev.harmonySearchBands
-                              : data.resolvedSearchBands ?? prev.harmonySearchBands,
-                        }
-                      : prev
-                  );
-                  setSelectedHarmonyId(found[0]?.id ?? null);
-                  setHarmonyEditText(found[0]?.rawText ?? '');
-                  setHarmonyStatusMessage(
-                    found.length > 0
-                      ? uiLanguage === 'en'
-                        ? `${found.length} chord${found.length === 1 ? '' : 's'} detected (${(data.detectedNotation ?? effectiveNotation).toUpperCase()})`
-                        : `${found.length} Akkord${found.length === 1 ? '' : 'e'} erkannt (${(data.detectedNotation ?? effectiveNotation).toUpperCase()})`
-                      : uiLanguage === 'en'
-                        ? `No chord symbols found (${data.scannedClusters ?? 0} regions checked).`
-                        : `Keine Akkordsymbole gefunden (${data.scannedClusters ?? 0} Bereiche geprüft).`
-                  );
-                } catch (err) {
-                  setHarmonyError(
-                    err instanceof Error
-                      ? err.message
-                      : uiLanguage === 'en'
-                        ? 'Error during chord detection.'
-                        : 'Fehler bei der Akkorderkennung.'
-                  );
-                } finally {
-                  setIsHarmonyOcrLoading(false);
-                }
-              };
-
-              const isEn = uiLanguage === 'en';
-              const lowerGrandIds = getGrandStaffLowerSystemIds(session.systems);
-              const isSystemChordActive = (sys: GuidedStaffSystem): boolean => {
-                if (sys.chordsEnabled === true) return true;
-                if (sys.chordsEnabled === false) return false;
-                return !lowerGrandIds.has(sys.id);
-              };
-              const hasAnyActiveChordSystem = session.systems.some(isSystemChordActive);
-              const hasExplicitChordToggle = session.systems.some(
-                (s) => s.chordsEnabled !== undefined
-              );
-              const chordTrackMap = new Map<number, GuidedStaffSystem[]>();
-              for (const sys of [...session.systems].sort((a, b) => a.leftTopY - b.leftTopY)) {
-                const trackNum = sys.trackIndex ?? 1;
-                const list = chordTrackMap.get(trackNum) ?? [];
-                list.push(sys);
-                chordTrackMap.set(trackNum, list);
-              }
-              const chordTracks = Array.from(chordTrackMap.entries()).sort((a, b) => a[0] - b[0]);
-
-              const handleToggleChordTrack = (
-                trackSystems: GuidedStaffSystem[],
-                enable: boolean
-              ) => {
-                if (isCurrentLocked || isHarmonyOcrLoading) return;
-                const targetSet = new Set(trackSystems.map((s) => s.id));
-                commitDiscreteMutation();
-                if (!enable) {
-                  setSession((prev) => {
-                    if (!prev) return prev;
-                    const nextBands: Record<string, ChordSearchBand> = {};
-                    for (const [k, v] of Object.entries(prev.harmonySearchBands ?? {})) {
-                      if (!targetSet.has(k)) nextBands[k] = v;
-                    }
-                    return {
-                      ...prev,
-                      systems: prev.systems.map((s) =>
-                        targetSet.has(s.id) ? { ...s, chordsEnabled: false } : s
-                      ),
-                      harmonySearchBands: nextBands,
-                    };
-                  });
-                  return;
-                }
-                setSession((prev) => {
-                  if (!prev) return prev;
-                  const nextBands: Record<string, ChordSearchBand> = {
-                    ...(prev.harmonySearchBands ?? {}),
-                  };
-                  for (const sys of trackSystems) {
-                    if (!nextBands[sys.id]) {
-                      nextBands[sys.id] = buildFallbackHarmonyBand(sys);
-                    }
-                  }
-                  return {
-                    ...prev,
-                    systems: prev.systems.map((s) =>
-                      targetSet.has(s.id) ? { ...s, chordsEnabled: true } : s
-                    ),
-                    harmonySearchBands: nextBands,
-                  };
-                });
-              };
-
-              const ensureDefaultSearchBands = () => {
-                if (hasManualBands) return;
-                const defaults: Record<string, ChordSearchBand> = {};
-                for (const sys of session.systems) {
-                  if (!isSystemChordActive(sys)) continue;
-                  defaults[sys.id] = buildFallbackHarmonyBand(sys);
-                }
-                setSession((prev) =>
-                  prev ? { ...prev, harmonySearchBands: defaults } : prev
-                );
-              };
-
-              return (
-                <div className="space-y-3 text-xs">
-                  <div className="bg-emerald-50/70 border border-emerald-200 rounded-lg p-2.5 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-emerald-950 text-[11px]">
-                        Notation (H/B &amp; ♯/♭)
-                      </span>
-                      <span className="text-[10px] font-medium text-emerald-700">
-                        {isEn ? 'Active:' : 'Aktiv:'}{' '}
-                        {effectiveNotation === 'de' ? 'DE (H/B)' : 'EN (B/Bb)'}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-3 gap-1">
-                      {(
-                        [
-                          ['auto', 'Auto'],
-                          ['de', 'DE (H/B)'],
-                          ['en', 'EN (B/Bb)'],
-                        ] as const
-                      ).map(([modeKey, label]) => (
-                        <button
-                          key={modeKey}
-                          type="button"
-                          disabled={isCurrentLocked}
-                          onClick={() => handleSetNotationMode(modeKey)}
-                          className={`py-1 px-1.5 rounded border text-[11px] font-medium cursor-pointer disabled:opacity-50 ${
-                            currentMode === modeKey
-                              ? 'bg-emerald-700 text-white border-emerald-700'
-                              : 'bg-white border-emerald-200 text-emerald-900 hover:bg-emerald-100/60'
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Primary search & optional manual search band controls */}
-                  <div className="space-y-1.5">
-                    <button
-                      type="button"
-                      disabled={isCurrentLocked || isHarmonyOcrLoading || !hasAnyActiveChordSystem}
-                      onClick={() => handleRunHarmonyOcr(showHarmonySearchBands || hasManualBands)}
-                      className="w-full py-2 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
-                    >
-                      {isHarmonyOcrLoading ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                          <span>
-                            {isEn ? 'Searching chords offline…' : 'Suche Akkorde offline…'}
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <ScanText className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>{isEn ? 'Find chords' : 'Akkorde suchen'}</span>
-                        </>
-                      )}
-                    </button>
-
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={isCurrentLocked}
-                        onClick={() => {
-                          const next = !showHarmonySearchBands;
-                          if (next) ensureDefaultSearchBands();
-                          setToolMode('select');
-                          setShowHarmonySearchBands(next);
-                        }}
-                        className={`flex-1 py-1.5 px-2.5 rounded-lg border text-[11px] font-medium cursor-pointer transition-colors ${
-                          showHarmonySearchBands
-                            ? 'bg-emerald-100 border-emerald-500 text-emerald-950'
-                            : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        {showHarmonySearchBands
-                          ? isEn
-                            ? 'Confirm search band'
-                            : 'Suchbereich bestätigen'
-                          : isEn
-                            ? 'Adjust search band'
-                            : 'Suchbereich anpassen'}
-                      </button>
-                      {(hasManualBands || hasExplicitChordToggle) && (
-                        <button
-                          type="button"
-                          disabled={isCurrentLocked}
-                          onClick={() => {
-                            commitDiscreteMutation();
-                            setSession((prev) =>
-                              prev
-                                ? {
-                                    ...prev,
-                                    systems: prev.systems.map((s) =>
-                                      s.chordsEnabled === undefined
-                                        ? s
-                                        : { ...s, chordsEnabled: undefined }
-                                    ),
-                                    harmonySearchBands: undefined,
-                                  }
-                                : prev
-                            );
-                            setShowHarmonySearchBands(false);
-                          }}
-                          className="py-1.5 px-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] text-slate-600 cursor-pointer"
-                          title={
-                            isEn
-                              ? 'Reset search bands and staff selection to automatic'
-                              : 'Suchbereich & Zeilenauswahl auf Automatik zurücksetzen'
-                          }
-                        >
-                          Auto
-                        </button>
-                      )}
-                    </div>
-
-                    {/* Track-based chord search toggle list */}
-                    {chordTracks.length > 0 && (
-                      <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 space-y-1.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-slate-800 text-[11px]">
-                            {isEn ? 'Chord staves' : 'Akkord-Zeilen'}
-                          </span>
-                          {!hasAnyActiveChordSystem && (
-                            <span className="text-[10px] text-amber-800 font-medium">
-                              {isEn ? 'No staff active' : 'Keine Spur aktiv'}
-                            </span>
-                          )}
-                        </div>
-                        <GroupedTrackList
-                          tracks={chordTracks}
-                          className="space-y-1 max-h-32 overflow-y-auto pr-0.5"
-                          renderRow={(trackNum, trackSystems) => {
-                            const enabledCount = trackSystems.filter(isSystemChordActive).length;
-                            const allChecked = enabledCount === trackSystems.length;
-                            const isMixed = enabledCount > 0 && !allChecked;
-                            const partNames = Array.from(
-                              new Set(
-                                trackSystems
-                                  .map((s) => s.partName?.trim())
-                                  .filter((name): name is string => Boolean(name))
-                              )
-                            );
-                            const label = `S${trackNum}${partNames.length > 0 ? ` · ${partNames.join(' / ')}` : ''}`;
-                            const isLowerGrand = trackSystems.every((s) => lowerGrandIds.has(s.id));
-                            return (
-                              <label
-                                key={`chord-track-${trackNum}`}
-                                className="flex items-center justify-between gap-2 px-1.5 py-1 rounded hover:bg-white cursor-pointer select-none"
-                                title={
-                                  isMixed
-                                    ? isEn
-                                      ? `${enabledCount} of ${trackSystems.length} staves active — click enables all`
-                                      : `${enabledCount} von ${trackSystems.length} Systemen aktiv — Klick aktiviert alle`
-                                    : isLowerGrand
-                                      ? isEn
-                                        ? 'Lower staff of a piano brace (off by default)'
-                                        : 'Untere Zeile einer Klavierklammer (standardmäßig aus)'
-                                      : isEn
-                                        ? `Toggle ${trackSystems.length} ${trackSystems.length === 1 ? 'staff' : 'staves'}`
-                                        : `${trackSystems.length} ${trackSystems.length === 1 ? 'System' : 'Systeme'} umschalten`
-                                }
-                              >
-                                <span className="flex items-center gap-1.5 min-w-0">
-                                  <input
-                                    type="checkbox"
-                                    checked={allChecked}
-                                    ref={(el) => {
-                                      if (el) el.indeterminate = isMixed;
-                                    }}
-                                    disabled={isCurrentLocked || isHarmonyOcrLoading}
-                                    onChange={() =>
-                                      handleToggleChordTrack(trackSystems, !allChecked)
-                                    }
-                                    className="w-3.5 h-3.5 accent-emerald-700 cursor-pointer shrink-0 disabled:cursor-not-allowed"
-                                  />
-                                  <span className="text-[11px] text-slate-800 truncate">
-                                    {label}
-                                  </span>
-                                </span>
-                                <span className="text-[10px] text-slate-500 shrink-0 tabular-nums">
-                                  {isMixed
-                                    ? `${enabledCount}/${trackSystems.length}`
-                                    : isLowerGrand && !allChecked
-                                      ? isEn
-                                        ? 'Auto off'
-                                        : 'Auto aus'
-                                      : trackSystems.length > 1
-                                        ? `${trackSystems.length} Syst.`
-                                        : ''}
-                                </span>
-                              </label>
-                            );
-                          }}
-                        />
-                      </div>
-                    )}
-
-                    {showHarmonySearchBands && (
-                      <p className="text-[10px] text-emerald-800 bg-emerald-50/70 border border-emerald-200 rounded px-2 py-1">
-                        {isEn ? (
-                          <>
-                            Add bands with <strong>+</strong>, remove them with the{' '}
-                            <strong>Erase</strong> tool, or drag edges to resize. Then click{' '}
-                            <strong>Find chords</strong> or <strong>Confirm search band</strong>.
-                          </>
-                        ) : (
-                          <>
-                            Bereiche mit <strong>+</strong> hinzufügen, mit dem{' '}
-                            <strong>Lösch-Werkzeug</strong> entfernen oder Kanten ziehen. Klicke
-                            dann auf <strong>Akkorde suchen</strong> oder{' '}
-                            <strong>Suchbereich bestätigen</strong>.
-                          </>
-                        )}
-                      </p>
-                    )}
-                  </div>
-
-                  {harmonyStatusMessage && (
-                    <p className="text-[11px] text-emerald-900 bg-emerald-50 border border-emerald-200 rounded px-2.5 py-1.5">
-                      {harmonyStatusMessage}
-                    </p>
-                  )}
-                  {harmonyError && (
-                    <p className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded px-2.5 py-1.5">
-                      {harmonyError}
-                    </p>
-                  )}
-
-                  {/* Manual add preset */}
-                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-1.5">
-                    <label
-                      htmlFor="harmony-draft-input"
-                      className="block font-medium text-slate-700 text-[11px]"
-                    >
-                      {isEn
-                        ? 'Template for "+" click above a staff:'
-                        : 'Vorlage für „+“-Klick über einer Notenzeile:'}
-                    </label>
-                    <input
-                      id="harmony-draft-input"
-                      type="text"
-                      value={harmonyDraftText}
-                      onChange={(e) => setHarmonyDraftText(e.target.value)}
-                      placeholder={
-                        isEn
-                          ? 'e.g. C, (Gm), Am7, Bb, F#, Eb/Bb'
-                          : 'z.B. C, (Gm), Am7, H7, B, Fis, Es/B'
-                      }
-                      className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    />
-                    <p className="text-[10px] text-slate-500">
-                      {isEn ? (
-                        <>
-                          After adding, inline editing opens immediately. Chips can be dragged
-                          freely (X/Y), double-clicked to edit, and wrapped in{' '}
-                          <span className="font-mono">(...)</span>.
-                        </>
-                      ) : (
-                        <>
-                          Nach dem Hinzufügen öffnet sich direkt die Inline-Eingabe (markiert zum
-                          Überschreiben). Chips lassen sich frei (X/Y) verschieben, per Doppelklick
-                          bearbeiten und mit <span className="font-mono">(...)</span> klammern.
-                        </>
-                      )}
-                    </p>
-                  </div>
-
-                  {/* List of current harmonies (click selects, double-click edits inline) */}
-                  <div className="space-y-1 max-h-48 overflow-y-auto pr-0.5">
-                    {currentHarmonies.length === 0 ? (
-                      <p className="text-[11px] text-slate-500 py-2 text-center border border-dashed border-slate-200 rounded-lg">
-                        {isEn ? 'No chord symbols yet.' : 'Noch keine Akkordsymbole vorhanden.'}
-                      </p>
-                    ) : (
-                      currentHarmonies.map((h) => {
-                        const isSel = h.id === selectedHarmonyId;
-                        return (
-                          <button
-                            key={h.id}
-                            type="button"
-                            onClick={() => {
-                              setSelectedHarmonyId(h.id);
-                              setHarmonyEditText(h.rawText);
-                              setHarmonyError(null);
-                            }}
-                            onDoubleClick={() => {
-                              setSelectedHarmonyId(h.id);
-                              setHarmonyEditText(h.rawText);
-                              setEditingHarmonyId(h.id);
-                              setHarmonyError(null);
-                            }}
-                            title={
-                              isEn
-                                ? 'Click: Select · Double-click: Edit inline on score'
-                                : 'Klick: Auswählen · Doppelklick: Inline im Blatt bearbeiten'
-                            }
-                            className={`w-full px-2.5 py-1.5 rounded border text-left flex items-center justify-between gap-2 cursor-pointer ${
-                              isSel
-                                ? 'bg-red-50 border-red-400 text-red-950'
-                                : 'bg-white border-emerald-200 text-slate-800 hover:bg-emerald-50/50'
-                            }`}
-                          >
-                            <span className="font-semibold">{h.displayText}</span>
-                            <span className="text-[10px] text-slate-500">
-                              {h.source === 'ocr' && typeof h.confidence === 'number'
-                                ? `OCR ${h.confidence}%`
-                                : isEn
-                                  ? 'Manual'
-                                  : 'Manuell'}
-                            </span>
-                          </button>
-                        );
-                      })
-                    )}
-                  </div>
-
-                  <p className="text-[10px] text-slate-500 border-t border-slate-200 pt-2">
-                    {isEn ? (
-                      <>
-                        Exported as MusicXML 4.0 <code className="font-mono">&lt;harmony&gt;</code>.
-                        Lyrics follow in Step 14.
-                      </>
-                    ) : (
-                      <>
-                        Exportiert als MusicXML-4.0-
-                        <code className="font-mono">&lt;harmony&gt;</code>. Liedtexte folgen in
-                        Schritt 14.
-                      </>
-                    )}
-                  </p>
-                </div>
-              );
-            })()}
+            {isHarmonyStep && renderHarmoniesPanel(false)}
 
             {/* STEP 15: Dedicated optional Liedtext (Lyrics) Step */}
             {isLyricsStep && (() => {
@@ -11632,13 +12262,13 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
               );
             })()}
 
-            {/* OMR STEP 12 (UI STEP 14) CONTROLS: Finale Kontrolle, Kopfdaten & Akkorde */}
+            {/* OMR STEP 12 (UI STEP 13) CONTROLS: Finale Kontrolle */}
             {omrStep === 12 && !isLyricsStep && (
               <div className="space-y-3 text-xs">
                 <div className="grid grid-cols-2 gap-2">
                   <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
                     <div className="text-slate-500">
-                      {uiLanguage === 'en' ? 'Measures checked' : 'Takte geprüft'}
+                      {uiLanguage === 'en' ? 'Measures' : 'Takte'}
                     </div>
                     <div className="text-sm font-semibold text-slate-900 tabular-nums mt-0.5">
                       {measureAnalysis.okMeasureCount} / {measureAnalysis.measureCount} OK
@@ -11651,8 +12281,12 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                     <div className="text-sm font-semibold text-slate-900 mt-0.5">
                       {(() => {
                         const used = new Set<VoiceNumber>();
-                        session.noteheads.forEach((n) => getNoteheadVoices(n).forEach((v) => used.add(v)));
-                        (session.rests ?? []).forEach((r) => getRestVoices(r).forEach((v) => used.add(v)));
+                        session.noteheads.forEach((n) =>
+                          getNoteheadVoices(n).forEach((v) => used.add(v))
+                        );
+                        (session.rests ?? []).forEach((r) =>
+                          getRestVoices(r).forEach((v) => used.add(v))
+                        );
                         const count = Math.max(1, used.size);
                         return uiLanguage === 'en'
                           ? count === 1
@@ -11737,503 +12371,118 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   </div>
                 </div>
 
-                {/* Kopfdaten-Korrektur direkt im Kontrollschritt */}
-                {(() => {
-                  const hasValidTarget =
-                    controlHeaderSystemId !== 'all' &&
-                    session.systems.some((s) => s.id === controlHeaderSystemId);
-                  const activeSysId = hasValidTarget ? controlHeaderSystemId : null;
-                  const targetSysList = activeSysId
-                    ? session.systems.filter((s) => s.id === activeSysId)
-                    : session.systems;
-                  const hasMultiAcc = session.systems.some((other) => {
-                    const aIdx = other.accoladeIndex;
-                    return (
-                      aIdx !== undefined &&
-                      session.systems.filter((x) => x.accoladeIndex === aIdx).length >= 2
-                    );
-                  });
-
-                  const uniqueClefs = Array.from(
-                    new Set(
-                      targetSysList
-                        .map((s) => session.clefs.find((c) => c.systemId === s.id)?.clef ?? null)
-                        .filter((c): c is ClefType => c !== null)
-                    )
-                  );
-                  const clefVal: ClefType | '' =
-                    targetSysList.length > 0 &&
-                    uniqueClefs.length === 1 &&
-                    targetSysList.every((s) => session.clefs.some((c) => c.systemId === s.id))
-                      ? uniqueClefs[0]
-                      : '';
-
-                  const uniqueFifths = Array.from(
-                    new Set(
-                      targetSysList.map((s) =>
-                        getSystemKeyFifths(s.id, session.keyBoxes, session.keyFifths)
-                      )
-                    )
-                  );
-                  const keyVal: number | '' =
-                    uniqueFifths.length === 1 ? uniqueFifths[0] : '';
-
-                  const effMap = resolveEffectiveTimeSignaturesBySystem(
-                    session.systems,
-                    session.timeSignature,
-                    session.timeSignatures
-                  );
-                  const tsEntries = targetSysList.map((s) => effMap.get(s.id));
-                  const uniqueBeats = Array.from(
-                    new Set(tsEntries.map((e) => e?.beats ?? session.timeSignature.beats))
-                  );
-                  const uniqueBeatTypes = Array.from(
-                    new Set(tsEntries.map((e) => e?.beatType ?? session.timeSignature.beatType))
-                  );
-
-                  return (
-                    <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-slate-800 text-[11px]">
-                          {uiLanguage === 'en' ? 'Edit header data' : 'Kopfdaten korrigieren'}
-                        </span>
-                        {session.systems.length > 1 && (
-                          <select
-                            aria-label={
-                              uiLanguage === 'en'
-                                ? 'Target staff for header editing'
-                                : 'Zielzeile für Kopfdaten-Korrektur'
-                            }
-                            value={activeSysId ?? 'all'}
-                            onChange={(e) => {
-                              const nextVal = e.target.value;
-                              setControlHeaderSystemId(nextVal);
-                              if (nextVal === 'all') {
-                                setSelectedClefSystemIds([]);
-                                setAnchorClefSystemId(null);
-                                setSelectedKeyBoxSystemIds([]);
-                                setAnchorKeyBoxSystemId(null);
-                                setSelectedTimeSignatureSystemIds([]);
-                                setAnchorTimeSignatureSystemId(null);
-                              } else {
-                                if (controlHeaderTab === 'clef') handleSelectClef(nextVal);
-                                else if (controlHeaderTab === 'key') handleSelectKeyBox(nextVal);
-                                else if (controlHeaderTab === 'time') handleSelectTimeSignature(nextVal);
-                              }
-                            }}
-                            className="bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[11px] text-slate-800 max-w-[155px]"
-                          >
-                            <option value="all">
-                              {uiLanguage === 'en'
-                                ? `All staves (${session.systems.length})`
-                                : `Alle Zeilen (${session.systems.length})`}
-                            </option>
-                            {session.systems.map((sys, idx) => {
-                              const label = hasMultiAcc
-                                ? `A${sys.accoladeIndex ?? idx + 1}·S${sys.trackIndex ?? 1}${
-                                    sys.partName ? ` · ${sys.partName}` : ''
-                                  }`
-                                : sys.partName
-                                  ? `${uiLanguage === 'en' ? 'Staff' : 'Zeile'} ${idx + 1} · ${sys.partName}`
-                                  : `${uiLanguage === 'en' ? 'Staff' : 'Zeile'} ${idx + 1}`;
-                              return (
-                                <option key={sys.id} value={sys.id}>
-                                  {label}
-                                </option>
-                              );
-                            })}
-                          </select>
-                        )}
-                      </div>
-
-                      <div className="grid grid-cols-4 gap-1">
-                        {(
-                          [
-                            ['clef', uiLanguage === 'en' ? 'Clefs' : 'Schlüssel'],
-                            ['key', uiLanguage === 'en' ? 'Key' : 'Tonart'],
-                            ['time', uiLanguage === 'en' ? 'Time' : 'Taktart'],
-                            ['harmony', uiLanguage === 'en' ? 'Chords' : 'Akkorde'],
-                          ] as const
-                        ).map(([tab, label]) => (
-                          <button
-                            key={tab}
-                            type="button"
-                            onClick={() => {
-                              setControlHeaderTab(tab);
-                              if (activeSysId) {
-                                if (tab === 'clef') handleSelectClef(activeSysId);
-                                else if (tab === 'key') handleSelectKeyBox(activeSysId);
-                                else if (tab === 'time') handleSelectTimeSignature(activeSysId);
-                                else {
-                                  setSelectedClefSystemIds([]);
-                                  setAnchorClefSystemId(null);
-                                  setSelectedKeyBoxSystemIds([]);
-                                  setAnchorKeyBoxSystemId(null);
-                                  setSelectedTimeSignatureSystemIds([]);
-                                  setAnchorTimeSignatureSystemId(null);
-                                }
-                              }
-                            }}
-                            className={`py-1 px-1 rounded border text-[11px] font-medium cursor-pointer transition-colors ${
-                              controlHeaderTab === tab
-                                ? tab === 'harmony'
-                                  ? 'bg-indigo-700 text-white border-indigo-700'
-                                  : 'bg-slate-800 text-white border-slate-800'
-                                : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100'
-                            }`}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-
-                      {controlHeaderTab === 'clef' && (
-                        <ClefIconBar
-                          ariaLabel={
-                            uiLanguage === 'en' ? 'Edit clef' : 'Notenschlüssel korrigieren'
-                          }
-                          disabled={isCurrentLocked || targetSysList.length === 0}
-                          value={clefVal}
-                          onChange={(nextClef) =>
-                            activeSysId
-                              ? updateClefForSystem(activeSysId, nextClef)
-                              : updateClefs(nextClef)
-                          }
-                        />
-                      )}
-
-                      {controlHeaderTab === 'key' && (
-                        <KeySignatureControl
-                          ariaLabel={
-                            uiLanguage === 'en' ? 'Edit key signature' : 'Tonart korrigieren'
-                          }
-                          disabled={isCurrentLocked || targetSysList.length === 0}
-                          value={keyVal}
-                          onChange={(nextFifths) =>
-                            activeSysId
-                              ? updateKeyFifthsForSystem(activeSysId, nextFifths)
-                              : updateKeyFifths(nextFifths)
-                          }
-                        />
-                      )}
-
-                      {controlHeaderTab === 'time' && (
-                        <div className="grid grid-cols-2 gap-2">
-                          <div>
-                            <label htmlFor="ctrl-ts-beats" className="block text-[10px] text-slate-600 mb-0.5">
-                              {uiLanguage === 'en' ? 'Numerator' : 'Zähler'}
-                            </label>
-                            <select
-                              id="ctrl-ts-beats"
-                              disabled={isCurrentLocked || targetSysList.length === 0}
-                              value={uniqueBeats.length === 1 ? String(uniqueBeats[0]) : ''}
-                              onChange={(e) => {
-                                if (e.target.value === '') return;
-                                updateTimeSignatures(
-                                  { beats: Number(e.target.value) },
-                                  activeSysId ? [activeSysId] : undefined
-                                );
-                              }}
-                              className="w-full bg-white border border-violet-300 rounded px-2 py-1 font-mono text-slate-900"
-                            >
-                              {uniqueBeats.length > 1 && (
-                                <option value="">
-                                  {uiLanguage === 'en' ? 'Mixed' : 'Gemischt'}
-                                </option>
-                              )}
-                              {[2, 3, 4, 5, 6, 7, 9, 12].map((b) => (
-                                <option key={b} value={b}>
-                                  {b}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                          <div>
-                            <label htmlFor="ctrl-ts-type" className="block text-[10px] text-slate-600 mb-0.5">
-                              {uiLanguage === 'en' ? 'Denominator' : 'Nenner'}
-                            </label>
-                            <select
-                              id="ctrl-ts-type"
-                              disabled={isCurrentLocked || targetSysList.length === 0}
-                              value={uniqueBeatTypes.length === 1 ? String(uniqueBeatTypes[0]) : ''}
-                              onChange={(e) => {
-                                if (e.target.value === '') return;
-                                updateTimeSignatures(
-                                  { beatType: Number(e.target.value) },
-                                  activeSysId ? [activeSysId] : undefined
-                                );
-                              }}
-                              className="w-full bg-white border border-violet-300 rounded px-2 py-1 font-mono text-slate-900"
-                            >
-                              {uniqueBeatTypes.length > 1 && (
-                                <option value="">
-                                  {uiLanguage === 'en' ? 'Mixed' : 'Gemischt'}
-                                </option>
-                              )}
-                              {[2, 4, 8, 16].map((bt) => (
-                                <option key={bt} value={bt}>
-                                  {bt}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        </div>
-                      )}
-
-                      {controlHeaderTab === 'harmony' && (() => {
-                        const mode: ChordNotationMode = session.chordNotationMode ?? 'auto';
-                        const list = (session.harmonies ?? []).filter(
-                          (h) => !activeSysId || h.systemId === activeSysId
-                        );
-                        const sel = selectedHarmonyId
-                          ? (session.harmonies ?? []).find((h) => h.id === selectedHarmonyId) ?? null
-                          : null;
-
-                        const applyEdit = () => {
-                          if (!sel) return;
-                          const parsed = parseChordSymbol(harmonyEditText, mode);
-                          if (!parsed) {
-                            setHarmonyError(
-                              uiLanguage === 'en'
-                                ? `Invalid chord symbol: "${harmonyEditText}"`
-                                : `Ungültiges Akkordsymbol: „${harmonyEditText}“`
-                            );
-                            return;
-                          }
-                          const eff = resolveEffectiveChordNotation(mode, [
-                            ...(session.harmonies ?? []).filter((h) => h.id !== sel.id),
-                            { rawText: parsed.rawText },
-                          ]);
-                          commitDiscreteMutation();
-                          setSession((prev) =>
-                            prev
-                              ? {
-                                  ...prev,
-                                  harmonies: (prev.harmonies ?? []).map((h) =>
-                                    h.id === sel.id
-                                      ? {
-                                          ...h,
-                                          rawText: parsed.rawText,
-                                          displayText: formatChordSymbol(parsed, eff, 'unicode'),
-                                          parenthesized: parsed.parenthesized || undefined,
-                                          rootStep: parsed.rootStep,
-                                          rootAlter: parsed.rootAlter,
-                                          kind: parsed.kind,
-                                          kindText: parsed.kindText,
-                                          bassStep: parsed.bassStep,
-                                          bassAlter: parsed.bassAlter,
-                                        }
-                                      : h
-                                  ),
-                                }
-                              : prev
-                          );
-                          setHarmonyError(null);
-                        };
-
-                        return (
-                          <div className="space-y-2 pt-0.5">
-                            <div className="grid grid-cols-3 gap-1">
-                              {(
-                                [
-                                  ['auto', 'Auto'],
-                                  ['de', 'DE (H/B)'],
-                                  ['en', 'EN (B/Bb)'],
-                                ] as const
-                              ).map(([m, label]) => (
-                                <button
-                                  key={m}
-                                  type="button"
-                                  disabled={isCurrentLocked}
-                                  onClick={() => {
-                                    commitDiscreteMutation();
-                                    setSession((prev) =>
-                                      prev
-                                        ? {
-                                            ...prev,
-                                            chordNotationMode: m,
-                                            harmonies: reformatHarmoniesForMode(prev.harmonies ?? [], m),
-                                          }
-                                        : prev
-                                    );
-                                    setHarmonyError(null);
-                                  }}
-                                  className={`py-1 px-1 rounded border text-[10px] font-medium cursor-pointer ${
-                                    mode === m
-                                      ? 'bg-indigo-700 text-white border-indigo-700'
-                                      : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
-                                  }`}
-                                >
-                                  {label}
-                                </button>
-                              ))}
-                            </div>
-
-                            {sel && (
-                              <div className="flex gap-1.5 items-center">
-                                <input
-                                  type="text"
-                                  value={harmonyEditText}
-                                  onChange={(e) => setHarmonyEditText(e.target.value)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') applyEdit();
-                                  }}
-                                  aria-label={
-                                    uiLanguage === 'en' ? 'Edit chord' : 'Akkord korrigieren'
-                                  }
-                                  className="flex-1 px-2 py-1 bg-white border border-indigo-300 rounded text-xs"
-                                />
-                                <button
-                                  type="button"
-                                  aria-pressed={Boolean(sel.parenthesized)}
-                                  title={
-                                    uiLanguage === 'en'
-                                      ? 'Toggle parentheses around chord'
-                                      : 'Akkord in Klammern setzen / Klammern entfernen'
-                                  }
-                                  onClick={() => {
-                                    const nextParen = !sel.parenthesized;
-                                    const eff = resolveEffectiveChordNotation(mode, list);
-                                    const bareRaw = sel.rawText.replace(/^[([{]+|[)\]}]+$/g, '');
-                                    const nextRaw = nextParen ? `(${bareRaw})` : bareRaw;
-                                    const nextDisplay = formatChordSymbol(
-                                      { ...sel, parenthesized: nextParen },
-                                      eff,
-                                      'unicode'
-                                    );
-                                    commitDiscreteMutation();
-                                    setSession((prev) =>
-                                      prev
-                                        ? {
-                                            ...prev,
-                                            harmonies: (prev.harmonies ?? []).map((h) =>
-                                              h.id === sel.id
-                                                ? {
-                                                    ...h,
-                                                    parenthesized: nextParen || undefined,
-                                                    rawText: nextRaw,
-                                                    displayText: nextDisplay,
-                                                    width: Math.max(28, nextDisplay.length * 9 + 8),
-                                                  }
-                                                : h
-                                            ),
-                                          }
-                                        : prev
-                                    );
-                                    setHarmonyEditText(nextRaw);
-                                  }}
-                                  className={`px-1.5 py-1 rounded border text-[11px] font-mono font-bold cursor-pointer ${
-                                    sel.parenthesized
-                                      ? 'bg-indigo-100 border-indigo-500 text-indigo-900'
-                                      : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'
-                                  }`}
-                                >
-                                  ( )
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={applyEdit}
-                                  className="px-2 py-1 bg-indigo-700 hover:bg-indigo-800 text-white rounded text-[11px] font-medium cursor-pointer"
-                                >
-                                  OK
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    commitDiscreteMutation();
-                                    setSession((prev) =>
-                                      prev
-                                        ? {
-                                            ...prev,
-                                            harmonies: (prev.harmonies ?? []).filter(
-                                              (h) => h.id !== sel.id
-                                            ),
-                                          }
-                                        : prev
-                                    );
-                                    setSelectedHarmonyId(null);
-                                    setHarmonyEditText('');
-                                  }}
-                                  aria-label={
-                                    uiLanguage === 'en' ? 'Delete chord' : 'Akkord löschen'
-                                  }
-                                  title={uiLanguage === 'en' ? 'Delete chord' : 'Akkord löschen'}
-                                  className="p-1 text-red-600 hover:bg-red-50 rounded cursor-pointer"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                                </button>
-                              </div>
-                            )}
-
-                            {harmonyError && (
-                              <p className="text-[10px] text-red-700">{harmonyError}</p>
-                            )}
-
-                            <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
-                              {list.length === 0 ? (
-                                <span className="text-[10px] text-slate-500">
-                                  {uiLanguage === 'en'
-                                    ? 'No chord symbols — detect or add them in Step 12.'
-                                    : 'Keine Akkordsymbole — in Schritt 12 erkennen oder dort ergänzen.'}
-                                </span>
-                              ) : (
-                                list.map((h) => (
-                                  <button
-                                    key={h.id}
-                                    type="button"
-                                    onClick={() => {
-                                      handleSelectHarmony(h.id);
-                                      setHarmonyError(null);
-                                    }}
-                                    className={`px-2 py-0.5 rounded border text-[11px] font-semibold cursor-pointer ${
-                                      selectedHarmonyId === h.id
-                                        ? 'bg-indigo-700 text-white border-indigo-700'
-                                        : 'bg-white border-indigo-200 text-indigo-900 hover:bg-indigo-50'
-                                    }`}
-                                  >
-                                    {h.displayText}
-                                  </button>
-                                ))
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })()}
-                    </div>
-                  );
-                })()}
-
-                {toolMode === 'add' && (
-                  <div className="bg-violet-50/80 border border-violet-200 rounded-lg p-3 space-y-2.5">
-                    <span className="block font-semibold text-violet-950">
-                      {uiLanguage === 'en' ? '+ Input tool' : '+ Eingabe-Werkzeug'}
-                    </span>
-                    <div className="grid grid-cols-2 gap-1">
-                      {(
-                        [
-                          ['note', uiLanguage === 'en' ? 'Note' : 'Note'],
-                          ['rest', uiLanguage === 'en' ? 'Rest' : 'Pause'],
-                        ] as const
-                      ).map(([kind, label]) => (
+                {/* 8-Button Input Mode Bar */}
+                <div className="space-y-1.5 pt-1 border-t border-slate-200">
+                  <div
+                    className="grid grid-cols-8 gap-1"
+                    role="tablist"
+                    aria-label={
+                      uiLanguage === 'en' ? 'Control input mode' : 'Eingabemodus in der Kontrolle'
+                    }
+                  >
+                    {(
+                      [
+                        {
+                          mode: 'note',
+                          label: uiLanguage === 'en' ? 'Note values' : 'Notenwerte',
+                          icon: <NoteValueModeIcon className="w-4 h-4" />,
+                        },
+                        {
+                          mode: 'rest',
+                          label: uiLanguage === 'en' ? 'Rests' : 'Pausen',
+                          icon: <EighthRestModeIcon className="w-4 h-4" />,
+                        },
+                        {
+                          mode: 'arc',
+                          label: uiLanguage === 'en' ? 'Ties & slurs' : 'Bögen',
+                          icon: <ArcModeIcon className="w-4 h-4" />,
+                        },
+                        {
+                          mode: 'clef',
+                          label: uiLanguage === 'en' ? 'Clefs' : 'Notenschlüssel',
+                          icon: <ClefSvgIcon clef="treble" className="w-4 h-4" />,
+                        },
+                        {
+                          mode: 'key',
+                          label: uiLanguage === 'en' ? 'Key signature' : 'Tonart',
+                          icon: <KeySignatureModeIcon className="w-5 h-4" />,
+                        },
+                        {
+                          mode: 'time',
+                          label: uiLanguage === 'en' ? 'Time signature' : 'Taktangabe',
+                          icon: <MetronomeModeIcon className="w-4 h-4" />,
+                        },
+                        {
+                          mode: 'accidental',
+                          label: uiLanguage === 'en' ? 'Accidentals' : 'Vorzeichen',
+                          icon: <AccidentalSvgIcon kind="sharp" className="w-3.5 h-4" />,
+                        },
+                        {
+                          mode: 'harmony',
+                          label: uiLanguage === 'en' ? 'Chords' : 'Akkorde',
+                          icon: <ChordStackModeIcon className="w-4 h-4" />,
+                        },
+                      ] as const
+                    ).map((item) => {
+                      const active = controlInputMode === item.mode;
+                      return (
                         <button
-                          key={kind}
+                          key={item.mode}
                           type="button"
-                          onClick={() => setControlAddKind(kind)}
-                          className={`py-1.5 px-2 rounded border font-medium cursor-pointer transition-colors ${
-                            controlAddKind === kind
-                              ? 'bg-violet-700 text-white border-violet-700'
-                              : 'bg-white border-violet-200 text-violet-900 hover:bg-violet-100'
+                          role="tab"
+                          aria-selected={active}
+                          aria-label={item.label}
+                          title={item.label}
+                          onClick={() => switchControlMode(item.mode)}
+                          className={`h-9 rounded-md border flex items-center justify-center cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                              : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100'
                           }`}
                         >
-                          {label}
+                          {item.icon}
                         </button>
-                      ))}
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Mode-specific Menu */}
+                {controlInputMode === 'note' && (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium text-slate-700 tabular-nums">
+                        {uiLanguage === 'en'
+                          ? `Noteheads: ${session.noteheads.length} · Dotted: ${session.noteheads.filter((n) => n.dots > 0).length}`
+                          : `Notenköpfe: ${session.noteheads.length} · Punktiert: ${session.noteheads.filter((n) => n.dots > 0).length}`}
+                      </span>
+                      {session.noteheads.length > 0 && (
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => selectNeighborNotehead(-1)}
+                            className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                          >
+                            {uiLanguage === 'en' ? '← Prev' : '← Vorherige'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => selectNeighborNotehead(1)}
+                            className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                          >
+                            {uiLanguage === 'en' ? 'Next →' : 'Nächste →'}
+                          </button>
+                        </div>
+                      )}
                     </div>
 
-                    {controlAddKind === 'note' ? (
-                      <div className="space-y-2">
+                    {!isCurrentLocked && toolMode === 'add' ? (
+                      <div className="bg-violet-50/80 border border-violet-200 rounded-lg p-3 space-y-2.5">
+                        <span className="block font-semibold text-violet-950">
+                          {uiLanguage === 'en' ? '+ Add note value' : '+ Eingabe-Werkzeug'}
+                        </span>
                         <div>
-                          <span className="block text-[11px] text-violet-900/80 mb-1">
+                          <span className="block text-violet-900/80 mb-1">
                             {uiLanguage === 'en' ? 'Note value:' : 'Notenwert:'}
                           </span>
                           <div className="grid grid-cols-7 gap-1">
@@ -12252,12 +12501,12 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                 key={val}
                                 type="button"
                                 onClick={() =>
-                                  setStemInputPreset((prev) => ({ ...prev, noteType: val }))
+                                  setStemInputPreset((p) => ({ ...p, noteType: val }))
                                 }
                                 className={`py-1 px-0.5 rounded border text-center text-[11px] font-medium cursor-pointer ${
                                   stemInputPreset.noteType === val
                                     ? 'bg-violet-700 text-white border-violet-700'
-                                    : 'bg-white border-violet-200 text-violet-900 hover:bg-violet-100'
+                                    : 'bg-white border-violet-200 text-slate-700'
                                 }`}
                               >
                                 {label}
@@ -12265,8 +12514,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                             ))}
                           </div>
                         </div>
+
                         <div>
-                          <span className="block text-[11px] text-violet-900/80 mb-1">
+                          <span className="block text-violet-900/80 mb-1">
                             {uiLanguage === 'en' ? 'Voice:' : 'Stimme:'}
                           </span>
                           <div className="grid grid-cols-2 gap-1">
@@ -12276,33 +12526,468 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                 : [1]) as VoiceNumber[]
                             ).map((v) => {
                               const active = stemInputPreset.voices.includes(v);
+                              const arrow = v === 1 || v === 3 ? '↑' : '↓';
                               return (
                                 <button
                                   key={v}
                                   type="button"
+                                  aria-pressed={active}
                                   onClick={() =>
-                                    setStemInputPreset((prev) => ({
-                                      ...prev,
-                                      voices: [v],
-                                    }))
+                                    setStemInputPreset((p) => {
+                                      if (p.voices.includes(v)) {
+                                        const next = p.voices.filter((cv) => cv !== v);
+                                        return { ...p, voices: next.length > 0 ? next : p.voices };
+                                      }
+                                      return {
+                                        ...p,
+                                        voices: [...p.voices, v].sort((a, b) => a - b) as VoiceNumber[],
+                                      };
+                                    })
                                   }
-                                  className={`py-1 px-1 rounded border text-[11px] font-medium cursor-pointer ${
+                                  className={`py-1 px-1.5 rounded border text-center font-medium cursor-pointer ${
                                     active
                                       ? 'bg-violet-700 text-white border-violet-700'
-                                      : 'bg-white border-violet-200 text-violet-900 hover:bg-violet-100'
+                                      : 'bg-white border-violet-200 text-slate-700'
                                   }`}
                                 >
-                                  {uiLanguage === 'en' ? 'V' : 'St.'} {v} {v % 2 === 1 ? '↑' : '↓'}
+                                  {v} {arrow}
                                 </button>
                               );
                             })}
                           </div>
                         </div>
+
+                        <div>
+                          <span className="block text-violet-900/80 mb-1">
+                            {uiLanguage === 'en' ? 'Augmentation dot:' : 'Punktierung:'}
+                          </span>
+                          <div className="grid grid-cols-4 gap-1">
+                            {(
+                              [
+                                [undefined, uiLanguage === 'en' ? 'Keep' : 'Behalten'],
+                                [0, uiLanguage === 'en' ? 'None' : 'Ohne'],
+                                [1, '·'],
+                                [2, '··'],
+                              ] as Array<[0 | 1 | 2 | undefined, string]>
+                            ).map(([dotVal, label]) => (
+                              <button
+                                key={String(dotVal)}
+                                type="button"
+                                onClick={() =>
+                                  setStemInputPreset((p) => ({ ...p, dots: dotVal }))
+                                }
+                                className={`py-1 px-1 rounded border text-center font-medium cursor-pointer ${
+                                  stemInputPreset.dots === dotVal
+                                    ? 'bg-violet-700 text-white border-violet-700'
+                                    : 'bg-white border-violet-200 text-slate-700'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <span className="block text-violet-900/80 mb-1">
+                            {uiLanguage === 'en'
+                              ? 'Stem side on notehead (chords / seconds):'
+                              : 'Halsseite am Notenkopf (Sekunden im Akkord):'}
+                          </span>
+                          <div className="grid grid-cols-3 gap-1">
+                            {(
+                              [
+                                ['auto', uiLanguage === 'en' ? 'Default' : 'Standard'],
+                                ['left', uiLanguage === 'en' ? 'Left' : 'Links'],
+                                ['right', uiLanguage === 'en' ? 'Right' : 'Rechts'],
+                              ] as const
+                            ).map(([side, label]) => (
+                              <button
+                                key={side}
+                                type="button"
+                                onClick={() =>
+                                  setStemInputPreset((p) => ({ ...p, stemSide: side }))
+                                }
+                                className={`py-1 px-1.5 rounded border text-center font-medium cursor-pointer ${
+                                  (stemInputPreset.stemSide ?? 'auto') === side
+                                    ? 'bg-violet-700 text-white border-violet-700'
+                                    : 'bg-white border-violet-200 text-slate-700'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    ) : (selectedNoteheads.length > 0 || selectedRests.length > 0) ? (
+                      <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2.5">
+                        <div className="font-semibold text-slate-800">
+                          {selectedNoteheads.length > 0 && selectedRests.length > 0
+                            ? uiLanguage === 'en'
+                              ? `${selectedNoteheads.length} notes & ${selectedRests.length} rests selected`
+                              : `${selectedNoteheads.length} Noten & ${selectedRests.length} Pausen ausgewählt`
+                            : selectedNoteheads.length === 1 && selectedNotehead
+                              ? `Note: ${formatPitchLabel(selectedNotehead.finalPitch)} · ${NOTE_TYPE_DE[selectedNotehead.noteType]}${selectedNotehead.dots > 0 ? '.'.repeat(selectedNotehead.dots) : ''}`
+                              : selectedNoteheads.length > 1
+                                ? uiLanguage === 'en'
+                                  ? `${selectedNoteheads.length} noteheads selected`
+                                  : `${selectedNoteheads.length} Notenköpfe ausgewählt`
+                                : selectedRest
+                                  ? `${uiLanguage === 'en' ? 'Rest' : 'Pause'}: ${NOTE_TYPE_DE[selectedRest.restType]}${selectedRest.dots > 0 ? '.'.repeat(selectedRest.dots) : ''}`
+                                  : uiLanguage === 'en'
+                                    ? `${selectedRests.length} rests selected`
+                                    : `${selectedRests.length} Pausen ausgewählt`}
+                        </div>
+
+                        {!isCurrentLocked && (
+                          <div className="space-y-2.5">
+                            {selectedNoteheads.length > 0 && selectedRests.length === 0 ? (
+                              <>
+                                <div>
+                                  <span className="block text-slate-600 mb-1">
+                                    {uiLanguage === 'en' ? 'Note value:' : 'Notenwert:'}
+                                  </span>
+                                  <div className="grid grid-cols-7 gap-1">
+                                    {(
+                                      [
+                                        ['whole', '1/1'],
+                                        ['half', '1/2'],
+                                        ['quarter', '1/4'],
+                                        ['eighth', '1/8'],
+                                        ['16th', '1/16'],
+                                        ['32nd', '1/32'],
+                                        ['64th', '1/64'],
+                                      ] as [NoteType, string][]
+                                    ).map(([val, label]) => (
+                                      <button
+                                        key={val}
+                                        type="button"
+                                        onClick={() => applySelectedNoteDuration(val, true)}
+                                        className={`py-1 px-0.5 rounded border text-center text-[11px] font-medium cursor-pointer transition-colors ${
+                                          selectedNoteheads.every((n) => n.noteType === val)
+                                            ? 'bg-emerald-700 text-white border-emerald-700'
+                                            : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                                        }`}
+                                      >
+                                        {label}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+
+                                <div>
+                                  <span className="block text-slate-600 mb-1">
+                                    {uiLanguage === 'en' ? 'Augmentation dot:' : 'Punktierung der Note:'}
+                                  </span>
+                                  <div className="grid grid-cols-3 gap-1">
+                                    {([0, 1, 2] as const).map((d) => (
+                                      <button
+                                        key={d}
+                                        type="button"
+                                        onClick={() => updateSelectedNoteheads({ dots: d })}
+                                        className={`py-1 px-2 rounded border text-center cursor-pointer transition-colors ${
+                                          selectedNoteheads.every((n) => n.dots === d)
+                                            ? 'bg-emerald-700 text-white border-emerald-700'
+                                            : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                                        }`}
+                                      >
+                                        {d === 0
+                                          ? uiLanguage === 'en'
+                                            ? 'None'
+                                            : 'Ohne'
+                                          : d === 1
+                                            ? uiLanguage === 'en'
+                                              ? '1 dot (·)'
+                                              : '1 Punkt (·)'
+                                            : uiLanguage === 'en'
+                                              ? '2 dots (··)'
+                                              : '2 Punkte (··)'}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+
+                                <div>
+                                  <span className="block text-slate-600 mb-1">
+                                    {uiLanguage === 'en' ? 'Voice:' : 'Stimme:'}
+                                  </span>
+                                  <div className="grid grid-cols-2 gap-1">
+                                    {(
+                                      (selectedNoteheads.some(
+                                        (nh) =>
+                                          getSystemVoiceCount(
+                                            session.systems.find((s) => s.id === nh.systemId)
+                                          ) === 2
+                                      )
+                                        ? [1, 2]
+                                        : [1]) as VoiceNumber[]
+                                    ).map((v) => {
+                                      const allActive = selectedNoteheads.every((n) =>
+                                        getNoteheadVoices(n).includes(v)
+                                      );
+                                      const someActive =
+                                        !allActive &&
+                                        selectedNoteheads.some((n) =>
+                                          getNoteheadVoices(n).includes(v)
+                                        );
+                                      const arrow = v === 1 || v === 3 ? '↑' : '↓';
+                                      return (
+                                        <button
+                                          key={v}
+                                          type="button"
+                                          aria-pressed={allActive}
+                                          onClick={() => toggleSelectedNoteheadVoice(v)}
+                                          className={`py-1 px-1.5 rounded border text-center font-medium cursor-pointer transition-colors ${
+                                            allActive
+                                              ? 'bg-blue-700 text-white border-blue-700'
+                                              : someActive
+                                                ? 'bg-blue-50 text-blue-800 border-blue-400'
+                                                : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                                          }`}
+                                        >
+                                          {v} {arrow}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                  <p className="text-[11px] text-slate-500 mt-1">
+                                    {uiLanguage === 'en'
+                                      ? 'Single-voice staves allow Voice 1 only (automatic stem direction).'
+                                      : 'Bei einstimmigen Zeilen ist nur Stimme 1 verfügbar (automatische Halsrichtung).'}
+                                  </p>
+                                </div>
+
+                                {selectedNoteheads.some((n) => n.stemDirection !== 'none') && (
+                                  <div>
+                                    <span className="block text-slate-600 mb-1">
+                                      {uiLanguage === 'en'
+                                        ? 'Stem side on notehead (chord seconds):'
+                                        : 'Halsseite am Notenkopf (Akkord-Sekunden):'}
+                                    </span>
+                                    <div className="grid grid-cols-3 gap-1">
+                                      {(
+                                        [
+                                          ['auto', uiLanguage === 'en' ? 'Default' : 'Standard'],
+                                          ['left', uiLanguage === 'en' ? 'Left' : 'Links'],
+                                          ['right', uiLanguage === 'en' ? 'Right' : 'Rechts'],
+                                        ] as const
+                                      ).map(([side, label]) => {
+                                        const isActiveSide = selectedNoteheads.every((n) => {
+                                          if (n.stemDirection === 'none') return true;
+                                          if (side === 'auto') return !n.upStemSide && !n.downStemSide;
+                                          if (n.stemDirection === 'up') return n.upStemSide === side;
+                                          if (n.stemDirection === 'down') return n.downStemSide === side;
+                                          return n.upStemSide === side && n.downStemSide === side;
+                                        });
+                                        return (
+                                          <button
+                                            key={side}
+                                            type="button"
+                                            onClick={() => applySelectedNoteStemSide(side)}
+                                            className={`py-1 px-1.5 rounded border text-center font-medium cursor-pointer ${
+                                              isActiveSide
+                                                ? 'bg-emerald-700 text-white border-emerald-700'
+                                                : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                                            }`}
+                                          >
+                                            {label}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                )}
+                              </>
+                            ) : (
+                              <>
+                                <div>
+                                  <span className="block text-slate-600 mb-1">
+                                    {uiLanguage === 'en' ? 'Voice:' : 'Stimme:'}
+                                  </span>
+                                  <div className="grid grid-cols-2 gap-1">
+                                    {(
+                                      ([...selectedNoteheads, ...selectedRests].some(
+                                        (el) =>
+                                          getSystemVoiceCount(
+                                            session.systems.find((s) => s.id === el.systemId)
+                                          ) === 2
+                                      )
+                                        ? [1, 2]
+                                        : [1]) as VoiceNumber[]
+                                    ).map((v) => {
+                                      const allActive =
+                                        (selectedNoteheads.length === 0 ||
+                                          selectedNoteheads.every((n) =>
+                                            getNoteheadVoices(n).includes(v)
+                                          )) &&
+                                        (selectedRests.length === 0 ||
+                                          selectedRests.every((r) => getRestVoices(r).includes(v)));
+                                      const someActive =
+                                        !allActive &&
+                                        (selectedNoteheads.some((n) =>
+                                          getNoteheadVoices(n).includes(v)
+                                        ) ||
+                                          selectedRests.some((r) => getRestVoices(r).includes(v)));
+                                      const arrow = v === 1 || v === 3 ? '↑' : '↓';
+                                      return (
+                                        <button
+                                          key={v}
+                                          type="button"
+                                          aria-pressed={allActive}
+                                          onClick={() => {
+                                            if (
+                                              selectedNoteheads.length > 0 &&
+                                              selectedRests.length > 0
+                                            ) {
+                                              toggleSelectedNoteheadVoice(v);
+                                              toggleSelectedRestVoice(v);
+                                            } else if (selectedNoteheads.length > 0) {
+                                              toggleSelectedNoteheadVoice(v);
+                                            } else if (selectedRests.length > 0) {
+                                              toggleSelectedRestVoice(v);
+                                            }
+                                          }}
+                                          className={`py-1 px-1.5 rounded border text-center font-medium cursor-pointer transition-colors ${
+                                            allActive
+                                              ? 'bg-blue-700 text-white border-blue-700'
+                                              : someActive
+                                                ? 'bg-blue-50 text-blue-800 border-blue-400'
+                                                : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                                          }`}
+                                        >
+                                          {v} {arrow}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+
+                                <div>
+                                  <span className="block text-slate-600 mb-1">
+                                    {uiLanguage === 'en' ? 'Value:' : 'Notenwert:'}
+                                  </span>
+                                  <div className="grid grid-cols-7 gap-1">
+                                    {(
+                                      [
+                                        ['whole', '1/1'],
+                                        ['half', '1/2'],
+                                        ['quarter', '1/4'],
+                                        ['eighth', '1/8'],
+                                        ['16th', '1/16'],
+                                        ['32nd', '1/32'],
+                                        ['64th', '1/64'],
+                                      ] as [NoteType, string][]
+                                    ).map(([val, label]) => (
+                                      <button
+                                        key={val}
+                                        type="button"
+                                        onClick={() => {
+                                          if (selectedNoteheads.length > 0) {
+                                            applySelectedNoteDuration(val, true);
+                                          }
+                                          if (selectedRests.length > 0) {
+                                            updateSelectedRests({ restType: val });
+                                          }
+                                        }}
+                                        className={`py-1 px-0.5 rounded border text-center text-[11px] font-medium cursor-pointer transition-colors ${
+                                          (selectedNoteheads.length === 0 ||
+                                            selectedNoteheads.every((n) => n.noteType === val)) &&
+                                          (selectedRests.length === 0 ||
+                                            selectedRests.every((r) => r.restType === val))
+                                            ? 'bg-emerald-700 text-white border-emerald-700'
+                                            : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                                        }`}
+                                      >
+                                        {label}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+
+                                <div>
+                                  <span className="block text-slate-600 mb-1">
+                                    {uiLanguage === 'en' ? 'Augmentation dot:' : 'Punktierung:'}
+                                  </span>
+                                  <div className="grid grid-cols-3 gap-1">
+                                    {([0, 1, 2] as const).map((d) => (
+                                      <button
+                                        key={d}
+                                        type="button"
+                                        onClick={() => {
+                                          if (selectedNoteheads.length > 0) {
+                                            updateSelectedNoteheads({ dots: d });
+                                          }
+                                          if (selectedRests.length > 0) {
+                                            updateSelectedRests({ dots: d });
+                                          }
+                                        }}
+                                        className={`py-1 rounded border text-center cursor-pointer ${
+                                          (selectedNoteheads.length === 0 ||
+                                            selectedNoteheads.every((n) => n.dots === d)) &&
+                                          (selectedRests.length === 0 ||
+                                            selectedRests.every((r) => r.dots === d))
+                                            ? 'bg-blue-700 text-white border-blue-700'
+                                            : 'bg-white border-slate-300 text-slate-700'
+                                        }`}
+                                      >
+                                        {d === 0 ? '0·' : d === 1 ? '1·' : '2·'}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        )}
                       </div>
                     ) : (
-                      <div className="space-y-2">
+                      <p className="text-slate-500">
+                        {uiLanguage === 'en'
+                          ? 'Click a measure below or a note on the score (Ctrl/Shift for multi-select), or use "+" to add a note.'
+                          : 'Klicke auf einen Takt unten oder auf eine Note im Blatt (Strg/Shift für Mehrfachauswahl) oder nutze „+“, um eine Note zu setzen.'}
+                      </p>
+                    )}
+
+                    {renderCompactMeasureChecklist()}
+                  </div>
+                )}
+
+                {controlInputMode === 'rest' && (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="font-medium text-slate-700 tabular-nums">
+                        {uiLanguage === 'en'
+                          ? `Rests: ${(session.rests ?? []).length} · Dotted: ${(session.rests ?? []).filter((r) => r.dots > 0).length}`
+                          : `Pausen: ${(session.rests ?? []).length} · Punktiert: ${(session.rests ?? []).filter((r) => r.dots > 0).length}`}
+                      </span>
+                      {(session.rests ?? []).length > 0 && (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => selectNeighborRest(-1)}
+                            className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                          >
+                            {uiLanguage === 'en' ? '← Prev' : '← Vorherige'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => selectNeighborRest(1)}
+                            className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                          >
+                            {uiLanguage === 'en' ? 'Next →' : 'Nächste →'}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {!isCurrentLocked && toolMode === 'add' ? (
+                      <div className="bg-violet-50/80 border border-violet-200 rounded-lg p-3 space-y-2.5">
+                        <span className="block font-semibold text-violet-950">
+                          {uiLanguage === 'en' ? '+ Add rest' : '+ Eingabe-Werkzeug'}
+                        </span>
                         <div>
-                          <span className="block text-[11px] text-violet-900/80 mb-1">
+                          <span className="block text-violet-900/80 mb-1">
                             {uiLanguage === 'en' ? 'Rest value:' : 'Pausenwert:'}
                           </span>
                           <div className="grid grid-cols-7 gap-1">
@@ -12321,12 +13006,12 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                 key={val}
                                 type="button"
                                 onClick={() =>
-                                  setRestInputPreset((prev) => ({ ...prev, restType: val }))
+                                  setRestInputPreset((p) => ({ ...p, restType: val }))
                                 }
                                 className={`py-1 px-0.5 rounded border text-center text-[11px] font-medium cursor-pointer ${
                                   restInputPreset.restType === val
                                     ? 'bg-violet-700 text-white border-violet-700'
-                                    : 'bg-white border-violet-200 text-violet-900 hover:bg-violet-100'
+                                    : 'bg-white border-violet-200 text-slate-700'
                                 }`}
                               >
                                 {label}
@@ -12334,514 +13019,100 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                             ))}
                           </div>
                         </div>
-                        <div className="grid grid-cols-3 gap-1">
-                          {([0, 1, 2] as const).map((d) => (
-                            <button
-                              key={d}
-                              type="button"
-                              onClick={() =>
-                                setRestInputPreset((prev) => ({ ...prev, dots: d }))
-                              }
-                              className={`py-1 px-1 rounded border text-[11px] font-medium cursor-pointer ${
-                                restInputPreset.dots === d
-                                  ? 'bg-violet-700 text-white border-violet-700'
-                                  : 'bg-white border-violet-200 text-violet-900 hover:bg-violet-100'
-                              }`}
-                            >
-                              {d === 0 ? (uiLanguage === 'en' ? 'None ·' : 'Ohne ·') : `${d}·`}
-                            </button>
-                          ))}
-                        </div>
-                        <div className="grid grid-cols-2 gap-1">
-                          {(
-                            (session.systems.some((s) => getSystemVoiceCount(s) === 2)
-                              ? [1, 2]
-                              : [1]) as VoiceNumber[]
-                          ).map((v) => {
-                            const active = restInputPreset.voices.includes(v);
-                            return (
+
+                        <div>
+                          <span className="block text-violet-900/80 mb-1">
+                            {uiLanguage === 'en' ? 'Augmentation dot:' : 'Punktierung:'}
+                          </span>
+                          <div className="grid grid-cols-3 gap-1">
+                            {([0, 1, 2] as const).map((d) => (
                               <button
-                                key={v}
+                                key={d}
                                 type="button"
-                                onClick={() =>
-                                  setRestInputPreset((prev) => ({
-                                    ...prev,
-                                    voices: [v],
-                                  }))
-                                }
-                                className={`py-1 px-1 rounded border text-[11px] font-medium cursor-pointer ${
-                                  active
+                                onClick={() => setRestInputPreset((p) => ({ ...p, dots: d }))}
+                                className={`py-1 px-2 rounded border text-center cursor-pointer ${
+                                  restInputPreset.dots === d
                                     ? 'bg-violet-700 text-white border-violet-700'
-                                    : 'bg-white border-violet-200 text-violet-900 hover:bg-violet-100'
+                                    : 'bg-white border-violet-200 text-slate-700'
                                 }`}
                               >
-                                {uiLanguage === 'en' ? 'V' : 'St.'} {v}
+                                {d === 0
+                                  ? uiLanguage === 'en'
+                                    ? 'None'
+                                    : 'Ohne'
+                                  : d === 1
+                                    ? uiLanguage === 'en'
+                                      ? '1 dot (·)'
+                                      : '1 Punkt (·)'
+                                    : uiLanguage === 'en'
+                                      ? '2 dots (··)'
+                                      : '2 Punkte (··)'}
                               </button>
-                            );
-                          })}
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <span className="block text-violet-900/80 mb-1">
+                            {uiLanguage === 'en' ? 'Voice:' : 'Stimme:'}
+                          </span>
+                          <div className="grid grid-cols-2 gap-1">
+                            {(
+                              (session.systems.some((s) => getSystemVoiceCount(s) === 2)
+                                ? [1, 2]
+                                : [1]) as VoiceNumber[]
+                            ).map((v) => {
+                              const active = restInputPreset.voices.includes(v);
+                              const arrow = v === 1 || v === 3 ? '↑' : '↓';
+                              return (
+                                <button
+                                  key={v}
+                                  type="button"
+                                  aria-pressed={active}
+                                  onClick={() =>
+                                    setRestInputPreset((p) => {
+                                      if (p.voices.includes(v)) {
+                                        const next = p.voices.filter((cv) => cv !== v);
+                                        return { ...p, voices: next.length > 0 ? next : p.voices };
+                                      }
+                                      return {
+                                        ...p,
+                                        voices: [...p.voices, v].sort((a, b) => a - b) as VoiceNumber[],
+                                      };
+                                    })
+                                  }
+                                  className={`py-1 px-1.5 rounded border text-center font-medium cursor-pointer ${
+                                    active
+                                      ? 'bg-violet-700 text-white border-violet-700'
+                                      : 'bg-white border-violet-200 text-slate-700'
+                                  }`}
+                                >
+                                  {v} {arrow}
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
                       </div>
-                    )}
-                  </div>
-                )}
-
-                <div className="space-y-1">
-                  <span className="block font-medium text-slate-700">
-                    {uiLanguage === 'en'
-                      ? 'Measure checklist (click centers measure):'
-                      : 'Takt-Checkliste (Klick zentriert Takt):'}
-                  </span>
-                  <div className="border border-slate-200 rounded-lg max-h-52 overflow-y-auto divide-y divide-slate-100">
-                    {!measureAnalysis.hasMultiTrack
-                      ? measureAnalysis.measures.map((m, idx) => (
-                          <button
-                            key={`${m.measureNumber}-${idx}`}
-                            type="button"
-                            onClick={() => {
-                              focusPoint(m.midX, m.badgeY + 40);
-                              const filteredNoteIds = m.notes
-                                .filter(
-                                  (n) =>
-                                    voiceFilter === 'all' ||
-                                    getNoteheadVoices(n).includes(voiceFilter)
-                                )
-                                .map((n) => n.id);
-                              const filteredRestIds = m.rests
-                                .filter(
-                                  (r) =>
-                                    voiceFilter === 'all' || getRestVoices(r).includes(voiceFilter)
-                                )
-                                .map((r) => r.id);
-                              setSelectedNoteheadIds(filteredNoteIds);
-                              setAnchorNoteheadId(filteredNoteIds[0] ?? null);
-                              setSelectedRestIds(filteredRestIds);
-                              setAnchorRestId(filteredRestIds[0] ?? null);
-                            }}
-                            className="w-full px-3 py-2 flex items-center justify-between gap-2 tabular-nums hover:bg-slate-50 text-left cursor-pointer"
-                          >
-                            <span className="font-mono font-medium text-slate-800">
-                              {m.isPickup
-                                ? uiLanguage === 'en'
-                                  ? 'Pickup'
-                                  : 'Auftakt'
-                                : uiLanguage === 'en'
-                                  ? `Measure ${m.measureNumber}`
-                                  : `Takt ${m.measureNumber}`}
-                            </span>
-                            <span
-                              className={`font-medium ${
-                                m.ok ? 'text-emerald-700' : 'text-amber-700'
-                              }`}
-                            >
-                              {m.hasVoice2
-                                ? `${uiLanguage === 'en' ? 'V' : 'St.'}1: ${m.voice1Beats}/${m.expectedBeats ?? measureAnalysis.expectedBeats} · ${uiLanguage === 'en' ? 'V' : 'St.'}2: ${m.voice2Beats}/${m.expectedBeats ?? measureAnalysis.expectedBeats}`
-                                : m.isPickup
-                                  ? uiLanguage === 'en'
-                                    ? `${m.voice1Beats} / ${m.expectedBeats ?? measureAnalysis.expectedBeats} (pickup)`
-                                    : `${m.voice1Beats} / ${m.expectedBeats ?? measureAnalysis.expectedBeats} (Auftakt)`
-                                  : `${m.voice1Beats} / ${m.expectedBeats ?? measureAnalysis.expectedBeats}`}
-                            </span>
-                          </button>
-                        ))
-                      : (() => {
-                          const grouped: Array<{
-                            key: string;
-                            measureNumber: number;
-                            isPickup: boolean;
-                            accoladeIndex: number;
-                            cells: typeof measureAnalysis.measures;
-                          }> = [];
-                          const byKey = new Map<string, (typeof grouped)[number]>();
-                          measureAnalysis.measures.forEach((m) => {
-                            const k = `${m.accoladeIndex}:${m.colIndex}`;
-                            let g = byKey.get(k);
-                            if (!g) {
-                              g = {
-                                key: k,
-                                measureNumber: m.measureNumber,
-                                isPickup: m.isPickup,
-                                accoladeIndex: m.accoladeIndex,
-                                cells: [],
-                              };
-                              byKey.set(k, g);
-                              grouped.push(g);
-                            }
-                            g.cells.push(m);
-                          });
-
-                          return grouped.map((g) => {
-                            const allOk = g.cells.every((c) => c.ok);
-                            const refCell = g.cells[0];
-                            return (
-                              <div key={g.key} className="px-2.5 py-2 space-y-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (refCell) focusPoint(refCell.midX, refCell.badgeY + 40);
-                                    const allN = g.cells.flatMap((c) =>
-                                      c.notes
-                                        .filter(
-                                          (n) =>
-                                            voiceFilter === 'all' ||
-                                            getNoteheadVoices(n).includes(voiceFilter)
-                                        )
-                                        .map((n) => n.id)
-                                    );
-                                    const allR = g.cells.flatMap((c) =>
-                                      c.rests
-                                        .filter(
-                                          (r) =>
-                                            voiceFilter === 'all' ||
-                                            getRestVoices(r).includes(voiceFilter)
-                                        )
-                                        .map((r) => r.id)
-                                    );
-                                    clearOtherControlSelections('notehead');
-                                    setSelectedNoteheadIds(allN);
-                                    setAnchorNoteheadId(allN[0] ?? null);
-                                    setSelectedRestIds(allR);
-                                    setAnchorRestId(allR[0] ?? null);
-                                  }}
-                                  className="w-full flex items-center justify-between gap-2 text-left hover:bg-slate-50 rounded px-1 py-0.5 cursor-pointer"
-                                >
-                                  <span className="font-mono font-semibold text-slate-800">
-                                    {g.isPickup
-                                      ? uiLanguage === 'en'
-                                        ? 'Pickup'
-                                        : 'Auftakt'
-                                      : uiLanguage === 'en'
-                                        ? `Measure ${g.measureNumber}`
-                                        : `Takt ${g.measureNumber}`}{' '}
-                                    <span className="text-[11px] font-normal text-slate-500">
-                                      (A{g.accoladeIndex} · {g.cells.length}{' '}
-                                      {uiLanguage === 'en' ? 'staves' : 'Spuren'})
-                                    </span>
-                                  </span>
-                                  <span
-                                    className={`text-[11px] font-semibold ${
-                                      allOk ? 'text-emerald-700' : 'text-amber-700'
-                                    }`}
-                                  >
-                                    {allOk
-                                      ? 'OK'
-                                      : `${g.cells.filter((c) => c.ok).length}/${g.cells.length}`}
-                                  </span>
-                                </button>
-                                <div className="flex flex-wrap gap-1 px-1">
-                                  {g.cells.map((c) => (
-                                    <button
-                                      key={`${g.key}-${c.systemId}`}
-                                      type="button"
-                                      title={`${c.partName || (uiLanguage === 'en' ? `Track ${c.trackIndex}` : `Spur ${c.trackIndex}`)}: ${
-                                        c.missingSegment
-                                          ? uiLanguage === 'en'
-                                            ? 'Missing barline'
-                                            : 'Fehlender Taktstrich'
-                                          : `${c.voice1Beats}/${c.expectedBeats ?? measureAnalysis.expectedBeats} ${uiLanguage === 'en' ? 'beats' : 'Schläge'}`
-                                      }`}
-                                      onClick={() => {
-                                        focusPoint(c.midX, c.badgeY + 40);
-                                        const fn = c.notes
-                                          .filter(
-                                            (n) =>
-                                              voiceFilter === 'all' ||
-                                              getNoteheadVoices(n).includes(voiceFilter)
-                                          )
-                                          .map((n) => n.id);
-                                        const fr = c.rests
-                                          .filter(
-                                            (r) =>
-                                              voiceFilter === 'all' ||
-                                              getRestVoices(r).includes(voiceFilter)
-                                          )
-                                          .map((r) => r.id);
-                                        clearOtherControlSelections('notehead');
-                                        setSelectedNoteheadIds(fn);
-                                        setAnchorNoteheadId(fn[0] ?? null);
-                                        setSelectedRestIds(fr);
-                                        setAnchorRestId(fr[0] ?? null);
-                                      }}
-                                      className={`px-1.5 py-0.5 rounded border text-[10px] font-mono tabular-nums cursor-pointer ${
-                                        c.ok
-                                          ? 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100'
-                                          : 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100'
-                                      }`}
-                                    >
-                                      {`S${c.trackIndex}${c.partName ? ` ${c.partName.slice(0, 6)}` : ''} ${
-                                        c.missingSegment ? '?' : c.ok ? '✓' : `${c.voice1Beats}`
-                                      }`}
-                                    </button>
-                                  ))}
-                                </div>
-                              </div>
-                            );
-                          });
-                        })()}
-                  </div>
-                </div>
-
-                {(selectedNoteheads.length > 0 || selectedRests.length > 0) ? (
-                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2.5">
-                    <div className="font-semibold text-slate-800">
-                      {selectedNoteheads.length > 0 && selectedRests.length > 0
-                        ? uiLanguage === 'en'
-                          ? `${selectedNoteheads.length} notes & ${selectedRests.length} rests selected`
-                          : `${selectedNoteheads.length} Noten & ${selectedRests.length} Pausen ausgewählt`
-                        : selectedNoteheads.length === 1 && selectedNotehead
-                          ? `${uiLanguage === 'en' ? 'Note' : 'Note'}: ${formatPitchLabel(selectedNotehead.finalPitch)} · ${NOTE_TYPE_DE[selectedNotehead.noteType]}${selectedNotehead.dots > 0 ? '.'.repeat(selectedNotehead.dots) : ''}`
-                          : selectedNoteheads.length > 1
-                            ? uiLanguage === 'en'
-                              ? `${selectedNoteheads.length} noteheads selected`
-                              : `${selectedNoteheads.length} Notenköpfe ausgewählt`
-                            : selectedRest
-                              ? `${uiLanguage === 'en' ? 'Rest' : 'Pause'}: ${NOTE_TYPE_DE[selectedRest.restType]}${selectedRest.dots > 0 ? '.'.repeat(selectedRest.dots) : ''}`
+                    ) : selectedRests.length > 0 ? (
+                      <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-slate-800 tabular-nums">
+                            {selectedRests.length === 1 && selectedRest
+                              ? uiLanguage === 'en'
+                                ? `${NOTE_TYPE_DE[selectedRest.restType]}${selectedRest.dots > 0 ? '.'.repeat(selectedRest.dots) : ''} rest (X: ${selectedRest.x} px)`
+                                : `${NOTE_TYPE_DE[selectedRest.restType]}${selectedRest.dots > 0 ? '.'.repeat(selectedRest.dots) : ''}-Pause (X: ${selectedRest.x} px)`
                               : uiLanguage === 'en'
                                 ? `${selectedRests.length} rests selected`
                                 : `${selectedRests.length} Pausen ausgewählt`}
-                    </div>
+                          </span>
+                        </div>
 
-                    {!isCurrentLocked && (
-                      <div className="space-y-2.5">
-                        {selectedNoteheads.length > 0 && selectedRests.length === 0 ? (
-                          <>
-                            {false && selectedNoteBeams.length > 0 && (
-                              <div className="bg-emerald-50/80 border border-emerald-200 rounded-lg p-2.5 space-y-2">
-                                <div className="text-[11px] font-medium text-emerald-950">
-                                  {selectedNoteBeams.length === 1
-                                    ? `Teil eines Notenbalkens (${
-                                        selectedNoteBeams[0].stemSide === 'up' ? 'Oben ↑' : 'Unten ↓'
-                                      } · 1/${4 * 2 ** selectedNoteBeams[0].beamLevel})`
-                                    : `Auswahl enthält ${selectedNoteBeams.length} Notenbalken`}
-                                </div>
-                                <p className="text-[11px] text-emerald-900/80">
-                                  Halslänge und Notenwert auf der Balkenseite werden vom Balken gesteuert.
-                                </p>
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={detachSelectedNoteheadsFromBeams}
-                                    className="px-2 py-1 bg-white border border-red-200 hover:bg-red-50 text-red-700 rounded font-medium cursor-pointer"
-                                  >
-                                    Aus Balken lösen
-                                  </button>
-                                </div>
-                              </div>
-                            )}
-
+                        {!isCurrentLocked && (
+                          <div className="space-y-2.5">
                             <div>
                               <span className="block text-slate-600 mb-1">
-                                {uiLanguage === 'en' ? 'Note value:' : 'Notenwert:'}
-                              </span>
-                              <div className="grid grid-cols-7 gap-1">
-                                {(
-                                  [
-                                    ['whole', '1/1'],
-                                    ['half', '1/2'],
-                                    ['quarter', '1/4'],
-                                    ['eighth', '1/8'],
-                                    ['16th', '1/16'],
-                                    ['32nd', '1/32'],
-                                    ['64th', '1/64'],
-                                  ] as [NoteType, string][]
-                                ).map(([val, label]) => (
-                                  <button
-                                    key={val}
-                                    type="button"
-                                    onClick={() => applySelectedNoteDuration(val, true)}
-                                    className={`py-1 px-0.5 rounded border text-center text-[11px] font-medium cursor-pointer transition-colors ${
-                                      selectedNoteheads.every((n) => n.noteType === val)
-                                        ? 'bg-emerald-700 text-white border-emerald-700'
-                                        : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
-                                    }`}
-                                  >
-                                    {label}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-
-                            <div>
-                              <span className="block text-slate-600 mb-1">
-                                {uiLanguage === 'en' ? 'Voice:' : 'Stimme:'}
-                              </span>
-                              <div className="grid grid-cols-2 gap-1">
-                                {(
-                                  (selectedNoteheads.some(
-                                    (nh) =>
-                                      getSystemVoiceCount(
-                                        session.systems.find((s) => s.id === nh.systemId)
-                                      ) === 2
-                                  )
-                                    ? [1, 2]
-                                    : [1]) as VoiceNumber[]
-                                ).map((v) => {
-                                  const allActive = selectedNoteheads.every((n) =>
-                                    getNoteheadVoices(n).includes(v)
-                                  );
-                                  const someActive =
-                                    !allActive &&
-                                    selectedNoteheads.some((n) => getNoteheadVoices(n).includes(v));
-                                  const arrow = v === 1 || v === 3 ? '↑' : '↓';
-                                  return (
-                                    <button
-                                      key={v}
-                                      type="button"
-                                      aria-pressed={allActive}
-                                      onClick={() => toggleSelectedNoteheadVoice(v)}
-                                      className={`py-1 px-1.5 rounded border text-center font-medium cursor-pointer transition-colors ${
-                                        allActive
-                                          ? 'bg-blue-700 text-white border-blue-700'
-                                          : someActive
-                                            ? 'bg-blue-50 text-blue-800 border-blue-400'
-                                            : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
-                                      }`}
-                                    >
-                                      {v} {arrow}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                              <p className="text-[11px] text-slate-500 mt-1">
-                                {uiLanguage === 'en'
-                                  ? 'Single-voice staves allow Voice 1 only (automatic stem direction).'
-                                  : 'Bei einstimmigen Zeilen ist nur Stimme 1 verfügbar (automatische Halsrichtung).'}
-                              </p>
-                            </div>
-
-                            {selectedNoteheads.some((n) => n.stemDirection !== 'none') && (
-                              <div>
-                                <span className="block text-slate-600 mb-1">
-                                  {uiLanguage === 'en'
-                                    ? 'Stem side on notehead (chord seconds):'
-                                    : 'Halsseite am Notenkopf (Akkord-Sekunden):'}
-                                </span>
-                                <div className="grid grid-cols-3 gap-1">
-                                  {(
-                                    [
-                                      ['auto', uiLanguage === 'en' ? 'Default' : 'Standard'],
-                                      ['left', uiLanguage === 'en' ? 'Left' : 'Links'],
-                                      ['right', uiLanguage === 'en' ? 'Right' : 'Rechts'],
-                                    ] as const
-                                  ).map(([side, label]) => {
-                                    const isActiveSide = selectedNoteheads.every((n) => {
-                                      if (n.stemDirection === 'none') return true;
-                                      if (side === 'auto') return !n.upStemSide && !n.downStemSide;
-                                      if (n.stemDirection === 'up') return n.upStemSide === side;
-                                      if (n.stemDirection === 'down') return n.downStemSide === side;
-                                      return n.upStemSide === side && n.downStemSide === side;
-                                    });
-                                    return (
-                                      <button
-                                        key={side}
-                                        type="button"
-                                        onClick={() => applySelectedNoteStemSide(side)}
-                                        className={`py-1 px-1.5 rounded border text-center font-medium cursor-pointer ${
-                                          isActiveSide
-                                            ? 'bg-emerald-700 text-white border-emerald-700'
-                                            : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
-                                        }`}
-                                      >
-                                        {label}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            )}
-
-                            <div>
-                              <span className="block text-slate-600 mb-1">
-                                {uiLanguage === 'en' ? 'Augmentation dot:' : 'Punktierung:'}
-                              </span>
-                              <div className="grid grid-cols-3 gap-1">
-                                {([0, 1, 2] as const).map((d) => (
-                                  <button
-                                    key={d}
-                                    type="button"
-                                    onClick={() => updateSelectedNoteheads({ dots: d })}
-                                    className={`py-1 rounded border text-center cursor-pointer ${
-                                      selectedNoteheads.every((n) => n.dots === d)
-                                        ? 'bg-blue-700 text-white border-blue-700'
-                                        : 'bg-white border-slate-300 text-slate-700'
-                                    }`}
-                                  >
-                                    {d === 0 ? '0·' : d === 1 ? '1·' : '2·'}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          </>
-                        ) : (
-                          <div>
-                            <span className="block text-slate-600 mb-1">
-                              {uiLanguage === 'en' ? 'Voice:' : 'Stimme:'}
-                            </span>
-                            <div className="grid grid-cols-2 gap-1">
-                              {(
-                                ([...selectedNoteheads, ...selectedRests].some(
-                                  (el) =>
-                                    getSystemVoiceCount(
-                                      session.systems.find((s) => s.id === el.systemId)
-                                    ) === 2
-                                )
-                                  ? [1, 2]
-                                  : [1]) as VoiceNumber[]
-                              ).map((v) => {
-                                const allActive =
-                                  (selectedNoteheads.length === 0 ||
-                                    selectedNoteheads.every((n) =>
-                                      getNoteheadVoices(n).includes(v)
-                                    )) &&
-                                  (selectedRests.length === 0 ||
-                                    selectedRests.every((r) => getRestVoices(r).includes(v)));
-                                const someActive =
-                                  !allActive &&
-                                  (selectedNoteheads.some((n) =>
-                                    getNoteheadVoices(n).includes(v)
-                                  ) ||
-                                    selectedRests.some((r) => getRestVoices(r).includes(v)));
-                                const arrow = v === 1 || v === 3 ? '↑' : '↓';
-                                return (
-                                  <button
-                                    key={v}
-                                    type="button"
-                                    aria-pressed={allActive}
-                                    onClick={() => {
-                                      if (selectedNoteheads.length > 0 && selectedRests.length > 0) {
-                                        toggleSelectedNoteheadVoice(v);
-                                        toggleSelectedRestVoice(v);
-                                      } else if (selectedNoteheads.length > 0) {
-                                        toggleSelectedNoteheadVoice(v);
-                                      } else if (selectedRests.length > 0) {
-                                        toggleSelectedRestVoice(v);
-                                      }
-                                    }}
-                                    className={`py-1 px-1.5 rounded border text-center font-medium cursor-pointer transition-colors ${
-                                      allActive
-                                        ? 'bg-blue-700 text-white border-blue-700'
-                                        : someActive
-                                          ? 'bg-blue-50 text-blue-800 border-blue-400'
-                                          : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
-                                    }`}
-                                  >
-                                    {v} {arrow}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                            <p className="text-[11px] text-slate-500 mt-1">
-                              {uiLanguage === 'en'
-                                ? 'Single-voice staves allow Voice 1 only (enable 2 voices in Step 1).'
-                                : 'Bei einstimmigen Zeilen ist nur Stimme 1 verfügbar (2 Stimmen in Schritt 1 aktivierbar).'}
-                            </p>
-                          </div>
-                        )}
-
-                        {selectedRests.length > 0 && selectedNoteheads.length === 0 && (
-                          <>
-                            <div>
-                              <span className="block text-slate-600 mb-1">
-                                {uiLanguage === 'en' ? 'Rest value:' : 'Notenwert:'}
+                                {uiLanguage === 'en' ? 'Rest value:' : 'Pausenwert:'}
                               </span>
                               <div className="grid grid-cols-7 gap-1">
                                 {(
@@ -12870,6 +13141,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                 ))}
                               </div>
                             </div>
+
                             <div>
                               <span className="block text-slate-600 mb-1">
                                 {uiLanguage === 'en' ? 'Augmentation dot:' : 'Punktierung:'}
@@ -12880,94 +13152,212 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                     key={d}
                                     type="button"
                                     onClick={() => updateSelectedRests({ dots: d })}
-                                    className={`py-1 rounded border text-center cursor-pointer ${
+                                    className={`py-1 px-2 rounded border text-center cursor-pointer ${
                                       selectedRests.every((r) => r.dots === d)
-                                        ? 'bg-blue-700 text-white border-blue-700'
+                                        ? 'bg-amber-600 text-white border-amber-600'
                                         : 'bg-white border-slate-300 text-slate-700'
                                     }`}
                                   >
-                                    {d === 0 ? '0·' : d === 1 ? '1·' : '2·'}
+                                    {d === 0
+                                      ? uiLanguage === 'en'
+                                        ? 'None'
+                                        : 'Ohne'
+                                      : d === 1
+                                        ? uiLanguage === 'en'
+                                          ? '1 dot (·)'
+                                          : '1 Punkt (·)'
+                                        : uiLanguage === 'en'
+                                          ? '2 dots (··)'
+                                          : '2 Punkte (··)'}
                                   </button>
                                 ))}
                               </div>
                             </div>
-                          </>
-                        )}
 
-                        {selectedRests.length > 0 && selectedNoteheads.length > 0 && (
-                          <>
                             <div>
                               <span className="block text-slate-600 mb-1">
-                                {uiLanguage === 'en' ? 'Value:' : 'Notenwert:'}
+                                {uiLanguage === 'en' ? 'Voice:' : 'Stimme:'}
                               </span>
-                              <div className="grid grid-cols-7 gap-1">
+                              <div className="grid grid-cols-2 gap-1">
                                 {(
-                                  [
-                                    ['whole', '1/1'],
-                                    ['half', '1/2'],
-                                    ['quarter', '1/4'],
-                                    ['eighth', '1/8'],
-                                    ['16th', '1/16'],
-                                    ['32nd', '1/32'],
-                                    ['64th', '1/64'],
-                                  ] as [NoteType, string][]
-                                ).map(([val, label]) => (
-                                  <button
-                                    key={val}
-                                    type="button"
-                                    onClick={() => {
-                                      applySelectedNoteDuration(val, true);
-                                      updateSelectedRests({ restType: val });
-                                    }}
-                                    className={`py-1 px-0.5 rounded border text-center text-[11px] font-medium cursor-pointer transition-colors ${
-                                      selectedNoteheads.every((n) => n.noteType === val) &&
-                                      selectedRests.every((r) => r.restType === val)
-                                        ? 'bg-emerald-700 text-white border-emerald-700'
-                                        : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
-                                    }`}
-                                  >
-                                    {label}
-                                  </button>
-                                ))}
+                                  (selectedRests.some(
+                                    (r) =>
+                                      getSystemVoiceCount(
+                                        session.systems.find((s) => s.id === r.systemId)
+                                      ) === 2
+                                  )
+                                    ? [1, 2]
+                                    : [1]) as VoiceNumber[]
+                                ).map((v) => {
+                                  const allActive = selectedRests.every((r) =>
+                                    getRestVoices(r).includes(v)
+                                  );
+                                  const someActive =
+                                    !allActive &&
+                                    selectedRests.some((r) => getRestVoices(r).includes(v));
+                                  const arrow = v === 1 || v === 3 ? '↑' : '↓';
+                                  return (
+                                    <button
+                                      key={v}
+                                      type="button"
+                                      aria-pressed={allActive}
+                                      onClick={() => toggleSelectedRestVoice(v)}
+                                      className={`py-1 px-1.5 rounded border text-center font-medium cursor-pointer transition-colors ${
+                                        allActive
+                                          ? 'bg-blue-700 text-white border-blue-700'
+                                          : someActive
+                                            ? 'bg-blue-50 text-blue-800 border-blue-400'
+                                            : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                                      }`}
+                                    >
+                                      {v} {arrow}
+                                    </button>
+                                  );
+                                })}
                               </div>
                             </div>
-                            <div>
-                              <span className="block text-slate-600 mb-1">
-                                {uiLanguage === 'en' ? 'Augmentation dot:' : 'Punktierung:'}
-                              </span>
-                              <div className="grid grid-cols-3 gap-1">
-                                {([0, 1, 2] as const).map((d) => (
-                                  <button
-                                    key={d}
-                                    type="button"
-                                    onClick={() => {
-                                      updateSelectedNoteheads({ dots: d });
-                                      updateSelectedRests({ dots: d });
-                                    }}
-                                    className={`py-1 rounded border text-center cursor-pointer ${
-                                      selectedNoteheads.every((n) => n.dots === d) &&
-                                      selectedRests.every((r) => r.dots === d)
-                                        ? 'bg-blue-700 text-white border-blue-700'
-                                        : 'bg-white border-slate-300 text-slate-700'
-                                    }`}
-                                  >
-                                    {d === 0 ? '0·' : d === 1 ? '1·' : '2·'}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          </>
+
+                            {selectedRest && (
+                              <p className="text-slate-600 tabular-nums">
+                                {uiLanguage === 'en'
+                                  ? `Duration: ${selectedRest.durationBeats} quarter beats`
+                                  : `Dauer: ${selectedRest.durationBeats} Viertelschläge`}
+                              </p>
+                            )}
+                          </div>
                         )}
                       </div>
+                    ) : (
+                      <p className="text-slate-500">
+                        {uiLanguage === 'en'
+                          ? 'Drag a rest along the staff, click to adjust it, or use "+" to add a rest.'
+                          : 'Ziehe eine Pause entlang der Notenzeile, klicke sie zur Anpassung an oder nutze „+“, um eine Pause zu setzen.'}
+                      </p>
                     )}
+
+                    {renderCompactMeasureChecklist()}
                   </div>
-                ) : (
-                  <p className="text-slate-500">
-                    {uiLanguage === 'en'
-                      ? 'Click a measure in the list or notes/rests on the score (Ctrl/Shift for multi-select) to adjust voices or values directly.'
-                      : 'Klicke auf einen Takt in der Liste oder auf Noten/Pausen im Blatt (Strg/Shift für Mehrfachauswahl), um Stimmen oder Werte direkt anzupassen.'}
-                  </p>
                 )}
+
+                {controlInputMode === 'arc' && renderArcsPanel()}
+                {controlInputMode === 'clef' && renderClefsPanel(true)}
+                {controlInputMode === 'key' && renderKeySignaturesPanel(true)}
+                {controlInputMode === 'time' && renderTimeSignaturesPanel(true)}
+                {controlInputMode === 'accidental' && (
+                  <div className="space-y-3 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium text-slate-700 tabular-nums">
+                        {uiLanguage === 'en'
+                          ? `Accidentals: ${session.noteheads.filter((n) => n.localAccidental !== 'none').length}`
+                          : `Vorzeichen: ${session.noteheads.filter((n) => n.localAccidental !== 'none').length}`}
+                      </span>
+                      {session.noteheads.length > 0 && (
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => selectNeighborNotehead(-1)}
+                            className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                          >
+                            {uiLanguage === 'en' ? '← Prev' : '← Vorherige'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => selectNeighborNotehead(1)}
+                            className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                          >
+                            {uiLanguage === 'en' ? 'Next →' : 'Nächste →'}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {!isCurrentLocked && toolMode === 'add' && (
+                      <div className="bg-violet-50/80 border border-violet-200 rounded-lg p-3 space-y-2">
+                        <span className="block font-semibold text-violet-950">
+                          {uiLanguage === 'en'
+                            ? 'Input preset (+ click on notehead)'
+                            : 'Eingabe-Voreinstellung (+ Klick auf Notenkopf)'}
+                        </span>
+                        <div className="grid grid-cols-4 gap-1">
+                          {(
+                            [
+                              ['none', uiLanguage === 'en' ? 'Key sig' : 'Tonart'],
+                              ['sharp', '♯'],
+                              ['flat', '♭'],
+                              ['natural', '♮'],
+                            ] as const
+                          ).map(([acc, label]) => (
+                            <button
+                              key={acc}
+                              type="button"
+                              onClick={() => setAccidentalInputPreset(acc)}
+                              className={`py-1 px-2 rounded border text-center cursor-pointer ${
+                                accidentalInputPreset === acc
+                                  ? 'bg-violet-700 text-white border-violet-700'
+                                  : 'bg-white border-violet-200 text-slate-700'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {toolMode !== 'add' && selectedNoteheads.length > 0 ? (
+                      <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2.5">
+                        <div className="font-semibold text-slate-800 tabular-nums">
+                          {selectedNoteheads.length === 1 && selectedNotehead
+                            ? uiLanguage === 'en'
+                              ? `Final: ${formatPitchLabel(selectedNotehead.finalPitch)}`
+                              : `Endgültig: ${formatPitchLabel(selectedNotehead.finalPitch)}`
+                            : uiLanguage === 'en'
+                              ? `${selectedNoteheads.length} noteheads selected`
+                              : `${selectedNoteheads.length} Notenköpfe ausgewählt`}
+                        </div>
+                        {!isCurrentLocked && (
+                          <div className="space-y-1.5">
+                            <span className="block text-slate-600">
+                              {uiLanguage === 'en'
+                                ? 'Local accidental on this note:'
+                                : 'Lokales Vorzeichen an dieser Note:'}
+                            </span>
+                            <div className="grid grid-cols-4 gap-1">
+                              {(
+                                [
+                                  ['none', uiLanguage === 'en' ? 'Key sig' : 'Tonart'],
+                                  ['sharp', '♯'],
+                                  ['flat', '♭'],
+                                  ['natural', '♮'],
+                                ] as const
+                              ).map(([acc, label]) => (
+                                <button
+                                  key={acc}
+                                  type="button"
+                                  onClick={() => updateSelectedNoteheads({ localAccidental: acc })}
+                                  className={`py-1 px-2 rounded border text-center cursor-pointer ${
+                                    selectedNoteheads.every((n) => n.localAccidental === acc)
+                                      ? 'bg-emerald-700 text-white border-emerald-700'
+                                      : 'bg-white border-slate-300 text-slate-700'
+                                  }`}
+                                >
+                                  {label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ) : toolMode !== 'add' ? (
+                      <p className="text-slate-500">
+                        {uiLanguage === 'en'
+                          ? 'Click a notehead (Ctrl/Shift for multi-select) or use "+" for direct accidental input (♯ / ♭ / ♮).'
+                          : 'Klicke auf einen Notenkopf (Strg/Shift für Mehrfachauswahl) oder nutze „+“ für direkte Vorzeichen-Eingabe (♯ / ♭ / ♮).'}
+                      </p>
+                    ) : null}
+                  </div>
+                )}
+                {controlInputMode === 'harmony' && renderHarmoniesPanel(true)}
               </div>
             )}
 

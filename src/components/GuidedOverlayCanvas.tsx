@@ -68,6 +68,27 @@ import {
 
 export type OverlayToolMode = 'select' | 'pan' | 'add' | 'erase';
 export type CanvasZoomMode = 'fit-page' | 'fit-width' | 'fit-height' | 'custom';
+export type ControlInputMode =
+  | 'note'
+  | 'rest'
+  | 'arc'
+  | 'clef'
+  | 'key'
+  | 'time'
+  | 'accidental'
+  | 'harmony';
+
+const getMinDisplayStemLen = (lineGap: number, flagLevel: number) =>
+  lineGap *
+  (flagLevel >= 4
+    ? 4.8
+    : flagLevel === 3
+      ? 4.2
+      : flagLevel === 2
+        ? 3.7
+        : flagLevel === 1
+          ? 3.2
+          : 2.8);
 
 export interface LyricCellTarget {
   rowId: string;
@@ -137,7 +158,7 @@ interface GuidedOverlayCanvasProps {
   beamInputPreset?: { beamLevel: 1 | 2; stemSide: 'auto' | 'up' | 'down' };
   dotInputPreset?: 0 | 1 | 2;
   restInputPreset?: RestInputPreset;
-  controlAddKind?: 'note' | 'rest';
+  controlInputMode?: ControlInputMode;
   arcInputPreset?: { kind: 'auto' | ArcKind; placement: 'auto' | ArcPlacement };
   accidentalInputPreset?: 'none' | 'sharp' | 'flat' | 'natural';
   pendingBeamStartNoteId?: string | null;
@@ -205,12 +226,6 @@ interface GuidedOverlayCanvasProps {
   onAddNoteheadAt: (systemId: string, x: number, staffPos: number) => void;
   onAddRestAt: (systemId: string, x: number) => void;
   isHarmonyMode?: boolean;
-  allowHarmonyEditInControl?: boolean;
-  onSelectHeaderKindInControl?: (
-    kind: 'clef' | 'key' | 'time' | 'harmony',
-    systemId?: string,
-    harmonyId?: string
-  ) => void;
   harmonies?: GuidedHarmonyItem[];
   selectedHarmonyId?: string | null;
   onSelectHarmony?: (id: string | null) => void;
@@ -560,7 +575,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
   beamInputPreset = { beamLevel: 1, stemSide: 'auto' },
   dotInputPreset = 1,
   restInputPreset = { restType: 'quarter', dots: 0, voices: [1] },
-  controlAddKind = 'note',
+  controlInputMode = 'note',
   arcInputPreset = { kind: 'auto', placement: 'auto' },
   accidentalInputPreset = 'sharp',
   pendingBeamStartNoteId = null,
@@ -611,8 +626,6 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
   onAddNoteheadAt,
   onAddRestAt,
   isHarmonyMode = false,
-  allowHarmonyEditInControl = false,
-  onSelectHeaderKindInControl,
   harmonies = [],
   selectedHarmonyId = null,
   onSelectHarmony,
@@ -1302,25 +1315,30 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
           ) {
             return true;
           }
-          if (activeStep === 7 && nh.stemDirection !== 'none' && nh.stemLength > 0) {
+          if (activeStep === 7 && nh.stemDirection !== 'none') {
             const upX = getNoteheadStemX(nh, 'up', g);
             const downX = getNoteheadStemX(nh, 'down', g);
+            const upVisLen = Math.max(nh.stemLength, getMinDisplayStemLen(g, nh.beamLevel));
             if (
               nh.stemDirection === 'up' &&
-              segmentIntersectsRect(upX, nh.y, upX, nh.y - nh.stemLength, rect)
+              segmentIntersectsRect(upX, nh.y, upX, nh.y - upVisLen, rect)
             ) {
               return true;
             }
             if (
               nh.stemDirection === 'down' &&
-              segmentIntersectsRect(downX, nh.y, downX, nh.y + nh.stemLength, rect)
+              segmentIntersectsRect(downX, nh.y, downX, nh.y + upVisLen, rect)
             ) {
               return true;
             }
             if (nh.stemDirection === 'both') {
-              const dLen = nh.downStemLength ?? nh.stemLength;
+              const dBeam = nh.downBeamLevel ?? nh.beamLevel;
+              const dLen = Math.max(
+                nh.downStemLength ?? nh.stemLength,
+                getMinDisplayStemLen(g, dBeam)
+              );
               if (
-                segmentIntersectsRect(upX, nh.y, upX, nh.y - nh.stemLength, rect) ||
+                segmentIntersectsRect(upX, nh.y, upX, nh.y - upVisLen, rect) ||
                 segmentIntersectsRect(downX, nh.y, downX, nh.y + dLen, rect)
               ) {
                 return true;
@@ -1444,6 +1462,21 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
     }
 
     if (isControlMode) {
+      if (controlInputMode === 'arc') {
+        const arcIds = arcs
+          .filter((arc) => {
+            const pts = getArcCurvePoints(arc);
+            if (!pts) return false;
+            for (let i = 0; i < pts.length - 1; i++) {
+              if (segmentIntersectsRect(pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y, rect)) {
+                return true;
+              }
+            }
+            return false;
+          })
+          .map((a) => a.id);
+        return { arcs: arcIds };
+      }
       const nhIds = noteheadHits(true);
       const restIds = rests
         .filter((r) => {
@@ -1599,6 +1632,22 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
       return;
     }
     if (isControlMode) {
+      if (controlInputMode === 'arc') {
+        const hitArc = arcs.find((arc) => {
+          const pts = getArcCurvePoints(arc);
+          if (!pts) return false;
+          for (let i = 0; i < pts.length - 1; i++) {
+            if (distToSegment(x, y, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y) <= 10) {
+              return true;
+            }
+          }
+          return false;
+        });
+        if (hitArc) {
+          onSelectArc?.(hitArc.id, opts);
+          return;
+        }
+      }
       const nh = hitNotehead(true);
       if (nh) {
         onSelectNotehead(nh.id, opts);
@@ -1683,6 +1732,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
       } else if (isControlMode) {
         onSelectNotehead(null);
         onSelectRest(null);
+        onSelectArc?.(null);
         onSelectClef?.(null);
         onSelectKeyBox?.(null);
         onSelectTimeSignature?.(null);
@@ -1712,8 +1762,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
     const sys = findNearestSystemAtPoint(pt.x, pt.y);
     if (!sys) return;
 
-    if (isHarmonyMode) {
-      if (isEditingHarmonyBands) {
+    if (isHarmonyMode || (isControlMode && controlInputMode === 'harmony')) {
+      if (isHarmonyMode && isEditingHarmonyBands) {
         if (sys.chordsEnabled === false || !harmonySearchBands[sys.id]) {
           e.preventDefault();
           onAddHarmonyBandForSystem?.(sys.id);
@@ -1743,16 +1793,16 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
     if (activeStep === 2) {
       const clampedX = Math.round(Math.max(sys.leftX + 4, Math.min(sys.rightX - 4, pt.x)));
       onAddBarlineAt(sys.id, clampedX);
-    } else if (activeStep === 4) {
+    } else if (activeStep === 4 || (isControlMode && controlInputMode === 'key')) {
       if (!keyBoxes.some((kb) => kb.systemId === sys.id)) {
         e.preventDefault();
         onAddKeyBoxForSystem?.(sys.id);
       }
-    } else if (activeStep === 6 || (isControlMode && controlAddKind === 'note')) {
+    } else if (activeStep === 6 || (isControlMode && controlInputMode === 'note')) {
       const clampedX = Math.round(Math.max(sys.leftX + 6, Math.min(sys.rightX - 6, pt.x)));
       const staffPos = yToStaffPos(sys, clampedX, pt.y);
       onAddNoteheadAt(sys.id, clampedX, staffPos);
-    } else if (activeStep === 9 || (isControlMode && controlAddKind === 'rest')) {
+    } else if (activeStep === 9 || (isControlMode && controlInputMode === 'rest')) {
       const clampedX = Math.round(Math.max(sys.leftX + 6, Math.min(sys.rightX - 6, pt.x)));
       onAddRestAt(sys.id, clampedX);
     }
@@ -1992,8 +2042,12 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
       const dy = pt.y - target.y;
       const g = getSystemGeometryAtX(sys, target.x).lineGap;
       const rx = Math.max(4.5, g * 0.54);
-      const minLen = Math.round(g * 2.2);
-      const maxLen = Math.round(g * 4.5);
+      const activeFlagLevel =
+        drag.handleSide === 'down'
+          ? (target.downBeamLevel ?? target.beamLevel)
+          : target.beamLevel;
+      const minLen = Math.round(getMinDisplayStemLen(g, activeFlagLevel));
+      const maxLen = Math.round(Math.max(g * 5.2, minLen + g * 1.5));
       const nextHorizontalSide: 'left' | 'right' | null =
         pt.x < target.x - rx * 0.35 ? 'left' : pt.x > target.x + rx * 0.35 ? 'right' : null;
 
@@ -2704,7 +2758,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
       activeStep === 9 ||
       activeStep === 10 ||
       activeStep === 11 ||
-      activeStep === 12 ||
+      (isControlMode && controlInputMode !== 'clef' && controlInputMode !== 'time') ||
       isEditingLyricBands ||
       isEditingHarmonyBands);
 
@@ -2861,9 +2915,17 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                                       : isEditingLyricBands
                                         ? 'Auf eine Notenzeile ohne Textbereich klicken, um einen Textbereich hinzuzufügen'
                                         : isControlMode
-                                          ? controlAddKind === 'rest'
+                                          ? controlInputMode === 'rest'
                                             ? 'Auf eine Notenzeile klicken, um Pause zu setzen'
-                                            : 'Auf eine Notenzeile klicken, um Note zu setzen'
+                                            : controlInputMode === 'arc'
+                                              ? 'Klick auf Note: Bogen zur nächsten · Ziehen: Bindebogen über mehrere Noten'
+                                              : controlInputMode === 'key'
+                                                ? 'Auf eine Notenzeile ohne Tonart-Rahmen klicken, um ihn hinzuzufügen'
+                                                : controlInputMode === 'accidental'
+                                                  ? 'Auf einen Notenkopf klicken, um Vorzeichen anzuwenden'
+                                                  : controlInputMode === 'harmony'
+                                                    ? 'Auf Notenzeile oder Note klicken, um Akkordsymbol zu setzen'
+                                                    : 'Auf eine Notenzeile klicken, um Note zu setzen'
                                           : 'Auf einen Notenkopf klicken, um Vorzeichen anzuwenden'
                   : activeStep === 1
                     ? 'Drag on the page to draw a new staff'
@@ -2888,9 +2950,17 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                                       : isEditingLyricBands
                                         ? 'Click below a staff without a lyric band to add one'
                                         : isControlMode
-                                          ? controlAddKind === 'rest'
+                                          ? controlInputMode === 'rest'
                                             ? 'Click on a staff to add a rest'
-                                            : 'Click on a staff to add a note'
+                                            : controlInputMode === 'arc'
+                                              ? 'Click a note: arc to next · Drag: slur across notes'
+                                              : controlInputMode === 'key'
+                                                ? 'Click a staff without a key box to add one'
+                                                : controlInputMode === 'accidental'
+                                                  ? 'Click a notehead to apply an accidental'
+                                                  : controlInputMode === 'harmony'
+                                                    ? 'Click above a staff or note to place a chord symbol'
+                                                    : 'Click on a staff to add a note'
                                           : 'Click a notehead to apply an accidental'}
               </span>
             </>
@@ -3095,9 +3165,17 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                                           : isLyricsMode
                                             ? 'Silbe setzen'
                                             : isControlMode
-                                              ? controlAddKind === 'rest'
+                                              ? controlInputMode === 'rest'
                                                 ? 'Pause ergänzen'
-                                                : 'Note ergänzen'
+                                                : controlInputMode === 'arc'
+                                                  ? 'Bogen zwischen zwei Noten setzen'
+                                                  : controlInputMode === 'key'
+                                                    ? 'Tonart-Rahmen hinzufügen'
+                                                    : controlInputMode === 'accidental'
+                                                      ? 'Vorzeichen auf Klick zuweisen'
+                                                      : controlInputMode === 'harmony'
+                                                        ? 'Akkordsymbol setzen'
+                                                        : 'Note ergänzen'
                                               : 'Vorzeichen auf Klick zuweisen'
                     : activeStep === 1
                       ? 'Draw staff'
@@ -3124,9 +3202,17 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                                           : isLyricsMode
                                             ? 'Add syllable'
                                             : isControlMode
-                                              ? controlAddKind === 'rest'
+                                              ? controlInputMode === 'rest'
                                                 ? 'Add rest'
-                                                : 'Add note'
+                                                : controlInputMode === 'arc'
+                                                  ? 'Add tie/slur between two notes'
+                                                  : controlInputMode === 'key'
+                                                    ? 'Add key signature box'
+                                                    : controlInputMode === 'accidental'
+                                                      ? 'Apply accidental on click'
+                                                      : controlInputMode === 'harmony'
+                                                        ? 'Place chord symbol'
+                                                        : 'Add note'
                                               : 'Apply accidental on click'
                 }
                 aria-label={wt.inputModeAria}
@@ -4095,7 +4181,14 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                 const canDragStem =
                   activeStep === 7 && !isLocked && toolMode !== 'add' && !isEraseMode;
                 const canAddHarmonyOnNote =
-                  isHarmonyMode && !isEditingHarmonyBands && !isLocked && toolMode === 'add';
+                  ((isHarmonyMode && !isEditingHarmonyBands) ||
+                    (isControlMode && controlInputMode === 'harmony')) &&
+                  !isLocked &&
+                  toolMode === 'add';
+                const canDrawArcOnNote =
+                  (activeStep === 10 || (isControlMode && controlInputMode === 'arc')) &&
+                  !isLocked &&
+                  toolMode === 'add';
                 const canAddLyricOnNote = false;
                 const canStampNotehead =
                   !isLocked &&
@@ -4103,7 +4196,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                   (activeStep === 7 ||
                     activeStep === 8 ||
                     activeStep === 10 ||
-                    (activeStep === 11 && !isHarmonyMode));
+                    (activeStep === 11 && !isHarmonyMode) ||
+                    (isControlMode && controlInputMode === 'accidental'));
                 const canClickSelect =
                   (activeStep === 6 ||
                     activeStep === 7 ||
@@ -4165,6 +4259,10 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                   ? resolvedSingleDir === 'down' ||
                     (Boolean(downBeamRef) && resolvedSingleDir !== 'up' && resolvedSingleDir !== 'none')
                   : Boolean(downBeamRef) || nh.stemDirection === 'down' || nh.stemDirection === 'both';
+                const downBeam =
+                  nh.stemDirection === 'both' ? (nh.downBeamLevel ?? nh.beamLevel) : nh.beamLevel;
+                const minDisplayUpStemLen = getMinDisplayStemLen(g, nh.beamLevel);
+                const minDisplayDownStemLen = getMinDisplayStemLen(g, downBeam);
                 const upStemX = getNoteheadStemX(nh, 'up', g);
                 const upBeamTipY = upBeamRef
                   ? (() => {
@@ -4173,7 +4271,10 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                       return upBeamRef.startY + (upBeamRef.endY - upBeamRef.startY) * t;
                     })()
                   : null;
-                const upTipY = upBeamTipY !== null ? Math.min(nh.y - g * 1.2, upBeamTipY) : nh.y - nh.stemLength;
+                const upTipY =
+                  upBeamTipY !== null
+                    ? Math.min(nh.y - minDisplayUpStemLen, upBeamTipY)
+                    : nh.y - Math.max(nh.stemLength, minDisplayUpStemLen);
                 const downStemX = getNoteheadStemX(nh, 'down', g);
                 const downLen =
                   nh.stemDirection === 'both' ? (nh.downStemLength ?? nh.stemLength) : nh.stemLength;
@@ -4184,9 +4285,10 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                       return downBeamRef.startY + (downBeamRef.endY - downBeamRef.startY) * t;
                     })()
                   : null;
-                const downTipY = downBeamTipY !== null ? Math.max(nh.y + g * 1.2, downBeamTipY) : nh.y + downLen;
-                const downBeam =
-                  nh.stemDirection === 'both' ? (nh.downBeamLevel ?? nh.beamLevel) : nh.beamLevel;
+                const downTipY =
+                  downBeamTipY !== null
+                    ? Math.max(nh.y + minDisplayDownStemLen, downBeamTipY)
+                    : nh.y + Math.max(downLen, minDisplayDownStemLen);
 
                 // Ledger lines for notes outside staff
                 const ledgers: number[] = [];
@@ -4236,7 +4338,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                     onPickBeamNote?.(nh.id);
                     return;
                   }
-                  if (activeStep === 10 && !isLocked && toolMode === 'add') {
+                  if (canDrawArcOnNote) {
                     e.stopPropagation();
                     const pt = clientToImageCoords(e.clientX, e.clientY);
                     svgRef.current?.setPointerCapture(e.pointerId);
@@ -4271,6 +4373,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                   const hasMod = e.shiftKey || e.ctrlKey || e.metaKey;
                   if (isControlMode && !hasMod) {
                     onSelectRest(null);
+                    onSelectArc?.(null);
                     onSelectClef?.(null);
                     onSelectKeyBox?.(null);
                     onSelectTimeSignature?.(null);
@@ -4372,7 +4475,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                     )}
 
                     {/* Generous invisible hit zone for easy grabbing/stamping across the entire notehead */}
-                    {(canClickSelect || canStampNotehead) && (
+                    {(canClickSelect || canStampNotehead || canDrawArcOnNote || canAddHarmonyOnNote) && (
                       <ellipse
                         cx={nh.x}
                         cy={nh.y}
@@ -4383,15 +4486,15 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                         className={
                           canDragHead
                             ? 'cursor-move'
-                            : canStampNotehead || canAddHarmonyOnNote
+                            : canStampNotehead || canAddHarmonyOnNote || canDrawArcOnNote
                               ? 'cursor-crosshair'
                               : 'cursor-pointer'
                         }
                         onPointerEnter={() => {
-                          if (canStampNotehead || canAddHarmonyOnNote) setHoveredNoteheadId(nh.id);
+                          if (canStampNotehead || canAddHarmonyOnNote || canDrawArcOnNote) setHoveredNoteheadId(nh.id);
                         }}
                         onPointerLeave={() => {
-                          if (canStampNotehead || canAddHarmonyOnNote) {
+                          if (canStampNotehead || canAddHarmonyOnNote || canDrawArcOnNote) {
                             setHoveredNoteheadId((prev) => (prev === nh.id ? null : prev));
                           }
                         }}
@@ -4409,21 +4512,21 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                       fill={headFill}
                       stroke={headColor}
                       strokeWidth={isSelected ? 2.6 : 2 + headPal.strokeBoost}
-                      pointerEvents={canClickSelect || canStampNotehead || canAddHarmonyOnNote ? 'all' : 'none'}
+                      pointerEvents={canClickSelect || canStampNotehead || canAddHarmonyOnNote || canDrawArcOnNote ? 'all' : 'none'}
                       className={
                         canDragHead
                           ? 'cursor-move'
-                          : canStampNotehead || canAddHarmonyOnNote
+                          : canStampNotehead || canAddHarmonyOnNote || canDrawArcOnNote
                             ? 'cursor-crosshair'
                             : canClickSelect
                               ? 'cursor-pointer'
                               : ''
                       }
                       onPointerEnter={() => {
-                        if (canStampNotehead || canAddHarmonyOnNote) setHoveredNoteheadId(nh.id);
+                        if (canStampNotehead || canAddHarmonyOnNote || canDrawArcOnNote) setHoveredNoteheadId(nh.id);
                       }}
                       onPointerLeave={() => {
-                        if (canStampNotehead || canAddHarmonyOnNote) {
+                        if (canStampNotehead || canAddHarmonyOnNote || canDrawArcOnNote) {
                           setHoveredNoteheadId((prev) => (prev === nh.id ? null : prev));
                         }
                       }}
@@ -4457,14 +4560,17 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                           </g>
                         )}
                         {canDragStem && !upBeamRef && (
-                          <circle
-                            cx={upStemX}
-                            cy={upTipY}
-                            r={5.5}
+                          <rect
+                            x={upStemX - 4}
+                            y={upTipY - 4}
+                            width={8}
+                            height={8}
+                            rx={1.5}
                             fill="#ffffff"
                             stroke={stemColor}
-                            strokeWidth={2}
-                            className="cursor-move"
+                            strokeWidth={1.8}
+                            opacity={isSelected ? 1 : 0.72}
+                            className="cursor-move hover:opacity-100 transition-opacity"
                             onPointerDown={(e) => {
                               onSelectNotehead(nh.id);
                               startHandleDrag(e, {
@@ -4507,14 +4613,17 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                           </g>
                         )}
                         {canDragStem && !downBeamRef && (
-                          <circle
-                            cx={downStemX}
-                            cy={downTipY}
-                            r={5.5}
+                          <rect
+                            x={downStemX - 4}
+                            y={downTipY - 4}
+                            width={8}
+                            height={8}
+                            rx={1.5}
                             fill="#ffffff"
                             stroke={stemColor}
-                            strokeWidth={2}
-                            className="cursor-move"
+                            strokeWidth={1.8}
+                            opacity={isSelected ? 1 : 0.72}
+                            className="cursor-move hover:opacity-100 transition-opacity"
                             onPointerDown={(e) => {
                               onSelectNotehead(nh.id);
                               startHandleDrag(e, {
@@ -4532,14 +4641,17 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
 
                     {/* Step 4+: Stemless (Whole note) tip drag handle so user can add stem */}
                     {canDragStem && nh.stemDirection === 'none' && !upBeamRef && !downBeamRef && (
-                      <circle
-                        cx={nh.x + rx + 4}
-                        cy={nh.y}
-                        r={4.5}
+                      <rect
+                        x={nh.x + rx + 1.5}
+                        y={nh.y - 3.5}
+                        width={7}
+                        height={7}
+                        rx={1.5}
                         fill="#ffffff"
                         stroke={stemColor}
                         strokeWidth={1.6}
-                        className="cursor-ns-resize"
+                        opacity={isSelected ? 1 : 0.72}
+                        className="cursor-ns-resize hover:opacity-100 transition-opacity"
                         onPointerDown={(e) => {
                           onSelectNotehead(nh.id);
                           startHandleDrag(e, {
@@ -4909,7 +5021,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                           </>
                         )}
 
-                        {activeStep === 11 && !isHarmonyMode && (
+                        {((activeStep === 11 && !isHarmonyMode) ||
+                          (isControlMode && controlInputMode === 'accidental')) && (
                           <g>
                             <rect
                               x={nh.x - rx * 2.6}
@@ -5082,6 +5195,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                       const hasMod = e.shiftKey || e.ctrlKey || e.metaKey;
                       if (isControlMode && !hasMod) {
                         onSelectNotehead(null);
+                        onSelectArc?.(null);
                         onSelectClef?.(null);
                         onSelectKeyBox?.(null);
                         onSelectTimeSignature?.(null);
@@ -5293,7 +5407,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                 const midY = (sy + ey) / 2;
                 const cy = midY + dir * arc.archHeight * 1.45;
                 const apexY = (midY + cy) / 2;
-                const isSelected = activeStep === 10 && selectedArcIds.includes(arc.id);
+                const isSelected =
+                  (activeStep === 10 || isControlMode) && selectedArcIds.includes(arc.id);
                 const arcVoices = [
                   ...getNoteheadVoices(startNh),
                   ...getNoteheadVoices(endNh),
@@ -5307,7 +5422,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                 const pal = isArcHighlighted
                   ? highlightGreenPalette
                   : getLayerPalette(10, isSelected);
-                const interactiveArc = activeStep === 10 && !isLocked && toolMode !== 'add';
+                const interactiveArc =
+                  (activeStep === 10 || isControlMode) && !isLocked && toolMode !== 'add';
                 const pathD = `M ${sx} ${sy} Q ${midX} ${cy} ${ex} ${ey}`;
 
                 return (
@@ -5359,7 +5475,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                       strokeDasharray={arc.kind === 'slur' ? '6 2.5' : undefined}
                       strokeLinecap="round"
                     />
-                    {(activeStep === 10 || isSelected) && (
+                    {(activeStep === 10 || isSelected || (isControlMode && controlInputMode === 'arc')) && (
                       <g pointerEvents="none">
                         <rect
                           x={midX - 7}
@@ -5410,8 +5526,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                 );
               })}
 
-            {/* VIOLET (#7c3aed) LIVE ARC PREVIEW IN OMR STEP 10 ADD MODE (Drag or Hover-to-Next) */}
-            {activeStep === 10 &&
+            {/* VIOLET (#7c3aed) LIVE ARC PREVIEW IN OMR STEP 10 OR CONTROL ARC ADD MODE */}
+            {(activeStep === 10 || (isControlMode && controlInputMode === 'arc')) &&
               !isLocked &&
               toolMode === 'add' &&
               (() => {
@@ -5511,7 +5627,10 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                     onPointerDown={(e) => {
                       if (canSelectInControl) {
                         e.stopPropagation();
-                        onSelectHeaderKindInControl?.('clef', c.systemId);
+                        onSelectClef?.(c.systemId, {
+                          shiftKey: e.shiftKey,
+                          ctrlKey: e.ctrlKey || e.metaKey,
+                        });
                         return;
                       }
                       if (!canSelect) return;
@@ -5566,8 +5685,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                           : `${CLEF_LABELS[c.clef] ?? c.clef} — entlang der Notenlinien verschieben`
                         : canSelectInControl
                           ? uiLanguage === 'en'
-                            ? `${CLEF_LABELS[c.clef] ?? c.clef} — click to switch to Clefs tab`
-                            : `${CLEF_LABELS[c.clef] ?? c.clef} — klicken, um zum Tab „Schlüssel“ zu wechseln`
+                            ? `${CLEF_LABELS[c.clef] ?? c.clef} — click to edit clef`
+                            : `${CLEF_LABELS[c.clef] ?? c.clef} — klicken, um Notenschlüssel zu bearbeiten`
                           : CLEF_LABELS[c.clef] ?? c.clef}
                     </title>
                     <rect
@@ -5614,7 +5733,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                   (selectedKeyBoxSystemIds ?? []).includes(kb.systemId);
                 const pal = getLayerPalette(4, isSelected);
                 const canSelect = isCurr && !isLocked && toolMode === 'select';
-                const canEraseKey = isCurr && !isLocked && toolMode === 'erase';
+                const canEraseKey = (isCurr || isControlMode) && !isLocked && toolMode === 'erase';
                 const canSelectInControl =
                   isControlMode && !isLocked && toolMode === 'select';
                 const boxFifths = typeof kb.fifths === 'number' ? kb.fifths : keyFifths;
@@ -5643,7 +5762,10 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                       }
                       if (canSelectInControl) {
                         e.stopPropagation();
-                        onSelectHeaderKindInControl?.('key', kb.systemId);
+                        onSelectKeyBox?.(kb.systemId, {
+                          shiftKey: e.shiftKey,
+                          ctrlKey: e.ctrlKey || e.metaKey,
+                        });
                         return;
                       }
                       if (!canSelect) return;
@@ -5704,8 +5826,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                             : 'Tonart-Rahmen entlang der Notenlinien verschieben (Ränder zum Vergrößern/Verkleinern)'
                           : canSelectInControl
                             ? uiLanguage === 'en'
-                              ? 'Key signature — click to switch to Key tab'
-                              : 'Tonart — klicken, um zum Tab „Tonart“ zu wechseln'
+                              ? 'Key signature — click to edit key signature'
+                              : 'Tonart — klicken, um Tonart zu bearbeiten'
                             : undefined}
                     </title>
                     <rect
@@ -5823,6 +5945,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
               const canInteractTs = isCurr && !isLocked && toolMode !== 'pan';
               const canSelectTsInControl =
                 isControlMode && !isLocked && toolMode === 'select';
+              const canEraseTsInControl =
+                isControlMode && !isLocked && toolMode === 'erase';
               return (
                 <g>
                   {isLayerVisible(5) &&
@@ -5845,9 +5969,17 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                                   : 'default',
                           }}
                           onPointerDown={(e) => {
+                            if (canEraseTsInControl) {
+                              e.stopPropagation();
+                              onEraseElement?.({ kind: 'timesig', id: sysId });
+                              return;
+                            }
                             if (canSelectTsInControl) {
                               e.stopPropagation();
-                              onSelectHeaderKindInControl?.('time', sysId);
+                              onSelectTimeSignature?.(sysId, {
+                                shiftKey: e.shiftKey,
+                                ctrlKey: e.ctrlKey || e.metaKey,
+                              });
                               return;
                             }
                             if (!canInteractTs) return;
@@ -5906,8 +6038,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                                 : `Time signature ${ts.beats}/${ts.beatType} — drag to move, drag handles to resize width`
                               : canSelectTsInControl
                                 ? uiLanguage === 'de'
-                                  ? `Taktart ${ts.beats}/${ts.beatType} — klicken, um zum Tab „Taktart“ zu wechseln`
-                                  : `Time signature ${ts.beats}/${ts.beatType} — click to switch to Time Signature tab`
+                                  ? `Taktart ${ts.beats}/${ts.beatType} — klicken, um Taktangabe zu bearbeiten`
+                                  : `Time signature ${ts.beats}/${ts.beatType} — click to edit time signature`
                                 : `${ts.beats}/${ts.beatType}`}
                           </title>
                           {(() => {
@@ -6140,7 +6272,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                 );
               }
 
-              if (activeStep === 6 || (isControlMode && controlAddKind === 'note')) {
+              if (activeStep === 6 || (isControlMode && controlInputMode === 'note')) {
                 const cx = Math.round(Math.max(sys.leftX + 6, Math.min(sys.rightX - 6, hoverPt.x)));
                 const staffPos = yToStaffPos(sys, cx, hoverPt.y);
                 const cy = staffPosToY(sys, cx, staffPos);
@@ -6194,7 +6326,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                 );
               }
 
-              if (activeStep === 9 || (isControlMode && controlAddKind === 'rest')) {
+              if (activeStep === 9 || (isControlMode && controlInputMode === 'rest')) {
                 const cx = Math.round(Math.max(sys.leftX + 6, Math.min(sys.rightX - 6, hoverPt.x)));
                 const geom = getSystemGeometryAtX(sys, cx);
                 const g = geom.lineGap;
@@ -6264,7 +6396,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                 );
               }
 
-              if (activeStep === 4) {
+              if (activeStep === 4 || (isControlMode && controlInputMode === 'key')) {
                 if (keyBoxes.some((kb) => kb.systemId === sys.id)) return null;
                 const g = getSystemGeometryAtX(sys, sys.leftX);
                 const clef = clefs.find((c) => c.systemId === sys.id);
@@ -6295,6 +6427,45 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                     />
                     <text x={startX + 6} y={Math.max(12.5, yTop - 6)} fontSize={9.5} fontWeight={700} fill="#ffffff">
                       {uiLanguage === 'en' ? '+ 0 acc.' : '+ 0 Vz.'}
+                    </text>
+                  </g>
+                );
+              }
+
+              if ((isHarmonyMode && !isEditingHarmonyBands) || (isControlMode && controlInputMode === 'harmony')) {
+                if (hoveredNoteheadId) return null;
+                const cx = Math.round(Math.max(sys.leftX + 6, Math.min(sys.rightX - 6, hoverPt.x)));
+                const geom = getSystemGeometryAtX(sys, cx);
+                const chipH = Math.max(18, Math.round(geom.lineGap * 1.55));
+                const label = (harmonyDraftText || 'C').trim() || 'C';
+                const chipW = Math.max(28, label.length * 8.5 + 14);
+                const chipY = Math.max(
+                  4,
+                  Math.min(Math.round(geom.topY - 8), Math.round(hoverPt.y - chipH / 2))
+                );
+                return (
+                  <g pointerEvents="none" opacity={0.84}>
+                    <rect
+                      x={cx - chipW / 2}
+                      y={chipY}
+                      width={chipW}
+                      height={chipH}
+                      rx={5}
+                      fill="#f5f3ff"
+                      stroke="#7c3aed"
+                      strokeWidth={1.5}
+                      strokeDasharray="3 2"
+                    />
+                    <text
+                      x={cx}
+                      y={chipY + chipH * 0.72}
+                      textAnchor="middle"
+                      fontSize={Math.max(11, Math.round(geom.lineGap * 1.0))}
+                      fontWeight={700}
+                      fontFamily="Inter, system-ui, sans-serif"
+                      fill="#6d28d9"
+                    >
+                      {label}
                     </text>
                   </g>
                 );
@@ -6657,13 +6828,9 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                   const anchorY = anchorNote?.y ?? anchorRest?.y;
                   const interactive =
                     ((isHarmonyMode && !isEditingHarmonyBands) ||
-                      (isControlMode && allowHarmonyEditInControl)) &&
+                      (isControlMode && toolMode !== 'add')) &&
                     !isLocked;
-                  const canSwitchToHarmonyInControl =
-                    isControlMode &&
-                    !allowHarmonyEditInControl &&
-                    !isLocked &&
-                    toolMode === 'select';
+                  const canSwitchToHarmonyInControl = false;
                   const chipStroke = isSel
                     ? '#991b1b'
                     : isHarmonyMode
@@ -6800,11 +6967,6 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                             onStartEditHarmony?.(h.id);
                           }}
                           onPointerDown={(e) => {
-                            if (canSwitchToHarmonyInControl) {
-                              e.stopPropagation();
-                              onSelectHeaderKindInControl?.('harmony', h.systemId, h.id);
-                              return;
-                            }
                             if (!interactive) return;
                             e.stopPropagation();
                             if (toolMode === 'erase') {

@@ -23,13 +23,11 @@ import type {
   VoiceNumber,
 } from '../types/omr.ts';
 import {
-  autoBeamFlaggedNotesByRules,
   deriveNoteType,
   getNoteheadStemX,
   getSystemGeometryAtX,
   getSystemVoiceCount,
   recomputeGuidedNoteheads,
-  reconcileBeamsAndNoteheads,
   staffPosToPitch,
   staffPosToY,
   voicesToLegacyVoice,
@@ -2242,24 +2240,38 @@ function detectBeamLevelForTip(
   const maxInk = Math.max(rightBox.ink, leftBox.ink);
 
   if (maxRatio >= 0.085 && maxInk >= 7) {
-    const checkX =
-      rightRatio >= leftRatio
-        ? stemX + Math.round(lineGap * 0.45)
-        : stemX - Math.round(lineGap * 0.45);
-    let transitions = 0;
-    if (checkX >= 0 && checkX < width) {
-      let inInk = false;
-      for (let y = Math.max(0, y0); y <= Math.min(height - 1, y1); y++) {
-        const val = noStaff[y * width + checkX] === 1;
-        if (val && !inInk) {
-          transitions++;
-          inInk = true;
-        } else if (!val) {
-          inInk = false;
+    const dirSign = rightRatio >= leftRatio ? 1 : -1;
+    const minRun = lineGap < 9 ? 1 : 2;
+    const maxDx = Math.max(4, Math.round(lineGap * 0.85));
+    let totalCols = 0;
+    let secCols = 0;
+    const yStart = Math.max(0, y0);
+    const yEnd = Math.min(height - 1, y1);
+    for (let dx = 2; dx <= maxDx; dx++) {
+      const checkX = stemX + dirSign * dx;
+      if (checkX < 0 || checkX >= width) continue;
+      totalCols++;
+      const runs: number[] = [];
+      let curRun = 0;
+      for (let y = yStart; y <= yEnd; y++) {
+        if (noStaff[y * width + checkX] === 1) {
+          curRun++;
+        } else if (curRun > 0) {
+          runs.push(curRun);
+          curRun = 0;
         }
       }
+      if (curRun > 0) runs.push(curRun);
+      const sigRuns = runs.filter((len) => len >= minRun);
+      const hasMergedDouble = sigRuns.some((len) => len >= Math.max(4, lineGap * 0.92));
+      if ((sigRuns.length >= 2 || hasMergedDouble) && maxRatio >= 0.22) {
+        secCols++;
+      }
     }
-    return transitions >= 2 && maxRatio >= 0.25 ? 2 : 1;
+    if (totalCols >= 3 && secCols >= Math.max(2, Math.ceil(totalCols * 0.55))) {
+      return 2;
+    }
+    return 1;
   }
   return 0;
 }
@@ -2293,7 +2305,8 @@ function hasVerticalStemInkBetween(
   height: number,
   stemX: number,
   y0: number,
-  y1: number
+  y1: number,
+  xTol = 1
 ): boolean {
   const ys = Math.max(0, Math.round(Math.min(y0, y1)));
   const ye = Math.min(height - 1, Math.round(Math.max(y0, y1)));
@@ -2302,7 +2315,7 @@ function hasVerticalStemInkBetween(
   let hits = 0;
   for (let y = ys; y <= ye; y++) {
     let found = false;
-    for (let dx = -1; dx <= 1; dx++) {
+    for (let dx = -xTol; dx <= xTol; dx++) {
       const xx = Math.round(stemX + dx);
       if (xx >= 0 && xx < width && noStaff[y * width + xx] === 1) {
         found = true;
@@ -2321,29 +2334,88 @@ function detectSecondaryBeamAtOffset(
   xCenter: number,
   beamSpineY: number,
   side: 'up' | 'down',
-  lineGap: number
+  lineGap: number,
+  noteY?: number,
+  opts?: {
+    primaryThickness?: number;
+    yAtX?: (x: number) => number;
+    leftLimitX?: number;
+    rightLimitX?: number;
+    allowLeft?: boolean;
+    allowRight?: boolean;
+  }
 ): 1 | 2 {
-  const y0 = side === 'up' ? Math.max(0, Math.floor(beamSpineY - 2)) : Math.max(0, Math.floor(beamSpineY - lineGap * 1.15));
-  const y1 =
-    side === 'up'
-      ? Math.min(height - 1, Math.ceil(beamSpineY + lineGap * 1.15))
-      : Math.min(height - 1, Math.ceil(beamSpineY + 2));
+  const pThick = opts?.primaryThickness ?? Math.max(2.5, lineGap * 0.38);
+  const outerPad = Math.max(2, Math.ceil(pThick * 0.75) + 1);
+  const minRun = lineGap < 9 ? 1 : 2;
+  const mergedThreshold = Math.max(pThick * 1.65, lineGap * 0.90);
+  const minGapFromStem = Math.max(2, Math.round(lineGap * 0.14));
+  const maxReach = lineGap * 0.85;
 
-  for (const offset of [-lineGap * 0.45, lineGap * 0.45]) {
-    const cx = Math.round(xCenter + offset);
-    if (cx < 0 || cx >= width) continue;
-    let transitions = 0;
-    let inInk = false;
-    for (let y = y0; y <= y1; y++) {
-      const val = noStaff[y * width + cx] === 1;
-      if (val && !inInk) {
-        transitions++;
-        inInk = true;
-      } else if (!val) {
-        inInk = false;
+  const evalWindow = (wx0: number, wx1: number): boolean => {
+    const startX = Math.max(0, Math.round(wx0));
+    const endX = Math.min(width - 1, Math.round(wx1));
+    const totalCols = endX - startX + 1;
+    if (totalCols < 3) return false;
+
+    let secCols = 0;
+    for (let cx = startX; cx <= endX; cx++) {
+      const spineY = opts?.yAtX ? opts.yAtX(cx) : beamSpineY;
+      const maxInward =
+        noteY !== undefined
+          ? Math.max(
+              Math.round(lineGap * 0.45),
+              Math.min(lineGap * 1.25, Math.abs(noteY - spineY) - lineGap * 0.65)
+            )
+          : lineGap * 1.15;
+      const y0 =
+        side === 'up'
+          ? Math.max(0, Math.floor(spineY - outerPad))
+          : Math.max(0, Math.floor(spineY - maxInward));
+      const y1 =
+        side === 'up'
+          ? Math.min(height - 1, Math.ceil(spineY + maxInward))
+          : Math.min(height - 1, Math.ceil(spineY + outerPad));
+
+      const runs: { yTop: number; yBot: number; len: number }[] = [];
+      let curStart = -1;
+      for (let y = y0; y <= y1; y++) {
+        if (noStaff[y * width + cx] === 1) {
+          if (curStart < 0) curStart = y;
+        } else if (curStart >= 0) {
+          runs.push({ yTop: curStart, yBot: y - 1, len: y - curStart });
+          curStart = -1;
+        }
+      }
+      if (curStart >= 0) {
+        runs.push({ yTop: curStart, yBot: y1, len: y1 - curStart + 1 });
+      }
+
+      const sigRuns = runs.filter((r) => r.len >= minRun);
+      const hasMergedDouble = sigRuns.some((r) => r.len >= mergedThreshold);
+      const hasSeparatedSecondary =
+        sigRuns.length >= 2 &&
+        sigRuns.some((r) => {
+          const midY = (r.yTop + r.yBot) / 2;
+          const inwardDist = side === 'up' ? midY - spineY : spineY - midY;
+          return inwardDist >= Math.max(2, pThick * 0.65) && inwardDist <= lineGap * 1.18;
+        });
+
+      if (hasMergedDouble || hasSeparatedSecondary) {
+        secCols++;
       }
     }
-    if (transitions >= 2) return 2;
+
+    return secCols >= Math.max(3, Math.ceil(totalCols * 0.55));
+  };
+
+  if (opts?.allowLeft !== false) {
+    const leftBound = Math.max(opts?.leftLimitX ?? xCenter - maxReach, xCenter - maxReach);
+    if (evalWindow(leftBound, xCenter - minGapFromStem)) return 2;
+  }
+  if (opts?.allowRight !== false) {
+    const rightBound = Math.min(opts?.rightLimitX ?? xCenter + maxReach, xCenter + maxReach);
+    if (evalWindow(xCenter + minGapFromStem, rightBound)) return 2;
   }
   return 1;
 }
@@ -2490,6 +2562,20 @@ export function detectGuidedStep4Stems(
     }
   >();
 
+  const minStemLenForLevel = (g: number, level: number) =>
+    Math.round(
+      g *
+        (level >= 4
+          ? 4.8
+          : level === 3
+            ? 4.2
+            : level === 2
+              ? 3.7
+              : level === 1
+                ? 3.2
+                : 2.8)
+    );
+
   const mutableNotes: GuidedNotehead[] = noteheads.map((nh) => {
     const sys = systems.find((s) => s.id === nh.systemId);
     if (!sys) return { ...nh };
@@ -2525,9 +2611,9 @@ export function detectGuidedStep4Stems(
           : 0;
       rawStemByNoteId.set(nh.id, { stem, upBeam, downBeam, lineGap: geom.lineGap });
       if (getSystemVoiceCount(sys) === 1) {
-        const upLen = Math.max(Math.round(geom.lineGap * 2.5), stem.stemLength);
+        const upLen = Math.max(minStemLenForLevel(geom.lineGap, upBeam), stem.stemLength);
         const downLen = Math.max(
-          Math.round(geom.lineGap * 2.5),
+          minStemLenForLevel(geom.lineGap, downBeam),
           stem.downStemLength ?? stem.stemLength
         );
         const chosenDir: 'up' | 'down' =
@@ -2562,10 +2648,10 @@ export function detectGuidedStep4Stems(
         ...nh,
         fill: detectedFill,
         stemDirection: 'both' as StemDirection,
-        stemLength: Math.max(Math.round(geom.lineGap * 2.5), stem.stemLength),
+        stemLength: Math.max(minStemLenForLevel(geom.lineGap, upBeam), stem.stemLength),
         beamLevel: upBeam,
         downStemLength: Math.max(
-          Math.round(geom.lineGap * 2.5),
+          minStemLenForLevel(geom.lineGap, downBeam),
           stem.downStemLength ?? stem.stemLength
         ),
         downBeamLevel: downBeam,
@@ -2600,7 +2686,9 @@ export function detectGuidedStep4Stems(
       fill: detectedFill,
       stemDirection: stem.direction,
       stemLength:
-        stem.direction === 'none' ? 0 : Math.max(Math.round(geom.lineGap * 2.5), stem.stemLength),
+        stem.direction === 'none'
+          ? 0
+          : Math.max(minStemLenForLevel(geom.lineGap, beamLevel), stem.stemLength),
       beamLevel,
       downStemLength: undefined,
       downBeamLevel: undefined,
@@ -2772,6 +2860,7 @@ export function detectGuidedStep4Stems(
 
   // Detect connected multi-note beams and align stem directions, lengths, and durations
   const detectedBeams: GuidedBeam[] = [];
+  const beamThicknessById = new Map<string, number>();
   for (const sys of systems) {
     const startGeom = getSystemGeometryAtX(sys, sys.leftX);
     const scanStart = Math.max(0, Math.round(sys.leftX + startGeom.lineGap * 2.5));
@@ -2783,38 +2872,84 @@ export function detectGuidedStep4Stems(
       const upGroup: GuidedNotehead[] = [];
       const downGroup: GuidedNotehead[] = [];
 
+      const matchesStemForBeam = (nh: GuidedNotehead, side: 'up' | 'down', g: number, beamY: number) => {
+        const expectedSx = getNoteheadStemX(nh, side, g);
+        const rawInfo = rawStemByNoteId.get(nh.id)?.stem;
+        const rawSx = side === 'up' ? rawInfo?.stemX : rawInfo?.downStemX ?? rawInfo?.stemX;
+        const sxCandidates =
+          rawSx !== undefined && Math.abs(rawSx - expectedSx) <= g * 0.65
+            ? [expectedSx, rawSx]
+            : [expectedSx];
+        return sxCandidates.some((sx) =>
+          side === 'up'
+            ? hasVerticalStemInkBetween(noStaff, width, height, sx, beamY + 2, nh.y - 2, 2) &&
+              !hasVerticalStemInkBetween(noStaff, width, height, sx, beamY - g * 1.95, beamY - g * 0.95, 1)
+            : hasVerticalStemInkBetween(noStaff, width, height, sx, nh.y + 2, beamY - 2, 2) &&
+              !hasVerticalStemInkBetween(noStaff, width, height, sx, beamY + g * 0.95, beamY + g * 1.95, 1)
+        );
+      };
+
       for (const nh of sysNotes) {
         const g = getSystemGeometryAtX(sys, nh.x).lineGap;
         if (nh.x < span.startX - g * 0.95 || nh.x > span.endX + g * 0.95) continue;
         const beamY = span.yAtX(nh.x);
         const dy = beamY - nh.y;
-        if (Math.abs(dy) < g * 1.1 || Math.abs(dy) > g * 6.5) continue;
+        if (Math.abs(dy) < g * 0.85 || Math.abs(dy) > g * 7.2) continue;
         const stackedDir = stackedVoiceDirection.get(nh.id);
 
         if (dy < 0) {
           if (stackedDir === 'down') continue;
-          const sx = getNoteheadStemX(nh, 'up', g);
-          if (
-            hasVerticalStemInkBetween(noStaff, width, height, sx, beamY + 2, nh.y - 2) &&
-            !hasVerticalStemInkBetween(noStaff, width, height, sx, beamY - g * 1.95, beamY - g * 0.95)
-          ) {
+          if (matchesStemForBeam(nh, 'up', g, beamY)) {
             upGroup.push(nh);
           }
         } else {
           if (stackedDir === 'up') continue;
-          const sx = getNoteheadStemX(nh, 'down', g);
-          if (
-            hasVerticalStemInkBetween(noStaff, width, height, sx, nh.y + 2, beamY - 2) &&
-            !hasVerticalStemInkBetween(noStaff, width, height, sx, beamY + g * 0.95, beamY + g * 1.95)
-          ) {
+          if (matchesStemForBeam(nh, 'down', g, beamY)) {
             downGroup.push(nh);
           }
         }
       }
 
+      const detectNoteBeamLevelAtSpine = (
+        sortedGroup: GuidedNotehead[],
+        idx: number,
+        side: 'up' | 'down',
+        yAtX: (x: number) => number,
+        primaryThickness: number
+      ): 1 | 2 => {
+        const nh = sortedGroup[idx];
+        const g = getSystemGeometryAtX(sys, nh.x).lineGap;
+        const sx = getNoteheadStemX(nh, side, g);
+        const prevNh = idx > 0 ? sortedGroup[idx - 1] : null;
+        const nextNh = idx < sortedGroup.length - 1 ? sortedGroup[idx + 1] : null;
+        const prevSx = prevNh
+          ? getNoteheadStemX(prevNh, side, getSystemGeometryAtX(sys, prevNh.x).lineGap)
+          : undefined;
+        const nextSx = nextNh
+          ? getNoteheadStemX(nextNh, side, getSystemGeometryAtX(sys, nextNh.x).lineGap)
+          : undefined;
+        return detectSecondaryBeamAtOffset(
+          noStaff,
+          width,
+          height,
+          sx,
+          yAtX(sx),
+          side,
+          g,
+          nh.y,
+          {
+            primaryThickness,
+            yAtX,
+            allowLeft: idx > 0,
+            allowRight: idx < sortedGroup.length - 1,
+            leftLimitX: prevSx !== undefined ? sx - (sx - prevSx) * 0.40 : undefined,
+            rightLimitX: nextSx !== undefined ? sx + (nextSx - sx) * 0.40 : undefined,
+          }
+        );
+      };
+
       const applyBeamGroup = (group: GuidedNotehead[], side: 'up' | 'down') => {
         if (group.length < 2) return;
-        // Deduplicate by column X (chord keeps outermost or processes all notes in chord)
         group.sort((a, b) => a.x - b.x);
         const first = group[0];
         const last = group[group.length - 1];
@@ -2827,27 +2962,6 @@ export function detectGuidedStep4Stems(
         const by0 = Math.round(span.yAtX(bx0));
         const by1 = Math.round(span.yAtX(bx1));
 
-        let groupMaxLevel: 1 | 2 = 1;
-        let secondaryHits = 0;
-        for (const nh of group) {
-          const g = getSystemGeometryAtX(sys, nh.x).lineGap;
-          const sx = getNoteheadStemX(nh, side, g);
-          const targetTipY = span.yAtX(sx);
-          const localLvl = detectSecondaryBeamAtOffset(
-            noStaff,
-            width,
-            height,
-            sx,
-            targetTipY,
-            side,
-            g
-          );
-          if (localLvl === 2) secondaryHits++;
-        }
-        if (secondaryHits >= 2 || (group.length === 2 && secondaryHits >= 1)) {
-          groupMaxLevel = 2;
-        }
-
         const groupIds = group.map((n) => n.id);
         const groupIdSet = new Set(groupIds);
         const existingBeam = detectedBeams.find((bm) => {
@@ -2857,8 +2971,8 @@ export function detectGuidedStep4Stems(
         });
 
         if (existingBeam) {
-          // Parallel secondary beam span for an already-detected beam group -> upgrade to 1/16 and keep outermost span
-          existingBeam.beamLevel = 2;
+          // Parallel secondary beam span for an already-detected beam group:
+          // keep outermost beam spine and evaluate each note's individual beamLevel (supports mixed durations like 1/8 + 1/16 + 1/8)
           const curMidY = (existingBeam.startY + existingBeam.endY) / 2;
           const newMidY = (by0 + by1) / 2;
           const isOuter = side === 'up' ? newMidY < curMidY : newMidY > curMidY;
@@ -2867,36 +2981,54 @@ export function detectGuidedStep4Stems(
             existingBeam.startY = by0;
             existingBeam.endX = bx1;
             existingBeam.endY = by1;
+            beamThicknessById.set(existingBeam.id, span.meanThickness);
           }
+          const primaryThickness = beamThicknessById.get(existingBeam.id) ?? span.meanThickness;
           const mergedIds = Array.from(new Set([...existingBeam.noteIds, ...groupIds]));
           existingBeam.noteIds = mergedIds;
+          const mergedNotes = sysNotes
+            .filter((n) => mergedIds.includes(n.id))
+            .sort((a, b) => a.x - b.x);
           const targetYFn = (x: number) => {
             const sp = Math.max(1, existingBeam.endX - existingBeam.startX);
             return existingBeam.startY + ((existingBeam.endY - existingBeam.startY) * (x - existingBeam.startX)) / sp;
           };
-          for (const nh of sysNotes) {
-            if (!mergedIds.includes(nh.id)) continue;
+          let anyTwo = false;
+          for (let i = 0; i < mergedNotes.length; i++) {
+            const nh = mergedNotes[i];
             const g = getSystemGeometryAtX(sys, nh.x).lineGap;
             const sx = getNoteheadStemX(nh, side, g);
-            const alignedLen = Math.max(Math.round(g * 2.0), Math.round(Math.abs(targetYFn(sx) - nh.y)));
+            const noteLvl = detectNoteBeamLevelAtSpine(
+              mergedNotes,
+              i,
+              side,
+              targetYFn,
+              primaryThickness
+            );
+            const alignedLen = Math.max(
+              minStemLenForLevel(g, noteLvl),
+              Math.round(Math.abs(targetYFn(sx) - nh.y))
+            );
+            if (noteLvl === 2) anyTwo = true;
             if (nh.stemDirection === 'both' && getSystemVoiceCount(sys) === 2) {
               if (side === 'up') {
                 nh.stemLength = alignedLen;
-                nh.beamLevel = 2;
+                nh.beamLevel = noteLvl;
               } else {
                 nh.downStemLength = alignedLen;
-                nh.downBeamLevel = 2;
+                nh.downBeamLevel = noteLvl;
               }
             } else {
               nh.stemDirection = side;
               nh.stemLength = alignedLen;
-              nh.beamLevel = 2;
+              nh.beamLevel = noteLvl;
               nh.downStemLength = undefined;
               nh.downBeamLevel = undefined;
             }
             nh.noteType = deriveNoteType(nh.fill, nh.stemDirection, nh.beamLevel);
             nh.durationBeats = noteTypeToBeats(nh.noteType, nh.dots);
           }
+          existingBeam.beamLevel = anyTwo ? 2 : 1;
           return;
         }
 
@@ -2908,6 +3040,7 @@ export function detectGuidedStep4Stems(
             )
         );
         if (unclaimedGroup.length < 2) return;
+        unclaimedGroup.sort((a, b) => a.x - b.x);
 
         const uFirst = unclaimedGroup[0];
         const uLast = unclaimedGroup[unclaimedGroup.length - 1];
@@ -2918,24 +3051,37 @@ export function detectGuidedStep4Stems(
         const uby0 = Math.round(span.yAtX(ubx0));
         const uby1 = Math.round(span.yAtX(ubx1));
 
-        for (const nh of unclaimedGroup) {
+        let groupMaxLevel: 1 | 2 = 1;
+        for (let i = 0; i < unclaimedGroup.length; i++) {
+          const nh = unclaimedGroup[i];
           const g = getSystemGeometryAtX(sys, nh.x).lineGap;
           const sx = getNoteheadStemX(nh, side, g);
           const targetTipY = span.yAtX(sx);
-          const alignedLen = Math.max(Math.round(g * 2.0), Math.round(Math.abs(targetTipY - nh.y)));
+          const noteLvl = detectNoteBeamLevelAtSpine(
+            unclaimedGroup,
+            i,
+            side,
+            span.yAtX,
+            span.meanThickness
+          );
+          const alignedLen = Math.max(
+            minStemLenForLevel(g, noteLvl),
+            Math.round(Math.abs(targetTipY - nh.y))
+          );
+          if (noteLvl === 2) groupMaxLevel = 2;
 
           if (nh.stemDirection === 'both' && getSystemVoiceCount(sys) === 2) {
             if (side === 'up') {
               nh.stemLength = alignedLen;
-              nh.beamLevel = groupMaxLevel;
+              nh.beamLevel = noteLvl;
             } else {
               nh.downStemLength = alignedLen;
-              nh.downBeamLevel = groupMaxLevel;
+              nh.downBeamLevel = noteLvl;
             }
           } else {
             nh.stemDirection = side;
             nh.stemLength = alignedLen;
-            nh.beamLevel = groupMaxLevel;
+            nh.beamLevel = noteLvl;
             nh.downStemLength = undefined;
             nh.downBeamLevel = undefined;
           }
@@ -2943,8 +3089,10 @@ export function detectGuidedStep4Stems(
           nh.durationBeats = noteTypeToBeats(nh.noteType, nh.dots);
         }
 
+        const newBeamId = `beam-${sys.id}-${detectedBeams.length + 1}`;
+        beamThicknessById.set(newBeamId, span.meanThickness);
         detectedBeams.push({
-          id: `beam-${sys.id}-${detectedBeams.length + 1}`,
+          id: newBeamId,
           systemId: sys.id,
           noteIds: unclaimedGroup.map((n) => n.id),
           stemSide: side,
@@ -2990,16 +3138,11 @@ export function detectGuidedStep4Stems(
     return { ...nh, voices, voice };
   });
 
-  const reconciled = reconcileBeamsAndNoteheads(resolvedNotes, detectedBeams, systems, [], 0);
-  return autoBeamFlaggedNotesByRules({
-    systems,
-    barlines,
-    noteheads: reconciled.noteheads,
-    beams: reconciled.beams,
-    rests: [],
-    clefs: [],
-    keyFifths: 0,
-  });
+  // Preserve per-note OMR durations/beamLevels (mixed 1/8 + 1/16, 3-note groups) without 4/4 auto-rebeam clobbering
+  return {
+    noteheads: recomputeGuidedNoteheads(resolvedNotes, systems, clefs, 0, keyBoxes),
+    beams: detectedBeams,
+  };
 }
 
 export function detectGuidedStep5Dots(
@@ -3899,6 +4042,19 @@ export function detectGuidedStep7Arcs(
 ): GuidedArc[] {
   const { bin, width, height } = session;
   const noStaff = removeStaffLinesForGuidedSystems(bin, width, height, systems);
+  const beamMask = new Uint8Array(width * height);
+  const rasterSpansBySys = new Map<string, RawDetectedBeamSpan[]>();
+  for (const sys of systems) {
+    const startGeom = getSystemGeometryAtX(sys, sys.leftX);
+    const scanStart = Math.max(0, Math.round(sys.leftX + startGeom.lineGap * 1.5));
+    const spans = extractGuidedSystemBeams(noStaff, beamMask, width, height, sys, scanStart, sys.rightX);
+    rasterSpansBySys.set(sys.id, spans);
+  }
+  const noBeamNoStaff = new Uint8Array(noStaff);
+  for (let i = 0; i < beamMask.length; i++) {
+    if (beamMask[i] === 1) noBeamNoStaff[i] = 0;
+  }
+
   const arcs: GuidedArc[] = [];
 
   for (const sys of systems) {
@@ -3909,9 +4065,10 @@ export function detectGuidedStep7Arcs(
       .filter((n) => n.systemId === sys.id)
       .sort((a, b) => a.x - b.x);
     const sysBeams = beams.filter((b) => b.systemId === sys.id);
+    const sysRasterSpans = rasterSpansBySys.get(sys.id) ?? [];
     if (sysNotes.length < 2) continue;
 
-    const isPolySys = isSystemPolyphonic(sys, sysNotes);
+    const isPolySys = getSystemVoiceCount(sys) === 2 && isSystemPolyphonic(sys, sysNotes);
     const beamByUpNoteId = new Map<string, GuidedBeam>();
     const beamByDownNoteId = new Map<string, GuidedBeam>();
     for (const bm of sysBeams) {
@@ -3921,7 +4078,20 @@ export function detectGuidedStep7Arcs(
       }
     }
 
-    // Mask out noteheads, stems, beams (sloped & tight), and barlines so slurs over/under beams remain unmasked
+    const hasStemForPlacement = (nh: GuidedNotehead, placement: ArcPlacement) =>
+      placement === 'above'
+        ? nh.stemDirection === 'up' || nh.stemDirection === 'both'
+        : nh.stemDirection === 'down' || nh.stemDirection === 'both';
+
+    const getBeamLevelForPlacement = (nh: GuidedNotehead, placement: ArcPlacement): number => {
+      if (placement === 'above') {
+        return nh.stemDirection === 'up' || nh.stemDirection === 'both' ? nh.beamLevel : 0;
+      }
+      if (nh.stemDirection === 'both') return nh.downBeamLevel ?? nh.beamLevel;
+      return nh.stemDirection === 'down' ? nh.beamLevel : 0;
+    };
+
+    // Mask out noteheads, stems, beams (from raster spans, metadata, and adjacent flagged stem tips), and barlines
     const exclusions: { x0: number; x1: number; y0: number; y1: number }[] = [];
     const beamExclusions: {
       minX: number;
@@ -3936,7 +4106,6 @@ export function detectGuidedStep7Arcs(
 
     for (const nh of sysNotes) {
       const g = getSystemGeometryAtX(sys, nh.x).lineGap;
-      const rx = Math.max(4.5, g * 0.54);
       exclusions.push({
         x0: nh.x - g * 0.72,
         x1: nh.x + g * (nh.dots > 0 ? 1.55 : 0.72),
@@ -3944,7 +4113,7 @@ export function detectGuidedStep7Arcs(
         y1: nh.y + g * 0.62,
       });
       if (nh.stemDirection === 'up' || nh.stemDirection === 'both') {
-        const sx = nh.x + rx * 0.9;
+        const sx = getNoteheadStemX(nh, 'up', g);
         exclusions.push({
           x0: sx - g * 0.22,
           x1: sx + g * 0.22,
@@ -3953,7 +4122,7 @@ export function detectGuidedStep7Arcs(
         });
       }
       if (nh.stemDirection === 'down' || nh.stemDirection === 'both') {
-        const sx = nh.x - rx * 0.9;
+        const sx = getNoteheadStemX(nh, 'down', g);
         const dLen = nh.stemDirection === 'both' ? (nh.downStemLength ?? nh.stemLength) : nh.stemLength;
         exclusions.push({
           x0: sx - g * 0.22,
@@ -3972,9 +4141,63 @@ export function detectGuidedStep7Arcs(
         endX: bm.endX,
         startY: bm.startY,
         endY: bm.endY,
-        padAbove: bm.stemSide === 'down' && bm.beamLevel === 2 ? g * 0.82 : g * 0.24,
-        padBelow: bm.stemSide === 'up' && bm.beamLevel === 2 ? g * 0.82 : g * 0.24,
+        padAbove: bm.stemSide === 'down' && bm.beamLevel >= 2 ? g * 0.85 : g * 0.26,
+        padBelow: bm.stemSide === 'up' && bm.beamLevel >= 2 ? g * 0.85 : g * 0.26,
       });
+    }
+    for (const span of sysRasterSpans) {
+      const g = getSystemGeometryAtX(sys, (span.startX + span.endX) / 2).lineGap;
+      const pad = Math.max(2.5, span.meanThickness * 0.72, g * 0.26);
+      beamExclusions.push({
+        minX: span.startX - g * 0.2,
+        maxX: span.endX + g * 0.2,
+        startX: span.startX,
+        endX: span.endX,
+        startY: span.startY,
+        endY: span.endY,
+        padAbove: pad,
+        padBelow: pad,
+      });
+    }
+    // Also mask stem-tip beam corridors between consecutive flagged notes (catches short/secondary beams even when session.beams is empty)
+    for (const side of ['up', 'down'] as const) {
+      const flagged = sysNotes.filter((n) =>
+        hasStemForPlacement(n, side === 'up' ? 'above' : 'below') &&
+        getBeamLevelForPlacement(n, side === 'up' ? 'above' : 'below') >= 1
+      );
+      for (let k = 0; k < flagged.length - 1; k++) {
+        const na = flagged[k];
+        const nb = flagged[k + 1];
+        const g = getSystemGeometryAtX(sys, (na.x + nb.x) / 2).lineGap;
+        if (nb.x - na.x > g * 6.5) continue;
+        if (sysBars.some((bar) => bar.x > na.x + 2 && bar.x < nb.x - 2)) continue;
+        const sa = getNoteheadStemX(na, side, getSystemGeometryAtX(sys, na.x).lineGap);
+        const sb = getNoteheadStemX(nb, side, getSystemGeometryAtX(sys, nb.x).lineGap);
+        const lenA =
+          side === 'down' && na.stemDirection === 'both'
+            ? (na.downStemLength ?? na.stemLength)
+            : na.stemLength;
+        const lenB =
+          side === 'down' && nb.stemDirection === 'both'
+            ? (nb.downStemLength ?? nb.stemLength)
+            : nb.stemLength;
+        const tipYa = side === 'up' ? na.y - lenA : na.y + lenA;
+        const tipYb = side === 'up' ? nb.y - lenB : nb.y + lenB;
+        const maxLvl = Math.max(
+          getBeamLevelForPlacement(na, side === 'up' ? 'above' : 'below'),
+          getBeamLevelForPlacement(nb, side === 'up' ? 'above' : 'below')
+        );
+        beamExclusions.push({
+          minX: Math.min(sa, sb) - g * 0.18,
+          maxX: Math.max(sa, sb) + g * 0.18,
+          startX: sa,
+          endX: sb,
+          startY: tipYa,
+          endY: tipYb,
+          padAbove: side === 'down' && maxLvl >= 2 ? g * 0.85 : g * 0.25,
+          padBelow: side === 'up' && maxLvl >= 2 ? g * 0.85 : g * 0.25,
+        });
+      }
     }
     for (const bar of sysBars) {
       const g = getSystemGeometryAtX(sys, bar.x).lineGap;
@@ -3987,6 +4210,11 @@ export function detectGuidedStep7Arcs(
     }
 
     const isMasked = (x: number, y: number) => {
+      const ix = Math.round(x);
+      const iy = Math.round(y);
+      if (ix >= 0 && ix < width && iy >= 0 && iy < height && beamMask[iy * width + ix] === 1) {
+        return true;
+      }
       if (exclusions.some((ex) => x >= ex.x0 && x <= ex.x1 && y >= ex.y0 && y <= ex.y1)) {
         return true;
       }
@@ -4009,10 +4237,9 @@ export function detectGuidedStep7Arcs(
       edge: 'start' | 'end'
     ): { x: number; y: number; hasOuterFeature: boolean } => {
       const dir = placement === 'above' ? -1 : 1;
-      const rx = Math.max(4.5, gNh * 0.54);
       const bmRef = placement === 'above' ? beamByUpNoteId.get(nh.id) : beamByDownNoteId.get(nh.id);
       if (bmRef) {
-        const sx = placement === 'above' ? nh.x + rx * 0.9 : nh.x - rx * 0.9;
+        const sx = getNoteheadStemX(nh, placement === 'above' ? 'up' : 'down', gNh);
         const sp = bmRef.endX - bmRef.startX;
         const t = Math.abs(sp) > 1 ? (sx - bmRef.startX) / sp : 0;
         const by = bmRef.startY + (bmRef.endY - bmRef.startY) * t;
@@ -4026,7 +4253,7 @@ export function detectGuidedStep7Arcs(
         };
       }
       if (placement === 'above' && (nh.stemDirection === 'up' || nh.stemDirection === 'both')) {
-        const sx = nh.x + rx * 0.9;
+        const sx = getNoteheadStemX(nh, 'up', gNh);
         return {
           x: sx + (edge === 'start' ? 1 : -1),
           y: nh.y - nh.stemLength - gNh * 0.24,
@@ -4034,7 +4261,7 @@ export function detectGuidedStep7Arcs(
         };
       }
       if (placement === 'below' && (nh.stemDirection === 'down' || nh.stemDirection === 'both')) {
-        const sx = nh.x - rx * 0.9;
+        const sx = getNoteheadStemX(nh, 'down', gNh);
         const dLen =
           nh.stemDirection === 'both' ? (nh.downStemLength ?? nh.stemLength) : nh.stemLength;
         return {
@@ -4100,9 +4327,16 @@ export function detectGuidedStep7Arcs(
               bm.noteIds.includes(a.id) &&
               bm.noteIds.includes(b.id)
           );
+          const sameMeasureFlaggedPair =
+            barsBetween === 0 &&
+            dx <= gA * 9.0 &&
+            hasStemForPlacement(a, placement) &&
+            hasStemForPlacement(b, placement) &&
+            getBeamLevelForPlacement(a, placement) >= 1 &&
+            getBeamLevelForPlacement(b, placement) >= 1;
 
           const anchorModes: { x0: number; y0: number; x1: number; y1: number }[] = [];
-          if (!sharedSameSideBeam) {
+          if (!sharedSameSideBeam && !sameMeasureFlaggedPair) {
             anchorModes.push({
               x0: a.x + gA * 0.25,
               y0: a.y + dir * gA * 0.65,
@@ -4135,6 +4369,7 @@ export function detectGuidedStep7Arcs(
               let inkHits = 0;
               let flatChordHits = 0;
               let apexHit = false;
+              const hitPoints: { t: number; x: number; y: number }[] = [];
 
               for (let s = 1; s < samples; s++) {
                 const t = s / samples;
@@ -4147,30 +4382,48 @@ export function detectGuidedStep7Arcs(
 
                 validSamples++;
                 let hit = false;
+                let bestDy = 0;
                 const iy = Math.round(py);
                 const ix = Math.round(px);
-                for (let dy = -2; dy <= 2; dy++) {
+                for (const dy of [0, -1, 1, -2, 2]) {
                   const yy = iy + dy;
-                  if (yy >= 0 && yy < height && noStaff[yy * width + ix] === 1) {
+                  if (yy >= 0 && yy < height && noBeamNoStaff[yy * width + ix] === 1) {
                     hit = true;
+                    bestDy = yy;
                     break;
                   }
                 }
                 if (hit) {
                   inkHits++;
+                  hitPoints.push({ t, x: ix, y: bestDy });
                   if (t >= 0.38 && t <= 0.62) apexHit = true;
                 }
 
                 const fy = anc.y0 + (anc.y1 - anc.y0) * t;
                 if (!isMasked(px, fy)) {
                   const fiy = Math.round(fy);
-                  if (fiy >= 0 && fiy < height && noStaff[fiy * width + ix] === 1) {
+                  if (fiy >= 0 && fiy < height && noBeamNoStaff[fiy * width + ix] === 1) {
                     flatChordHits++;
                   }
                 }
               }
 
-              if (validSamples < 8 || !apexHit) continue;
+              if (validSamples < 8 || !apexHit || hitPoints.length < 5) continue;
+
+              // Reject straight lines (e.g. unmasked beam fragments) by requiring true outward bow relative to the outer ink hits
+              const firstHit = hitPoints[0];
+              const lastHit = hitPoints[hitPoints.length - 1];
+              const hitSpanX = lastHit.x - firstHit.x;
+              const midHits = hitPoints.filter((hp) => hp.t >= 0.36 && hp.t <= 0.64);
+              if (hitSpanX < gMid * 0.6 || midHits.length === 0) continue;
+              let bowSum = 0;
+              for (const mh of midHits) {
+                const lineY = firstHit.y + ((lastHit.y - firstHit.y) * (mh.x - firstHit.x)) / hitSpanX;
+                bowSum += (mh.y - lineY) * dir;
+              }
+              const avgOutwardBow = bowSum / midHits.length;
+              if (avgOutwardBow < Math.max(1.25, gMid * 0.11)) continue;
+
               const curveRatio = inkHits / validSamples;
               const flatRatio = flatChordHits / validSamples;
               if (curveRatio >= 0.56 && curveRatio > flatRatio + 0.22) {

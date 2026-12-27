@@ -166,6 +166,8 @@ function groupSystemsForDisplay<T extends GuidedStaffSystem>(
 export interface GroupedStaffListProps<T extends GuidedStaffSystem> {
   systems: T[];
   className?: string;
+  showAccoladeLabels?: boolean;
+  accoladeCountsByIndex?: Map<number, number>;
   renderRow: (sys: T, indexInAll: number) => React.ReactNode;
 }
 
@@ -176,6 +178,8 @@ export interface GroupedStaffListProps<T extends GuidedStaffSystem> {
 export function GroupedStaffList<T extends GuidedStaffSystem>({
   systems,
   className = 'space-y-1.5 max-h-60 overflow-y-auto pr-0.5',
+  showAccoladeLabels = false,
+  accoladeCountsByIndex,
   renderRow,
 }: GroupedStaffListProps<T>) {
   const indexById = new Map<string, number>();
@@ -187,6 +191,8 @@ export function GroupedStaffList<T extends GuidedStaffSystem>({
       {groups.map((grp) => {
         const hasMultipleSubgroups = grp.subgroups.length > 1 && grp.systems.length >= 2;
         const showAnyGutter = hasMultipleSubgroups || grp.subgroups.some((sg) => sg.kind !== 'single');
+        const totalInAccolade = accoladeCountsByIndex?.get(grp.accoladeIndex) ?? grp.systems.length;
+        const accLabel = totalInAccolade >= 2 ? `A${grp.accoladeIndex}` : `Z${grp.accoladeIndex}`;
 
         const body = (
           <div className="flex-1 min-w-0 space-y-1">
@@ -217,16 +223,38 @@ export function GroupedStaffList<T extends GuidedStaffSystem>({
           </div>
         );
 
-        if (hasMultipleSubgroups) {
+        const groupedContent = hasMultipleSubgroups ? (
+          <div className="flex-1 min-w-0 flex items-stretch gap-0.5">
+            <StaffGroupBraceGutter type="accolade" colorClassName="bg-slate-300" />
+            {body}
+          </div>
+        ) : (
+          body
+        );
+
+        if (showAccoladeLabels) {
           return (
-            <div key={grp.key} className="flex items-stretch gap-0.5">
-              <StaffGroupBraceGutter type="accolade" colorClassName="bg-slate-300" />
-              {body}
+            <div key={grp.key} className="flex items-stretch gap-1">
+              <span className="font-mono text-[11px] font-semibold text-slate-700 shrink-0 tabular-nums self-center min-w-[1.45rem]">
+                {accLabel}
+              </span>
+              {groupedContent}
             </div>
           );
         }
 
-        return <div key={grp.key}>{body}</div>;
+        return (
+          <div key={grp.key} className={hasMultipleSubgroups ? 'flex items-stretch gap-0.5' : undefined}>
+            {hasMultipleSubgroups ? (
+              <>
+                <StaffGroupBraceGutter type="accolade" colorClassName="bg-slate-300" />
+                {body}
+              </>
+            ) : (
+              body
+            )}
+          </div>
+        );
       })}
     </div>
   );

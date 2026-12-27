@@ -294,8 +294,8 @@ const STEPS_META_I18N: Record<UiLanguage, StepMetaItem[]> = {
     },
     {
       id: 8,
-      short: 'Notenwert',
-      title: 'Schritt 8: Notenwert & Punktierungen',
+      short: 'Notenwerte',
+      title: 'Schritt 8: Notenwerte & Punktierungen',
       subtitle:
         'Prüfe Füllung, Notenwert (1/1–1/64), Punktierungen, Notenbalken und Stimmen (1–4) gemeinsam. So werden gestapelte Punkte bei zweistimmigen Noten in Schritt 9 nicht als Pausen fehlinterpretiert.',
     },
