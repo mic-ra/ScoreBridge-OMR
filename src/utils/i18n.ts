@@ -463,6 +463,7 @@ export interface WorkbenchStrings {
   zoomOut: string;
   zoomReset100: string;
   zoomIn: string;
+  zoomBox: string;
   zoomResetFitTitle: string;
   zoomResetFitAria: string;
   toolSelectAria: string;
@@ -548,16 +549,19 @@ export interface WorkbenchStrings {
   confirmStartPage: (page: number) => string;
   // Full auto-detection
   autoDetectButton: string;
-  autoDetectButtonTitle: string;
+  autoDetectButtonShort: string;
+  autoDetectButtonTitle: (targetStep: WorkflowStepId, startStep?: WorkflowStepId) => string;
+  autoDetectTargetLabel: string;
   autoDetectModalTitle: string;
-  autoDetectModalSubtitle: string;
+  autoDetectModalSubtitle: (targetStep: WorkflowStepId, startStep?: WorkflowStepId) => string;
   autoDetectProgressLabel: (done: number, total: number) => string;
   autoDetectCancelling: string;
   autoDetectCancel: string;
   autoDetectClose: string;
   autoDetectOpenLastStep: (step: number) => string;
-  autoDetectDone: string;
+  autoDetectDone: (targetStep: WorkflowStepId) => string;
   autoDetectChordWarning: (msg: string) => string;
+  autoDetectLyricsWarning: (msg: string) => string;
   autoDetectFailedAt: (step: number, msg: string) => string;
   autoDetectCancelledMsg: string;
   // Next-page upload & append mode
@@ -612,7 +616,7 @@ const WORKBENCH_STRINGS: Record<UiLanguage, WorkbenchStrings> = {
     pdfRasterError: 'Local PDF page rendering failed.',
     unsupportedFileError: 'Supported formats: PNG, JPG, WEBP, and PDF files.',
     canvasDragHint: 'Drag image area',
-    undoTitle: 'Undo (Ctrl+Z)',
+    undoTitle: 'Undo',
     undoAria: 'Undo',
     redoTitle: 'Redo (Ctrl+Y / Ctrl+Shift+Z)',
     redoAria: 'Redo',
@@ -621,9 +625,10 @@ const WORKBENCH_STRINGS: Record<UiLanguage, WorkbenchStrings> = {
     fitPage: 'Fit whole page',
     fitWidth: 'Fit to width',
     fitHeight: 'Fit to height',
-    zoomOut: 'Zoom out',
+    zoomOut: 'Zoom out (Ctrl + -)',
     zoomReset100: 'Actual size (100%)',
-    zoomIn: 'Zoom in',
+    zoomIn: 'Zoom in (Ctrl + +)',
+    zoomBox: 'Zoom area (Ctrl + Z)',
     zoomResetFitTitle: 'Reset zoom (fit page)',
     zoomResetFitAria: 'Reset zoom',
     toolSelectAria: 'Tool selection',
@@ -710,16 +715,37 @@ const WORKBENCH_STRINGS: Record<UiLanguage, WorkbenchStrings> = {
     openPage: (p) => `Open page ${p}`,
     confirmStartPage: (p) => `Confirm page ${p} & start Step 2`,
     autoDetectButton: 'Full auto-detection',
-    autoDetectButtonTitle: 'Automatically run Steps 1–12 and open Step 13 for verification',
+    autoDetectButtonShort: 'Auto',
+    autoDetectButtonTitle: (targetStep, startStep = 1) =>
+      startStep > 1
+        ? startStep === targetStep
+          ? `Automatically run Step ${targetStep} and open it`
+          : `Automatically run Steps ${startStep}–${targetStep} and open Step ${targetStep}`
+        : targetStep === 13
+          ? 'Automatically run Steps 1–12 and open Step 13 for verification'
+          : targetStep === 1
+            ? 'Initialize Step 1 only'
+            : `Automatically run through Step ${targetStep} and open it`,
+    autoDetectTargetLabel: 'Run auto-detection until step',
     autoDetectModalTitle: 'Full Automatic Detection',
-    autoDetectModalSubtitle: 'Running Steps 1–12 locally. When finished, you will land directly in Step 13.',
+    autoDetectModalSubtitle: (targetStep, startStep = 1) =>
+      startStep > 1
+        ? startStep === targetStep
+          ? `Running Step ${targetStep} locally. When finished, Step ${targetStep} will open.`
+          : `Running Steps ${startStep}–${targetStep} locally. When finished, Step ${targetStep} will open.`
+        : targetStep === 13
+          ? 'Running Steps 1–12 locally. When finished, you will land directly in Step 13.'
+          : targetStep === 1
+            ? 'Initializing Step 1 locally.'
+            : `Running locally up to Step ${targetStep}. When finished, Step ${targetStep} will open.`,
     autoDetectProgressLabel: (done, total) => `${done} / ${total} steps completed`,
     autoDetectCancelling: 'Cancelling…',
     autoDetectCancel: 'Cancel',
     autoDetectClose: 'Close',
     autoDetectOpenLastStep: (s) => `Open Step ${s}`,
-    autoDetectDone: 'Complete — opening Step 13…',
+    autoDetectDone: (targetStep) => `Complete — opening Step ${targetStep}…`,
     autoDetectChordWarning: (msg) => `Chord OCR skipped: ${msg}`,
+    autoDetectLyricsWarning: (msg) => `Lyrics OCR skipped: ${msg}`,
     autoDetectFailedAt: (s, msg) => `Stopped at Step ${s}: ${msg}`,
     autoDetectCancelledMsg: 'Auto-detection cancelled. Completed steps have been kept.',
     nextPageSingleDesc:
@@ -772,7 +798,7 @@ const WORKBENCH_STRINGS: Record<UiLanguage, WorkbenchStrings> = {
     pdfRasterError: 'Lokale PDF-Seitenrasterung fehlgeschlagen.',
     unsupportedFileError: 'Unterstützt werden PNG, JPG, WEBP und PDF-Dateien.',
     canvasDragHint: 'Bildausschnitt ziehen',
-    undoTitle: 'Rückgängig (Strg+Z)',
+    undoTitle: 'Rückgängig',
     undoAria: 'Rückgängig',
     redoTitle: 'Wiederholen (Strg+Y / Strg+Umschalt+Z)',
     redoAria: 'Wiederholen',
@@ -781,9 +807,10 @@ const WORKBENCH_STRINGS: Record<UiLanguage, WorkbenchStrings> = {
     fitPage: 'Ganze Seite anzeigen',
     fitWidth: 'Auf Seitenbreite anpassen',
     fitHeight: 'Auf Seitenhöhe anpassen',
-    zoomOut: 'Verkleinern',
+    zoomOut: 'Verkleinern (Strg + -)',
     zoomReset100: 'Originalgröße (100%)',
-    zoomIn: 'Vergrößern',
+    zoomIn: 'Vergrößern (Strg + +)',
+    zoomBox: 'Bereich zoomen (Strg + Z)',
     zoomResetFitTitle: 'Zoom zurücksetzen (Ganze Seite)',
     zoomResetFitAria: 'Zoom zurücksetzen',
     toolSelectAria: 'Werkzeugauswahl',
@@ -872,17 +899,37 @@ const WORKBENCH_STRINGS: Record<UiLanguage, WorkbenchStrings> = {
     openPage: (p) => `Seite ${p} öffnen`,
     confirmStartPage: (p) => `Seite ${p} bestätigen & ab Schritt 2 starten`,
     autoDetectButton: 'Vollautomatische Erkennung',
-    autoDetectButtonTitle: 'Schritte 1–12 automatisch durchlaufen und direkt in Schritt 13 landen',
+    autoDetectButtonShort: 'Auto',
+    autoDetectButtonTitle: (targetStep, startStep = 1) =>
+      startStep > 1
+        ? startStep === targetStep
+          ? `Schritt ${targetStep} automatisch ausführen und öffnen`
+          : `Schritte ${startStep}–${targetStep} automatisch durchlaufen und Schritt ${targetStep} öffnen`
+        : targetStep === 13
+          ? 'Schritte 1–12 automatisch durchlaufen und direkt in Schritt 13 landen'
+          : targetStep === 1
+            ? 'Nur Schritt 1 initialisieren'
+            : `Automatisch bis Schritt ${targetStep} durchlaufen und dort öffnen`,
+    autoDetectTargetLabel: 'Automatische Erkennung bis Schritt',
     autoDetectModalTitle: 'Vollautomatische Erkennung',
-    autoDetectModalSubtitle:
-      'Schritte 1–12 werden lokal nacheinander durchlaufen. Danach öffnet sich direkt Schritt 13.',
+    autoDetectModalSubtitle: (targetStep, startStep = 1) =>
+      startStep > 1
+        ? startStep === targetStep
+          ? `Schritt ${targetStep} wird lokal ausgeführt. Danach öffnet sich direkt Schritt ${targetStep}.`
+          : `Schritte ${startStep}–${targetStep} werden lokal durchlaufen. Danach öffnet sich direkt Schritt ${targetStep}.`
+        : targetStep === 13
+          ? 'Schritte 1–12 werden lokal nacheinander durchlaufen. Danach öffnet sich direkt Schritt 13.'
+          : targetStep === 1
+            ? 'Schritt 1 wird lokal initialisiert.'
+            : `Läuft lokal bis Schritt ${targetStep}. Danach öffnet sich direkt Schritt ${targetStep}.`,
     autoDetectProgressLabel: (done, total) => `${done} / ${total} Schritte abgeschlossen`,
     autoDetectCancelling: 'Bricht ab…',
     autoDetectCancel: 'Abbrechen',
     autoDetectClose: 'Schließen',
     autoDetectOpenLastStep: (s) => `Zu Schritt ${s}`,
-    autoDetectDone: 'Fertig — öffne Schritt 13…',
+    autoDetectDone: (targetStep) => `Fertig — öffne Schritt ${targetStep}…`,
     autoDetectChordWarning: (msg) => `Akkord-OCR übersprungen: ${msg}`,
+    autoDetectLyricsWarning: (msg) => `Liedtext-OCR übersprungen: ${msg}`,
     autoDetectFailedAt: (s, msg) => `Bei Schritt ${s} abgebrochen: ${msg}`,
     autoDetectCancelledMsg:
       'Automatische Erkennung abgebrochen. Bereits abgeschlossene Schritte bleiben erhalten.',

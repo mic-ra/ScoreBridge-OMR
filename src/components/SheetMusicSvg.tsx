@@ -183,8 +183,9 @@ export const SheetMusicSvg: React.FC<SheetMusicSvgProps> = ({
     0
   );
 
-  // Precompute bracket runs `[` and grand-staff runs `{` on renderStaves
+  // Precompute bracket runs `[`, system runs `|`, and grand-staff runs `{` on renderStaves
   const bracketRuns: Array<{ startIdx: number; endIdx: number }> = [];
+  const systemRuns: Array<{ startIdx: number; endIdx: number }> = [];
   if (isMultiStaff) {
     let runStart = -1;
     renderStaves.forEach((rs, idx) => {
@@ -199,6 +200,21 @@ export const SheetMusicSvg: React.FC<SheetMusicSvgProps> = ({
     });
     if (runStart !== -1 && renderStaves.length - 1 > runStart) {
       bracketRuns.push({ startIdx: runStart, endIdx: renderStaves.length - 1 });
+    }
+
+    let sysStart = -1;
+    renderStaves.forEach((rs, idx) => {
+      if (rs.staffGroupType === 'system') {
+        if (sysStart === -1) sysStart = idx;
+      } else {
+        if (sysStart !== -1 && idx - 1 > sysStart) {
+          systemRuns.push({ startIdx: sysStart, endIdx: idx - 1 });
+        }
+        sysStart = -1;
+      }
+    });
+    if (sysStart !== -1 && renderStaves.length - 1 > sysStart) {
+      systemRuns.push({ startIdx: sysStart, endIdx: renderStaves.length - 1 });
     }
   }
 
@@ -339,6 +355,17 @@ export const SheetMusicSvg: React.FC<SheetMusicSvgProps> = ({
                             y1={getStaveTop(br.startIdx)}
                             x2={bx}
                             y2={getStaveTop(br.endIdx) + staveHeight}
+                            stroke="#0f172a"
+                            strokeWidth={sw}
+                          />
+                        ))}
+                        {systemRuns.map((sr, sIdx) => (
+                          <line
+                            key={`gsy-${sIdx}`}
+                            x1={bx}
+                            y1={getStaveTop(sr.startIdx)}
+                            x2={bx}
+                            y2={getStaveTop(sr.endIdx) + staveHeight}
                             stroke="#0f172a"
                             strokeWidth={sw}
                           />

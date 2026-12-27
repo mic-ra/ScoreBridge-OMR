@@ -17,6 +17,7 @@ import {
   Plus,
   Eraser,
   Trash2,
+  ScanSearch,
 } from 'lucide-react';
 import type {
   ArcKind,
@@ -26,9 +27,11 @@ import type {
   GuidedArc,
   GuidedBarline,
   GuidedBeam,
+  GuidedBeamSpan,
   GuidedClefItem,
   GuidedHarmonyItem,
   GuidedKeySignatureBox,
+  GuidedLedgerLine,
   GuidedLyricItem,
   GuidedNotehead,
   GuidedRest,
@@ -66,7 +69,7 @@ import {
   yToStaffPos,
 } from '../utils/guidedScoreBuilder.ts';
 
-export type OverlayToolMode = 'select' | 'pan' | 'add' | 'erase';
+export type OverlayToolMode = 'select' | 'pan' | 'add' | 'erase' | 'zoom';
 export type CanvasZoomMode = 'fit-page' | 'fit-width' | 'fit-height' | 'custom';
 export type ControlInputMode =
   | 'note'
@@ -168,6 +171,13 @@ interface GuidedOverlayCanvasProps {
   systems: GuidedStaffSystem[];
   barlines: GuidedBarline[];
   noteheads: GuidedNotehead[];
+  ledgerLines?: GuidedLedgerLine[];
+  showLedgerLines?: boolean;
+  beamSpans?: GuidedBeamSpan[];
+  showBeamSpans?: boolean;
+  eraseTargetOverlay?: 'none' | 'ledger' | 'beam';
+  onEraseLedgerLine?: (id: string) => void;
+  onEraseBeamSpan?: (id: string) => void;
   beams?: GuidedBeam[];
   rests: GuidedRest[];
   arcs?: GuidedArc[];
@@ -464,6 +474,17 @@ type DragTarget =
       ctrlKey: boolean;
       didMove: boolean;
       pointerId: number;
+    }
+  | {
+      kind: 'zoom-box';
+      startX: number;
+      startY: number;
+      startClientX: number;
+      startClientY: number;
+      currX: number;
+      currY: number;
+      didMove: boolean;
+      pointerId: number;
     };
 
 interface MarqueeRect {
@@ -585,6 +606,13 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
   systems,
   barlines,
   noteheads,
+  ledgerLines = [],
+  showLedgerLines = false,
+  beamSpans = [],
+  showBeamSpans = false,
+  eraseTargetOverlay = 'none',
+  onEraseLedgerLine,
+  onEraseBeamSpan,
   beams = [],
   rests,
   arcs = [],
@@ -1081,6 +1109,30 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
   const clampedZoomRef = useRef(clampedZoom);
   clampedZoomRef.current = clampedZoom;
 
+  const prevToolModeRef = useRef<OverlayToolMode>('select');
+  useEffect(() => {
+    if (toolMode !== 'zoom') {
+      prevToolModeRef.current = toolMode;
+    }
+  }, [toolMode]);
+
+  const pendingZoomCenterRef = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    const target = pendingZoomCenterRef.current;
+    if (!target) return;
+    const vp = viewportRef.current;
+    const box = canvasBoxRef.current;
+    if (!vp || !box) return;
+    pendingZoomCenterRef.current = null;
+    const px = box.offsetLeft + target.x * clampedZoom;
+    const py = box.offsetTop + target.y * clampedZoom;
+    vp.scrollTo({
+      left: Math.max(0, px - vp.clientWidth / 2),
+      top: Math.max(0, py - vp.clientHeight / 2),
+      behavior: 'auto',
+    });
+  }, [displayWidth, displayHeight, clampedZoom]);
+
   useEffect(() => {
     if (!focusTarget) return;
     const vp = viewportRef.current;
@@ -1118,6 +1170,26 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
     };
     vp.addEventListener('wheel', onWheel, { passive: false });
     return () => vp.removeEventListener('wheel', onWheel);
+  }, []);
+
+  useEffect(() => {
+    const onZoomKeyDown = (e: KeyboardEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        return;
+      }
+      if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') {
+        e.preventDefault();
+        adjustZoomBy(1.15, clampedZoomRef.current);
+      } else if (e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract') {
+        e.preventDefault();
+        adjustZoomBy(1 / 1.15, clampedZoomRef.current);
+      }
+    };
+    window.addEventListener('keydown', onZoomKeyDown);
+    return () => window.removeEventListener('keydown', onZoomKeyDown);
   }, []);
 
   const handleViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1659,6 +1731,24 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
   };
 
   const handleSvgPointerDownCapture = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (toolMode === 'zoom' && e.button === 0) {
+      const pt = clientToImageCoords(e.clientX, e.clientY);
+      e.stopPropagation();
+      e.preventDefault();
+      svgRef.current?.setPointerCapture(e.pointerId);
+      setDrag({
+        kind: 'zoom-box',
+        startX: pt.x,
+        startY: pt.y,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        currX: pt.x,
+        currY: pt.y,
+        didMove: false,
+        pointerId: e.pointerId,
+      });
+      return;
+    }
     if (
       isLocked ||
       toolMode === 'pan' ||
@@ -1813,7 +1903,17 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
     if (toolMode === 'add' && !isLocked) {
       setHoverPt(pt);
     }
-    if (!drag || isLocked) return;
+    if (!drag) return;
+
+    if (drag.kind === 'zoom-box') {
+      const moved =
+        drag.didMove ||
+        Math.hypot(e.clientX - drag.startClientX, e.clientY - drag.startClientY) >= 5;
+      setDrag({ ...drag, currX: pt.x, currY: pt.y, didMove: moved });
+      return;
+    }
+
+    if (isLocked) return;
 
     if (drag.kind === 'marquee') {
       const moved =
@@ -2615,6 +2715,37 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
   };
 
   const handlePointerUp = () => {
+    if (drag?.kind === 'zoom-box') {
+      if (svgRef.current && svgRef.current.hasPointerCapture(drag.pointerId)) {
+        svgRef.current.releasePointerCapture(drag.pointerId);
+      }
+      suppressNextClickRef.current = true;
+      window.setTimeout(() => {
+        suppressNextClickRef.current = false;
+      }, 0);
+      const vp = viewportRef.current;
+      if (drag.didMove && vp) {
+        const minX = Math.min(drag.startX, drag.currX);
+        const minY = Math.min(drag.startY, drag.currY);
+        const boxW = Math.max(8, Math.abs(drag.currX - drag.startX));
+        const boxH = Math.max(8, Math.abs(drag.currY - drag.startY));
+        const targetZoom = Math.max(
+          0.15,
+          Math.min(4.0, Math.min((vp.clientWidth - 24) / boxW, (vp.clientHeight - 24) / boxH))
+        );
+        pendingZoomCenterRef.current = { x: minX + boxW / 2, y: minY + boxH / 2 };
+        setZoomMode('custom');
+        setCustomZoom(Number(targetZoom.toFixed(3)));
+      } else {
+        const next = Math.max(0.15, Math.min(4.0, Number((clampedZoomRef.current * 1.35).toFixed(3))));
+        pendingZoomCenterRef.current = { x: drag.startX, y: drag.startY };
+        setZoomMode('custom');
+        setCustomZoom(next);
+      }
+      setDrag(null);
+      onChangeToolMode(prevToolModeRef.current === 'zoom' ? 'select' : prevToolModeRef.current);
+      return;
+    }
     if (drag?.kind === 'marquee') {
       if (svgRef.current && svgRef.current.hasPointerCapture(drag.pointerId)) {
         svgRef.current.releasePointerCapture(drag.pointerId);
@@ -3089,6 +3220,28 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
             </button>
             <button
               type="button"
+              onClick={() =>
+                onChangeToolMode(
+                  toolMode === 'zoom'
+                    ? prevToolModeRef.current === 'zoom'
+                      ? 'select'
+                      : prevToolModeRef.current
+                    : 'zoom'
+                )
+              }
+              aria-pressed={toolMode === 'zoom'}
+              title={wt.zoomBox}
+              aria-label={wt.zoomBox}
+              className={`p-1 rounded cursor-pointer transition-colors ${
+                toolMode === 'zoom'
+                  ? 'bg-blue-700 text-white'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+              }`}
+            >
+              <ScanSearch className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
               onClick={() => setZoomMode('fit-page')}
               title={wt.zoomResetFitTitle}
               aria-label={wt.zoomResetFitAria}
@@ -3396,9 +3549,11 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
             className={`absolute inset-0 w-full h-full touch-none ${
               toolMode === 'pan'
                 ? 'pointer-events-none'
-                : !isLocked && ((toolMode === 'add') || (toolMode === 'erase') || (isMarqueeStep && isShiftPressed) || drag?.kind === 'marquee')
-                  ? 'cursor-crosshair'
-                  : 'cursor-default'
+                : toolMode === 'zoom'
+                  ? 'cursor-zoom-in'
+                  : !isLocked && ((toolMode === 'add') || (toolMode === 'erase') || (isMarqueeStep && isShiftPressed) || drag?.kind === 'marquee')
+                    ? 'cursor-crosshair'
+                    : 'cursor-default'
             }`}
             style={{ opacity: overlayOpacity }}
           >
@@ -3506,8 +3661,9 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                 const hasNonGrand = sortedG.some(
                   (s) => s.staffGroupType !== 'grand-staff' && !s.grandStaffGroupId
                 );
+                const hasSystemGroup = sortedG.some((s) => s.staffGroupType === 'system');
                 const needsMasterHandle =
-                  (grandIds.size >= 1 && hasNonGrand) || grandIds.size >= 2;
+                  (grandIds.size >= 1 && hasNonGrand) || grandIds.size >= 2 || hasSystemGroup;
                 multiAccSpines.push({ accIdx, sortedG, needsMasterHandle });
               });
 
@@ -4163,6 +4319,94 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                   />
                 );
               })()}
+
+            {/* Optional visual highlight for detected ledger lines (Step 7/8 switch) */}
+            {showLedgerLines &&
+              isLayerVisible(6) &&
+              eraseTargetOverlay !== 'ledger' &&
+              ledgerLines.map((ll) => {
+                const sys = systems.find((s) => s.id === ll.systemId);
+                if (!sys) return null;
+                const y0 = staffPosToY(sys, ll.x0, ll.staffPos);
+                const y1 = staffPosToY(sys, ll.x1, ll.staffPos);
+                return (
+                  <g key={ll.id} pointerEvents="none">
+                    <line
+                      x1={ll.x0 - 2}
+                      y1={y0}
+                      x2={ll.x1 + 2}
+                      y2={y1}
+                      stroke="#f59e0b"
+                      strokeWidth={Math.max(4, (sys.lineThickness || 2) * 2.2)}
+                      strokeLinecap="round"
+                      opacity={0.45}
+                    />
+                    <line
+                      x1={ll.x0 - 2}
+                      y1={y0}
+                      x2={ll.x1 + 2}
+                      y2={y1}
+                      stroke="#d97706"
+                      strokeWidth={Math.max(1.8, (sys.lineThickness || 2) * 0.9)}
+                      strokeLinecap="round"
+                      opacity={0.95}
+                    />
+                    <line
+                      x1={ll.x0 - 2}
+                      y1={y0 - 3}
+                      x2={ll.x0 - 2}
+                      y2={y0 + 3}
+                      stroke="#b45309"
+                      strokeWidth={1.3}
+                      opacity={0.9}
+                    />
+                    <line
+                      x1={ll.x1 + 2}
+                      y1={y1 - 3}
+                      x2={ll.x1 + 2}
+                      y2={y1 + 3}
+                      stroke="#b45309"
+                      strokeWidth={1.3}
+                      opacity={0.9}
+                    />
+                  </g>
+                );
+              })}
+
+            {/* Optional visual highlight for pre-pass detected beam spans (Step 7/8 switch) */}
+            {showBeamSpans &&
+              isLayerVisible(6) &&
+              eraseTargetOverlay !== 'beam' &&
+              beamSpans.map((bs) => {
+                const halfT = Math.max(2.5, bs.meanThickness * 0.5 + 1.2);
+                const pts = `${bs.startX},${bs.startY - halfT} ${bs.endX},${bs.endY - halfT} ${bs.endX},${bs.endY + halfT} ${bs.startX},${bs.startY + halfT}`;
+                return (
+                  <g key={bs.id} pointerEvents="none">
+                    <polygon
+                      points={pts}
+                      fill="rgba(6, 182, 212, 0.28)"
+                      stroke="#0891b2"
+                      strokeWidth={1.3}
+                    />
+                    <line
+                      x1={bs.startX}
+                      y1={bs.startY - halfT - 2}
+                      x2={bs.startX}
+                      y2={bs.startY + halfT + 2}
+                      stroke="#0e7490"
+                      strokeWidth={1.4}
+                    />
+                    <line
+                      x1={bs.endX}
+                      y1={bs.endY - halfT - 2}
+                      x2={bs.endX}
+                      y2={bs.endY + halfT + 2}
+                      stroke="#0e7490"
+                      strokeWidth={1.4}
+                    />
+                  </g>
+                );
+              })}
 
             {/* OMR STEP 6+ OVERLAY: Noteheads, Stems (7+), Dots (8+), Local Accidentals (11+) */}
             {isLayerVisible(6) &&
@@ -6230,6 +6474,92 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
               );
             })()}
 
+            {/* Topmost interactive erase layers for detected ledger lines & beam spans */}
+            {showLedgerLines &&
+              isLayerVisible(6) &&
+              eraseTargetOverlay === 'ledger' &&
+              !isLocked &&
+              ledgerLines.map((ll) => {
+                const sys = systems.find((s) => s.id === ll.systemId);
+                if (!sys) return null;
+                const y0 = staffPosToY(sys, ll.x0, ll.staffPos);
+                const y1 = staffPosToY(sys, ll.x1, ll.staffPos);
+                return (
+                  <g
+                    key={`erase-${ll.id}`}
+                    className="cursor-crosshair"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      onEraseLedgerLine?.(ll.id);
+                    }}
+                  >
+                    <line
+                      x1={ll.x0 - 3}
+                      y1={y0}
+                      x2={ll.x1 + 3}
+                      y2={y1}
+                      stroke="transparent"
+                      strokeWidth={Math.max(12, getSystemGeometryAtX(sys, (ll.x0 + ll.x1) / 2).lineGap * 0.95)}
+                      strokeLinecap="round"
+                      pointerEvents="stroke"
+                    />
+                    <line
+                      x1={ll.x0 - 2}
+                      y1={y0}
+                      x2={ll.x1 + 2}
+                      y2={y1}
+                      stroke="#dc2626"
+                      strokeWidth={Math.max(4, (sys.lineThickness || 2) * 2.2)}
+                      strokeLinecap="round"
+                      opacity={0.35}
+                      pointerEvents="none"
+                    />
+                    <line
+                      x1={ll.x0 - 2}
+                      y1={y0}
+                      x2={ll.x1 + 2}
+                      y2={y1}
+                      stroke="#b91c1c"
+                      strokeWidth={Math.max(2, (sys.lineThickness || 2) * 1.0)}
+                      strokeLinecap="round"
+                      pointerEvents="none"
+                    />
+                  </g>
+                );
+              })}
+
+            {showBeamSpans &&
+              isLayerVisible(6) &&
+              eraseTargetOverlay === 'beam' &&
+              !isLocked &&
+              beamSpans.map((bs) => {
+                const halfT = Math.max(3, bs.meanThickness * 0.5 + 1.5);
+                const hitHalfT = Math.max(8, bs.meanThickness * 0.5 + 5);
+                const pts = `${bs.startX},${bs.startY - halfT} ${bs.endX},${bs.endY - halfT} ${bs.endX},${bs.endY + halfT} ${bs.startX},${bs.startY + halfT}`;
+                const hitPts = `${bs.startX - 2},${bs.startY - hitHalfT} ${bs.endX + 2},${bs.endY - hitHalfT} ${bs.endX + 2},${bs.endY + hitHalfT} ${bs.startX - 2},${bs.startY + hitHalfT}`;
+                return (
+                  <g
+                    key={`erase-${bs.id}`}
+                    className="cursor-crosshair"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      onEraseBeamSpan?.(bs.id);
+                    }}
+                  >
+                    <polygon points={hitPts} fill="transparent" pointerEvents="all" />
+                    <polygon
+                      points={pts}
+                      fill="rgba(220, 38, 38, 0.34)"
+                      stroke="#b91c1c"
+                      strokeWidth={1.6}
+                      pointerEvents="none"
+                    />
+                  </g>
+                );
+              })}
+
             {/* MOUSEOVER INPUT PREVIEW IN VIOLET (#7c3aed) */}
             {!isLocked && toolMode === 'add' && hoverPt && !drag && (() => {
               if (activeStep === 1) {
@@ -6596,6 +6926,30 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
               }
 
               return null;
+            })()}
+
+            {/* BOX ZOOM MARQUEE RECTANGLE */}
+            {drag?.kind === 'zoom-box' && drag.didMove && (() => {
+              const x = Math.min(drag.startX, drag.currX);
+              const y = Math.min(drag.startY, drag.currY);
+              const w = Math.max(1, Math.abs(drag.currX - drag.startX));
+              const h = Math.max(1, Math.abs(drag.currY - drag.startY));
+              const inv = 1 / Math.max(0.35, clampedZoom);
+              return (
+                <g pointerEvents="none">
+                  <rect
+                    x={x}
+                    y={y}
+                    width={w}
+                    height={h}
+                    fill="rgba(37, 99, 235, 0.14)"
+                    stroke="#2563eb"
+                    strokeWidth={1.8 * inv}
+                    strokeDasharray={`${5 * inv} ${3 * inv}`}
+                    rx={2 * inv}
+                  />
+                </g>
+              );
             })()}
 
             {/* SHIFT-DRAG MARQUEE SELECTION BOX */}

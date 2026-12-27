@@ -482,7 +482,7 @@ export function getGrandStaffLowerSystemIds(
     id: string;
     leftTopY: number;
     rightTopY: number;
-    staffGroupType?: 'single' | 'bracket' | 'grand-staff';
+    staffGroupType?: 'single' | 'system' | 'bracket' | 'grand-staff';
     grandStaffGroupId?: string;
   }>
 ): Set<string> {
@@ -514,7 +514,7 @@ export function syncAutoGrandStaffLyricsEnabled<
     id: string;
     leftTopY: number;
     rightTopY: number;
-    staffGroupType?: 'single' | 'bracket' | 'grand-staff';
+    staffGroupType?: 'single' | 'system' | 'bracket' | 'grand-staff';
     grandStaffGroupId?: string;
     lyricsEnabled?: boolean;
   },

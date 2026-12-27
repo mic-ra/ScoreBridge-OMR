@@ -139,7 +139,7 @@ export interface OmrScoreResult {
 
 export type GuidedStepId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
 
-export type StaffGroupType = 'single' | 'bracket' | 'grand-staff';
+export type StaffGroupType = 'single' | 'system' | 'bracket' | 'grand-staff';
 
 export interface GuidedStaffSystem {
   id: string;
@@ -158,7 +158,7 @@ export interface GuidedStaffSystem {
   midiProgram?: number;
   staffGroupType?: StaffGroupType;
   grandStaffGroupId?: string;
-  voiceCount?: 1 | 2;
+  voiceCount?: VoiceNumber;
   chordsEnabled?: boolean;
   lyricsEnabled?: boolean;
 }
@@ -231,6 +231,25 @@ export interface GuidedRest {
   durationBeats: number;
   voice?: VoiceAssignment;
   voices?: VoiceNumber[];
+}
+
+export interface GuidedLedgerLine {
+  id: string;
+  systemId: string;
+  x0: number;
+  x1: number;
+  y: number;
+  staffPos: number;
+}
+
+export interface GuidedBeamSpan {
+  id: string;
+  systemId: string;
+  startX: number;
+  endX: number;
+  startY: number;
+  endY: number;
+  meanThickness: number;
 }
 
 export interface GuidedClefItem {
@@ -338,6 +357,8 @@ export interface GuidedOmrSessionState {
   systems: GuidedStaffSystem[];
   barlines: GuidedBarline[];
   noteheads: GuidedNotehead[];
+  ledgerLines?: GuidedLedgerLine[];
+  beamSpans?: GuidedBeamSpan[];
   beams?: GuidedBeam[];
   rests: GuidedRest[];
   arcs?: GuidedArc[];

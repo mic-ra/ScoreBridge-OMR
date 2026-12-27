@@ -155,13 +155,17 @@ export function deriveStemDirectionFromVoices(
   return 'up';
 }
 
-export function getSystemVoiceCount(sys?: { voiceCount?: 1 | 2 } | null): 1 | 2 {
-  return sys?.voiceCount === 2 ? 2 : 1;
+export function getSystemVoiceCount(sys?: { voiceCount?: VoiceNumber } | null): VoiceNumber {
+  const vc = sys?.voiceCount;
+  if (vc === 4) return 4;
+  if (vc === 3) return 3;
+  if (vc === 2) return 2;
+  return 1;
 }
 
 export function clampVoicesForSystem(
   voices: VoiceNumber[],
-  sys?: { voiceCount?: 1 | 2 } | null
+  sys?: { voiceCount?: VoiceNumber } | null
 ): VoiceNumber[] {
   const maxV = getSystemVoiceCount(sys);
   const filtered = voices.filter((v) => v <= maxV);
@@ -891,8 +895,8 @@ export function normalizeAccoladeSystems(
 
       const nextGroupType: GuidedStaffSystem['staffGroupType'] = hasValidGrand
         ? 'grand-staff'
-        : bucket.systems.length >= 2 && sys.staffGroupType === 'bracket'
-          ? 'bracket'
+        : bucket.systems.length >= 2 && (sys.staffGroupType === 'bracket' || sys.staffGroupType === 'system')
+          ? sys.staffGroupType
           : 'single';
 
       normById.set(sys.id, {
@@ -1719,8 +1723,8 @@ export function buildFinalScoreFromGuided(params: {
           staffGroupType:
             slotIndices.length >= 2
               ? 'grand-staff'
-              : sys.staffGroupType === 'bracket'
-                ? 'bracket'
+              : sys.staffGroupType === 'bracket' || sys.staffGroupType === 'system'
+                ? sys.staffGroupType
                 : 'single',
           names,
           abbreviations,

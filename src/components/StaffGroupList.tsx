@@ -84,7 +84,7 @@ interface GroupedAccolade<T extends GuidedStaffSystem> {
   systems: T[];
   subgroups: Array<{
     key: string;
-    kind: 'grand-staff' | 'bracket' | 'single';
+    kind: 'grand-staff' | 'bracket' | 'accolade' | 'single';
     systems: T[];
   }>;
 }
@@ -126,20 +126,21 @@ function groupSystemsForDisplay<T extends GuidedStaffSystem>(
           systems: members,
         });
         i = j;
-      } else if (cur.staffGroupType === 'bracket') {
+      } else if (cur.staffGroupType === 'bracket' || cur.staffGroupType === 'system') {
+        const gType = cur.staffGroupType;
         const members = [cur];
         let j = i + 1;
         while (
           j < sorted.length &&
           !sorted[j].grandStaffGroupId &&
-          sorted[j].staffGroupType === 'bracket'
+          sorted[j].staffGroupType === gType
         ) {
           members.push(sorted[j]);
           j++;
         }
         subgroups.push({
-          key: `br-${accIdx}-${i}`,
-          kind: members.length >= 2 ? 'bracket' : 'single',
+          key: `${gType === 'bracket' ? 'br' : 'sy'}-${accIdx}-${i}`,
+          kind: members.length >= 2 ? (gType === 'bracket' ? 'bracket' : 'accolade') : 'single',
           systems: members,
         });
         i = j;
@@ -177,7 +178,7 @@ export interface GroupedStaffListProps<T extends GuidedStaffSystem> {
  */
 export function GroupedStaffList<T extends GuidedStaffSystem>({
   systems,
-  className = 'space-y-1.5 max-h-60 overflow-y-auto pr-0.5',
+  className = 'space-y-1.5 pr-0.5',
   showAccoladeLabels = false,
   accoladeCountsByIndex,
   renderRow,
@@ -197,7 +198,7 @@ export function GroupedStaffList<T extends GuidedStaffSystem>({
         const body = (
           <div className="flex-1 min-w-0 space-y-1">
             {grp.subgroups.map((sg) => {
-              if (sg.kind === 'grand-staff' || sg.kind === 'bracket') {
+              if (sg.kind === 'grand-staff' || sg.kind === 'bracket' || sg.kind === 'accolade') {
                 return (
                   <div key={sg.key} className="flex items-stretch gap-0.5">
                     <StaffGroupBraceGutter type={sg.kind} />
@@ -272,7 +273,7 @@ export interface GroupedTrackListProps<T extends GuidedStaffSystem> {
  */
 export function GroupedTrackList<T extends GuidedStaffSystem>({
   tracks,
-  className = 'space-y-1 max-h-32 overflow-y-auto pr-0.5',
+  className = 'space-y-1 pr-0.5',
   renderRow,
 }: GroupedTrackListProps<T>) {
   const sharesGrandStaff = (a: T[], b: T[]): boolean => {
@@ -286,9 +287,12 @@ export function GroupedTrackList<T extends GuidedStaffSystem>({
   const hasBracketRole = (list: T[]): boolean =>
     list.some((s) => s.staffGroupType === 'bracket' && !s.grandStaffGroupId);
 
+  const hasSystemRole = (list: T[]): boolean =>
+    list.some((s) => s.staffGroupType === 'system' && !s.grandStaffGroupId);
+
   const subgroups: Array<{
     key: string;
-    kind: 'grand-staff' | 'bracket' | 'single';
+    kind: 'grand-staff' | 'bracket' | 'accolade' | 'single';
     entries: Array<[number, T[]]>;
   }> = [];
 
@@ -325,6 +329,24 @@ export function GroupedTrackList<T extends GuidedStaffSystem>({
         entries,
       });
       i = j;
+    } else if (hasSystemRole(trackSystems)) {
+      const entries: Array<[number, T[]]> = [[trackNum, trackSystems]];
+      let j = i + 1;
+      while (
+        j < tracks.length &&
+        !tracks[j][1].some((s) => Boolean(s.grandStaffGroupId)) &&
+        !hasBracketRole(tracks[j][1]) &&
+        hasSystemRole(tracks[j][1])
+      ) {
+        entries.push(tracks[j]);
+        j++;
+      }
+      subgroups.push({
+        key: `tr-sy-${trackNum}`,
+        kind: entries.length >= 2 ? 'accolade' : 'single',
+        entries,
+      });
+      i = j;
     } else {
       subgroups.push({
         key: `tr-sg-${trackNum}`,
@@ -340,7 +362,7 @@ export function GroupedTrackList<T extends GuidedStaffSystem>({
   return (
     <div className={className}>
       {subgroups.map((sg) => {
-        if (sg.kind === 'grand-staff' || sg.kind === 'bracket') {
+        if (sg.kind === 'grand-staff' || sg.kind === 'bracket' || sg.kind === 'accolade') {
           return (
             <div key={sg.key} className="flex items-stretch gap-0.5">
               <StaffGroupBraceGutter type={sg.kind} />

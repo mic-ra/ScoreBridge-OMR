@@ -9,8 +9,10 @@ import type {
   GuidedArc,
   GuidedBarline,
   GuidedBeam,
+  GuidedBeamSpan,
   GuidedClefItem,
   GuidedKeySignatureBox,
+  GuidedLedgerLine,
   GuidedNotehead,
   GuidedOmrSessionState,
   GuidedRest,
@@ -25,6 +27,7 @@ import type {
 import {
   deriveNoteType,
   getNoteheadStemX,
+  getNoteheadVoices,
   getSystemGeometryAtX,
   getSystemVoiceCount,
   recomputeGuidedNoteheads,
@@ -1929,8 +1932,331 @@ function markGuidedSystemBeams(
   sys: GuidedStaffSystem,
   xStart: number,
   xEnd: number
+): RawDetectedBeamSpan[] {
+  return extractGuidedSystemBeams(noStaff, beamMask, width, height, sys, xStart, xEnd);
+}
+
+function toRawBeamSpan(span: GuidedBeamSpan): RawDetectedBeamSpan {
+  const dx = Math.max(1, span.endX - span.startX);
+  return {
+    startX: span.startX,
+    endX: span.endX,
+    startY: span.startY,
+    endY: span.endY,
+    meanThickness: span.meanThickness,
+    yAtX: (x: number) => span.startY + ((span.endY - span.startY) * (x - span.startX)) / dx,
+  };
+}
+
+function rasterizeBeamSpansToMask(
+  beamMask: Uint8Array,
+  width: number,
+  height: number,
+  beamSpans: GuidedBeamSpan[]
 ): void {
-  extractGuidedSystemBeams(noStaff, beamMask, width, height, sys, xStart, xEnd);
+  for (const span of beamSpans) {
+    const dx = Math.max(1, span.endX - span.startX);
+    const halfH = Math.max(2, span.meanThickness * 0.5 + 1.5);
+    const x0 = Math.max(0, Math.floor(span.startX - 1));
+    const x1 = Math.min(width - 1, Math.ceil(span.endX + 1));
+    for (let x = x0; x <= x1; x++) {
+      const cy = span.startY + ((span.endY - span.startY) * (x - span.startX)) / dx;
+      const y0 = Math.max(0, Math.floor(cy - halfH));
+      const y1 = Math.min(height - 1, Math.ceil(cy + halfH));
+      for (let y = y0; y <= y1; y++) {
+        beamMask[y * width + x] = 1;
+      }
+    }
+  }
+}
+
+const LEDGER_SCAN_STAFF_POSITIONS = [-6, -4, -2, 10, 12, 14];
+
+function detectGuidedLedgerLines(
+  noStaff: Uint8Array,
+  beamMask: Uint8Array,
+  width: number,
+  height: number,
+  systems: GuidedStaffSystem[],
+  barlines: GuidedBarline[],
+  clefs: GuidedClefItem[],
+  keyBoxes: GuidedKeySignatureBox[],
+  timeSignature?: GuidedTimeSignature,
+  timeSignatures?: GuidedTimeSignature[]
+): GuidedLedgerLine[] {
+  const result: GuidedLedgerLine[] = [];
+
+  for (const sys of systems) {
+    const sysRefX = (sys.leftX + sys.rightX) / 2;
+    const sysRefGeom = getSystemGeometryAtX(sys, sysRefX);
+    const lineThick = Math.max(1, sys.lineThickness || 2);
+    const maxLedgerThick = Math.max(2, Math.ceil(lineThick * 1.9));
+
+    let upperLimitY = 2;
+    let lowerLimitY = height - 3;
+    for (const other of systems) {
+      if (other.id === sys.id) continue;
+      const otherGeom = getSystemGeometryAtX(other, sysRefX);
+      if (otherGeom.lines[4] < sysRefGeom.lines[0]) {
+        const mid = Math.floor((otherGeom.lines[4] + sysRefGeom.lines[0]) / 2);
+        if (mid > upperLimitY) upperLimitY = mid;
+      } else if (otherGeom.lines[0] > sysRefGeom.lines[4]) {
+        const mid = Math.ceil((sysRefGeom.lines[4] + otherGeom.lines[0]) / 2);
+        if (mid < lowerLimitY) lowerLimitY = mid;
+      }
+    }
+
+    const sysBars = barlines
+      .filter((b) => b.systemId === sys.id)
+      .sort((a, b) => a.x - b.x);
+    const firstInteriorBar =
+      sysBars.find((b) => b.x > sys.leftX + getSystemGeometryAtX(sys, sys.leftX).lineGap * 4)
+        ?.x ?? sys.rightX;
+    const contentStartX = resolveGuidedContentStartX(
+      noStaff,
+      width,
+      height,
+      sys,
+      systems,
+      firstInteriorBar,
+      clefs,
+      keyBoxes,
+      timeSignature,
+      timeSignatures
+    );
+
+    const boundaries = sysBars
+      .map((b) => b.x)
+      .filter((bx) => bx > contentStartX + 12);
+    if (boundaries.length === 0 || boundaries[boundaries.length - 1] < sys.rightX - 18) {
+      boundaries.push(sys.rightX);
+    }
+
+    let prevX = contentStartX;
+    for (const endX of boundaries) {
+      const midGeom = getSystemGeometryAtX(sys, (prevX + endX) / 2);
+      const g = midGeom.lineGap;
+      if (endX - prevX < g * 1.4) {
+        prevX = endX;
+        continue;
+      }
+
+      const scanX0 = Math.max(2, Math.floor(prevX + g * 0.3));
+      const scanX1 = Math.min(width - 3, Math.ceil(endX - g * 0.3));
+      const spanW = scanX1 - scanX0 + 1;
+      if (spanW < Math.round(g * 0.9)) {
+        prevX = endX;
+        continue;
+      }
+
+      const clearOff = Math.max(3, Math.round(g * 0.45));
+      const colKind = new Uint8Array(spanW); // 0 = empty, 1 = body/thick crossing, 2 = thin ledger pixel
+
+      for (const staffPos of LEDGER_SCAN_STAFF_POSITIONS) {
+        colKind.fill(0);
+
+        for (let lx = 0; lx < spanW; lx++) {
+          const x = scanX0 + lx;
+          const ly = Math.round(staffPosToY(sys, x, staffPos));
+          if (ly < upperLimitY || ly > lowerLimitY || ly < 2 || ly >= height - 2) continue;
+          if (beamMask[ly * width + x] === 1) continue;
+
+          let yHit = -1;
+          for (let dy = -1; dy <= 1; dy++) {
+            const yy = ly + dy;
+            if (yy >= 0 && yy < height && noStaff[yy * width + x] === 1 && beamMask[yy * width + x] === 0) {
+              yHit = yy;
+              break;
+            }
+          }
+          if (yHit < 0) continue;
+
+          let top = yHit;
+          while (top > 0 && noStaff[(top - 1) * width + x] === 1 && yHit - top < maxLedgerThick + 2) {
+            top--;
+          }
+          let bot = yHit;
+          while (bot < height - 1 && noStaff[(bot + 1) * width + x] === 1 && bot - yHit < maxLedgerThick + 2) {
+            bot++;
+          }
+          const runH = bot - top + 1;
+          if (runH <= maxLedgerThick) {
+            colKind[lx] = 2;
+          } else {
+            colKind[lx] = 1;
+          }
+        }
+
+        // Group horizontal runs bridging tiny 1px-2px breaks
+        let lx = 0;
+        while (lx < spanW) {
+          if (colKind[lx] === 0) {
+            lx++;
+            continue;
+          }
+          const startLx = lx;
+          let lastNonZeroLx = lx;
+          let gap = 0;
+          let thinCols = 0;
+          let firstBodyLx = -1;
+          let lastBodyLx = -1;
+
+          while (lx < spanW && gap <= 2) {
+            const k = colKind[lx];
+            if (k > 0) {
+              lastNonZeroLx = lx;
+              gap = 0;
+              if (k === 2) {
+                thinCols++;
+              } else {
+                if (firstBodyLx < 0) firstBodyLx = lx;
+                lastBodyLx = lx;
+              }
+            } else {
+              gap++;
+            }
+            lx++;
+          }
+
+          const segW = lastNonZeroLx - startLx + 1;
+          const segX0 = scanX0 + startLx;
+          const segX1 = scanX0 + lastNonZeroLx;
+
+          // Evaluate whitespace only on outer wings so thin ledger pixels inside a hollow notehead
+          // are not penalized by the notehead's top/bottom rims sitting at ly ± clearOff.
+          let leftThinCount = 0;
+          let rightThinCount = 0;
+          let wingThinCols = 0;
+          let clearWingCols = 0;
+          for (let i = startLx; i <= lastNonZeroLx; i++) {
+            if (colKind[i] !== 2) continue;
+            const isOuterLeft = firstBodyLx >= 0 && i < firstBodyLx;
+            const isOuterRight = lastBodyLx >= 0 && i > lastBodyLx;
+            if (firstBodyLx >= 0 && !isOuterLeft && !isOuterRight) {
+              continue;
+            }
+            if (isOuterLeft) leftThinCount++;
+            else if (isOuterRight) rightThinCount++;
+            wingThinCols++;
+
+            const x = scanX0 + i;
+            const ly = Math.round(staffPosToY(sys, x, staffPos));
+            const aboveEmpty = ly - clearOff >= 0 ? noStaff[(ly - clearOff) * width + x] === 0 : true;
+            const belowEmpty = ly + clearOff < height ? noStaff[(ly + clearOff) * width + x] === 0 : true;
+            if (aboveEmpty && belowEmpty) clearWingCols++;
+          }
+
+          const minThinReq = Math.max(4, Math.round(g * 0.35));
+          const hasBothWings = leftThinCount >= 2 && rightThinCount >= 2;
+          const isContinuousThinLine =
+            firstBodyLx < 0 && thinCols >= Math.round(g * 0.9) && thinCols / Math.max(1, segW) >= 0.55;
+          const wingClearRatio = wingThinCols > 0 ? clearWingCols / wingThinCols : 0;
+
+          const passesGeometry =
+            segW >= g * 0.95 &&
+            segW <= g * 3.8 &&
+            thinCols >= minThinReq &&
+            thinCols / Math.max(1, segW) >= 0.25 &&
+            wingClearRatio >= 0.65 &&
+            (hasBothWings || isContinuousThinLine);
+
+          if (!passesGeometry) continue;
+
+          // Reject slur apexes whose stroke continues vertically/diagonally on the same side beyond both ends
+          const extDx = Math.max(4, Math.round(g * 0.45));
+          const band = Math.max(5, Math.round(g * 0.55));
+          const lyLeft = Math.round(staffPosToY(sys, segX0, staffPos));
+          const lyRight = Math.round(staffPosToY(sys, segX1, staffPos));
+          let leftUp = 0;
+          let leftDown = 0;
+          let rightUp = 0;
+          let rightDown = 0;
+          for (let dx = 1; dx <= extDx; dx++) {
+            const xl = segX0 - dx;
+            if (xl >= 0) {
+              for (let dy = 2; dy <= band; dy++) {
+                if (lyLeft - dy >= 0 && noStaff[(lyLeft - dy) * width + xl] === 1) leftUp++;
+                if (lyLeft + dy < height && noStaff[(lyLeft + dy) * width + xl] === 1) leftDown++;
+              }
+            }
+            const xr = segX1 + dx;
+            if (xr < width) {
+              for (let dy = 2; dy <= band; dy++) {
+                if (lyRight - dy >= 0 && noStaff[(lyRight - dy) * width + xr] === 1) rightUp++;
+                if (lyRight + dy < height && noStaff[(lyRight + dy) * width + xr] === 1) rightDown++;
+              }
+            }
+          }
+          if ((leftDown >= 2 && rightDown >= 2) || (leftUp >= 2 && rightUp >= 2)) {
+            continue;
+          }
+
+          const segMidX = (segX0 + segX1) / 2;
+          const segY = Math.round(staffPosToY(sys, segMidX, staffPos));
+          result.push({
+            id: `ll-${sys.id}-${result.length + 1}`,
+            systemId: sys.id,
+            x0: segX0,
+            x1: segX1,
+            y: segY,
+            staffPos,
+          });
+        }
+      }
+
+      prevX = endX;
+    }
+  }
+
+  return result;
+}
+
+function maskThinLedgerLinesInPlace(
+  target: Uint8Array,
+  width: number,
+  height: number,
+  systems: GuidedStaffSystem[],
+  ledgerLines: GuidedLedgerLine[]
+): void {
+  const sysMap = new Map(systems.map((s) => [s.id, s]));
+
+  for (const ll of ledgerLines) {
+    const sys = sysMap.get(ll.systemId);
+    if (!sys) continue;
+    const maxLedgerThick = Math.max(2, Math.ceil((sys.lineThickness || 2) * 1.9));
+    const x0 = Math.max(0, ll.x0 - 1);
+    const x1 = Math.min(width - 1, ll.x1 + 1);
+
+    for (let x = x0; x <= x1; x++) {
+      const ly = Math.round(staffPosToY(sys, x, ll.staffPos));
+      if (ly < 1 || ly >= height - 1) continue;
+
+      let yHit = -1;
+      for (let dy = -1; dy <= 1; dy++) {
+        const yy = ly + dy;
+        if (yy >= 0 && yy < height && target[yy * width + x] === 1) {
+          yHit = yy;
+          break;
+        }
+      }
+      if (yHit < 0) continue;
+
+      let top = yHit;
+      while (top > 0 && target[(top - 1) * width + x] === 1 && yHit - top < maxLedgerThick + 2) {
+        top--;
+      }
+      let bot = yHit;
+      while (bot < height - 1 && target[(bot + 1) * width + x] === 1 && bot - yHit < maxLedgerThick + 2) {
+        bot++;
+      }
+      // Erase only thin horizontal ledger strokes (preserves filled notehead interiors and hollow notehead rims)
+      if (bot - top + 1 <= maxLedgerThick) {
+        for (let yy = top; yy <= bot; yy++) {
+          target[yy * width + x] = 0;
+        }
+      }
+    }
+  }
 }
 
 export function detectGuidedStep3Noteheads(
@@ -1943,6 +2269,30 @@ export function detectGuidedStep3Noteheads(
   timeSignature?: GuidedTimeSignature,
   timeSignatures?: GuidedTimeSignature[]
 ): GuidedNotehead[] {
+  return detectGuidedStep3NoteheadsWithLedgerLines(
+    session,
+    systems,
+    barlines,
+    clefs,
+    keyFifths,
+    keyBoxes,
+    timeSignature,
+    timeSignatures
+  ).noteheads;
+}
+
+export function detectGuidedStep3NoteheadsWithLedgerLines(
+  session: CachedSession,
+  systems: GuidedStaffSystem[],
+  barlines: GuidedBarline[],
+  clefs: GuidedClefItem[] = [],
+  keyFifths = 0,
+  keyBoxes: GuidedKeySignatureBox[] = [],
+  timeSignature?: GuidedTimeSignature,
+  timeSignatures?: GuidedTimeSignature[],
+  existingLedgerLines?: GuidedLedgerLine[],
+  existingBeamSpans?: GuidedBeamSpan[]
+): { noteheads: GuidedNotehead[]; ledgerLines: GuidedLedgerLine[]; beamSpans: GuidedBeamSpan[] } {
   const { bin, width, height } = session;
   const rawNoStaff = removeStaffLinesForGuidedSystems(bin, width, height, systems);
   const noStaff = maskConfirmedHeaderRegions(
@@ -1958,29 +2308,47 @@ export function detectGuidedStep3Noteheads(
   );
   const beamMask = new Uint8Array(width * height);
   const allNoteheads: GuidedNotehead[] = [];
+  let beamSpans: GuidedBeamSpan[];
 
-  for (const sys of systems) {
-    const sysBars = barlines
-      .filter((b) => b.systemId === sys.id)
-      .sort((a, b) => a.x - b.x);
-    const firstInteriorBar =
-      sysBars.find((b) => b.x > sys.leftX + getSystemGeometryAtX(sys, sys.leftX).lineGap * 4)
-        ?.x ?? sys.rightX;
-    const contentStartX = resolveGuidedContentStartX(
-      rawNoStaff,
-      width,
-      height,
-      sys,
-      systems,
-      firstInteriorBar,
-      clefs,
-      keyBoxes,
-      timeSignature,
-      timeSignatures
-    );
+  if (existingBeamSpans !== undefined) {
+    beamSpans = existingBeamSpans;
+    rasterizeBeamSpansToMask(beamMask, width, height, beamSpans);
+  } else {
+    beamSpans = [];
+    for (const sys of systems) {
+      const sysBars = barlines
+        .filter((b) => b.systemId === sys.id)
+        .sort((a, b) => a.x - b.x);
+      const firstInteriorBar =
+        sysBars.find((b) => b.x > sys.leftX + getSystemGeometryAtX(sys, sys.leftX).lineGap * 4)
+          ?.x ?? sys.rightX;
+      const contentStartX = resolveGuidedContentStartX(
+        rawNoStaff,
+        width,
+        height,
+        sys,
+        systems,
+        firstInteriorBar,
+        clefs,
+        keyBoxes,
+        timeSignature,
+        timeSignatures
+      );
 
-    // Detect and mask out horizontal/sloped beams before scanning for noteheads
-    markGuidedSystemBeams(noStaff, beamMask, width, height, sys, contentStartX, sys.rightX);
+      // Detect and mask out horizontal/sloped beams before scanning for noteheads
+      const rawSpans = markGuidedSystemBeams(noStaff, beamMask, width, height, sys, contentStartX, sys.rightX);
+      for (const sp of rawSpans) {
+        beamSpans.push({
+          id: `bs-${sys.id}-${beamSpans.length + 1}`,
+          systemId: sys.id,
+          startX: sp.startX,
+          endX: sp.endX,
+          startY: sp.startY,
+          endY: sp.endY,
+          meanThickness: sp.meanThickness,
+        });
+      }
+    }
   }
 
   const noBeamNoStaff = new Uint8Array(noStaff);
@@ -1988,10 +2356,40 @@ export function detectGuidedStep3Noteheads(
     if (beamMask[i] === 1) noBeamNoStaff[i] = 0;
   }
 
+  // Internal pre-pass: detect ledger lines on outer staffPos tracks (or reuse curated list) and erase only thin strokes in working copy
+  const ledgerLines =
+    existingLedgerLines !== undefined
+      ? existingLedgerLines
+      : detectGuidedLedgerLines(
+          noBeamNoStaff,
+          beamMask,
+          width,
+          height,
+          systems,
+          barlines,
+          clefs,
+          keyBoxes,
+          timeSignature,
+          timeSignatures
+        );
+  maskThinLedgerLinesInPlace(noBeamNoStaff, width, height, systems, ledgerLines);
+
+  const ledgerLinesBySysId = new Map<string, GuidedLedgerLine[]>();
+  for (const ll of ledgerLines) {
+    const list = ledgerLinesBySysId.get(ll.systemId) ?? [];
+    list.push(ll);
+    ledgerLinesBySysId.set(ll.systemId, list);
+  }
+
   for (const sys of systems) {
     const sysBars = barlines
       .filter((b) => b.systemId === sys.id)
       .sort((a, b) => a.x - b.x);
+    const sysLedgers = ledgerLinesBySysId.get(sys.id) ?? [];
+    const hasNearbyLedger = (cx: number, cy: number, g: number) =>
+      sysLedgers.some(
+        (ll) => cx >= ll.x0 - g * 0.45 && cx <= ll.x1 + g * 0.45 && Math.abs(ll.y - cy) <= g * 1.15
+      );
     const firstInteriorBar =
       sysBars.find((b) => b.x > sys.leftX + getSystemGeometryAtX(sys, sys.leftX).lineGap * 4)
         ?.x ?? sys.rightX;
@@ -2038,10 +2436,26 @@ export function detectGuidedStep3Noteheads(
       }
       const raw: RawCand[] = [];
 
+      const barLedgers = sysLedgers.filter((ll) => ll.x1 >= xStart - lineGap && ll.x0 <= xEnd + lineGap);
+      const barExtraTop = barLedgers.reduce(
+        (acc, ll) => (ll.staffPos > 8 ? Math.min(acc, ll.y - ry - 2) : acc),
+        Infinity
+      );
+      const barExtraBot = barLedgers.reduce(
+        (acc, ll) => (ll.staffPos < 0 ? Math.max(acc, ll.y + ry + 2) : acc),
+        -Infinity
+      );
+
       for (let cx = xStart; cx <= xEnd; cx += step) {
         const geom = getSystemGeometryAtX(sys, cx);
-        const yTop = Math.max(Math.ceil(ry) + 2, Math.floor(geom.topY - geom.lineGap * 2.4));
-        const yBot = Math.min(height - Math.ceil(ry) - 2, Math.ceil(geom.bottomY + geom.lineGap * 2.4));
+        let yTop = Math.max(Math.ceil(ry) + 2, Math.floor(geom.topY - geom.lineGap * 2.4));
+        let yBot = Math.min(height - Math.ceil(ry) - 2, Math.ceil(geom.bottomY + geom.lineGap * 2.4));
+        if (Number.isFinite(barExtraTop)) {
+          yTop = Math.max(Math.ceil(ry) + 2, Math.min(yTop, Math.floor(barExtraTop)));
+        }
+        if (Number.isFinite(barExtraBot)) {
+          yBot = Math.min(height - Math.ceil(ry) - 2, Math.max(yBot, Math.ceil(barExtraBot)));
+        }
 
         for (let cy = yTop; cy <= yBot; cy += step) {
           if (beamMask[cy * width + cx] === 1) continue;
@@ -2089,17 +2503,18 @@ export function detectGuidedStep3Noteheads(
             const aboveRatio = above.total > 0 ? above.ink / above.total : 1;
             const belowRatio = below.total > 0 ? below.ink / below.total : 1;
             if (aboveRatio < 0.78 || belowRatio < 0.78) {
-              raw.push({ cx, cy, fill: 'filled', score: fullRatio * 100 + innerRatio * 40 });
+              const ledgerBonus = hasNearbyLedger(cx, cy, geom.lineGap) ? 6 : 0;
+              raw.push({ cx, cy, fill: 'filled', score: fullRatio * 100 + innerRatio * 40 + ledgerBonus });
             }
           } else if (innerRatio <= 0.36 && ringRatio >= 0.36 && fullRatio >= 0.28) {
             const topOrig = countRegionInk(bin, width, height, cx - rx * 0.5, cy - ry * 1.15, cx + rx * 0.5, cy - ry * 0.4);
             const botOrig = countRegionInk(bin, width, height, cx - rx * 0.5, cy + ry * 0.4, cx + rx * 0.5, cy + ry * 1.15);
-            const topClean = countRegionInk(noStaff, width, height, cx - rx * 0.65, cy - ry * 1.05, cx + rx * 0.65, cy - ry * 0.3);
-            const botClean = countRegionInk(noStaff, width, height, cx - rx * 0.65, cy + ry * 0.3, cx + rx * 0.65, cy + ry * 1.05);
-            const leftArc = countRegionInk(noStaff, width, height, cx - rx * 1.1, cy - ry * 0.5, cx - rx * 0.4, cy + ry * 0.5);
-            const rightArc = countRegionInk(noStaff, width, height, cx + rx * 0.4, cy - ry * 0.5, cx + rx * 1.1, cy + ry * 0.5);
-            const leftOut = countRegionInk(noStaff, width, height, cx - rx * 1.65, cy - ry * 0.4, cx - rx * 1.15, cy + ry * 0.4);
-            const rightOut = countRegionInk(noStaff, width, height, cx + rx * 1.15, cy - ry * 0.4, cx + rx * 1.65, cy + ry * 0.4);
+            const topClean = countRegionInk(noBeamNoStaff, width, height, cx - rx * 0.65, cy - ry * 1.05, cx + rx * 0.65, cy - ry * 0.3);
+            const botClean = countRegionInk(noBeamNoStaff, width, height, cx - rx * 0.65, cy + ry * 0.3, cx + rx * 0.65, cy + ry * 1.05);
+            const leftArc = countRegionInk(noBeamNoStaff, width, height, cx - rx * 1.1, cy - ry * 0.5, cx - rx * 0.4, cy + ry * 0.5);
+            const rightArc = countRegionInk(noBeamNoStaff, width, height, cx + rx * 0.4, cy - ry * 0.5, cx + rx * 1.1, cy + ry * 0.5);
+            const leftOut = countRegionInk(noBeamNoStaff, width, height, cx - rx * 1.65, cy - ry * 0.4, cx - rx * 1.15, cy + ry * 0.4);
+            const rightOut = countRegionInk(noBeamNoStaff, width, height, cx + rx * 1.15, cy - ry * 0.4, cx + rx * 1.65, cy + ry * 0.4);
 
             const topR = topOrig.total > 0 ? topOrig.ink / topOrig.total : 0;
             const botR = botOrig.total > 0 ? botOrig.ink / botOrig.total : 0;
@@ -2121,15 +2536,119 @@ export function detectGuidedStep3Noteheads(
               lOutR < 0.65 &&
               rOutR < 0.65
             ) {
-              raw.push({ cx, cy, fill: 'hollow', score: ringRatio * 100 + (1 - innerRatio) * 30 });
+              const ledgerBonus = hasNearbyLedger(cx, cy, geom.lineGap) ? 6 : 0;
+              raw.push({ cx, cy, fill: 'hollow', score: ringRatio * 100 + (1 - innerRatio) * 30 + ledgerBonus });
             }
           }
         }
       }
 
-      raw.sort((a, b) => b.score - a.score);
+      // Suppress inter-note phantoms sitting between stacked hollow noteheads (e.g., thirds):
+      // 1) Any 'filled' candidate strictly between two hollow bands ~0.80..1.45 * lineGap apart in the same column
+      //    is caused by the two thick kissing rims filling the center ellipse (not a real filled notehead).
+      // 2) In a vertical column of alternating real/phantom hollow bands [b0, b1, b2, ...] spaced ~0.5 * lineGap apart,
+      //    odd-length chains (>= 3) represent (k+1) real notes at even indices and k phantoms at odd indices.
+      const suppressedCandIndices = new Set<number>();
+      const hollowIndices = raw
+        .map((c, idx) => (c.fill === 'hollow' ? idx : -1))
+        .filter((idx) => idx >= 0);
+
+      // Cluster hollow candidates into unique (x-column, y-band) representatives sorted by score
+      const hollowByScore = [...hollowIndices].sort((a, b) => raw[b].score - raw[a].score);
+      interface HollowBand {
+        cx: number;
+        cy: number;
+        score: number;
+      }
+      const bands: HollowBand[] = [];
+      for (const idx of hollowByScore) {
+        const c = raw[idx];
+        const dup = bands.some(
+          (b) => Math.abs(b.cx - c.cx) < lineGap * 0.55 && Math.abs(b.cy - c.cy) < lineGap * 0.24
+        );
+        if (!dup) bands.push({ cx: c.cx, cy: c.cy, score: c.score });
+      }
+
+      // 1) Suppress filled candidates trapped between two stacked hollow noteheads in the same column
+      for (let idx = 0; idx < raw.length; idx++) {
+        const c = raw[idx];
+        if (c.fill !== 'filled') continue;
+        const colBands = bands
+          .filter((b) => Math.abs(b.cx - c.cx) <= lineGap * 0.58)
+          .sort((a, b) => a.cy - b.cy);
+        if (colBands.length < 2) continue;
+        let trapped = false;
+        for (let bi = 0; bi < colBands.length - 1; bi++) {
+          const upper = colBands[bi];
+          if (upper.cy >= c.cy) break;
+          for (let bj = bi + 1; bj < colBands.length; bj++) {
+            const lower = colBands[bj];
+            if (lower.cy <= c.cy) continue;
+            const span = lower.cy - upper.cy;
+            if (span >= lineGap * 0.76 && span <= lineGap * 1.48) {
+              trapped = true;
+              break;
+            }
+            if (span > lineGap * 1.48) break;
+          }
+          if (trapped) break;
+        }
+        if (trapped) suppressedCandIndices.add(idx);
+      }
+
+      // 2) Suppress odd-index hollow phantom bands in odd-length chains (>= 3)
+      const usedBand = new Uint8Array(bands.length);
+      for (let bi = 0; bi < bands.length; bi++) {
+        if (usedBand[bi]) continue;
+        const seed = bands[bi];
+        const colBands = bands
+          .map((b, idx) => ({ b, idx }))
+          .filter(({ b, idx }) => !usedBand[idx] && Math.abs(b.cx - seed.cx) <= lineGap * 0.55)
+          .sort((a, b) => a.b.cy - b.b.cy);
+
+        let ci = 0;
+        while (ci < colBands.length) {
+          const chain = [colBands[ci]];
+          let cj = ci + 1;
+          while (cj < colBands.length) {
+            const dy = colBands[cj].b.cy - chain[chain.length - 1].b.cy;
+            if (dy >= lineGap * 0.35 && dy <= lineGap * 0.68) {
+              chain.push(colBands[cj]);
+              cj++;
+            } else if (dy < lineGap * 0.35) {
+              cj++;
+            } else {
+              break;
+            }
+          }
+          if (chain.length >= 3 && chain.length % 2 === 1) {
+            for (const item of chain) usedBand[item.idx] = 1;
+            const phantomBands = chain.filter((_, k) => k % 2 === 1).map((item) => item.b);
+            for (const idx of hollowIndices) {
+              const c = raw[idx];
+              if (
+                phantomBands.some(
+                  (pb) =>
+                    Math.abs(c.cx - pb.cx) <= lineGap * 0.55 &&
+                    Math.abs(c.cy - pb.cy) <= lineGap * 0.24
+                )
+              ) {
+                suppressedCandIndices.add(idx);
+              }
+            }
+          }
+          ci = cj > ci ? cj : ci + 1;
+        }
+      }
+
+      const filteredRaw =
+        suppressedCandIndices.size > 0
+          ? raw.filter((_, idx) => !suppressedCandIndices.has(idx))
+          : raw;
+
+      filteredRaw.sort((a, b) => b.score - a.score);
       const kept: RawCand[] = [];
-      for (const cand of raw) {
+      for (const cand of filteredRaw) {
         const overlaps = kept.some(
           (k) => Math.abs(k.cx - cand.cx) < lineGap * 0.92 && Math.abs(k.cy - cand.cy) < lineGap * 0.78
         );
@@ -2140,6 +2659,7 @@ export function detectGuidedStep3Noteheads(
       // Filter beam-trap hollow phantoms & lyric/text blobs below/above staff
       for (const cand of kept) {
         const geom = getSystemGeometryAtX(sys, cand.cx);
+        const nearLedger = hasNearbyLedger(cand.cx, cand.cy, geom.lineGap);
         if (cand.fill === 'hollow') {
           const sharesColumnWithFilled = kept.some(
             (other) =>
@@ -2147,7 +2667,7 @@ export function detectGuidedStep3Noteheads(
               Math.abs(other.cx - cand.cx) < geom.lineGap * 1.15 &&
               Math.abs(other.cy - cand.cy) >= geom.lineGap * 0.8
           );
-          if (sharesColumnWithFilled) continue;
+          if (sharesColumnWithFilled && !nearLedger) continue;
         }
 
         const stem = hasVerticalStem(noStaff, width, height, cand.cx, cand.cy, geom.lineGap);
@@ -2155,6 +2675,7 @@ export function detectGuidedStep3Noteheads(
         if (
           cand.fill === 'hollow' &&
           stem.direction === 'none' &&
+          !nearLedger &&
           (kept.length > 2 ||
             cand.cy < geom.topY - geom.lineGap * 1.2 ||
             cand.cy > geom.bottomY + geom.lineGap * 1.2)
@@ -2163,12 +2684,14 @@ export function detectGuidedStep3Noteheads(
         }
         if (
           cand.cy > geom.bottomY + geom.lineGap * 1.15 &&
+          !nearLedger &&
           !(stem.direction === 'up' && stem.tipY <= geom.bottomY + 3)
         ) {
           continue;
         }
         if (
           cand.cy < geom.topY - geom.lineGap * 1.15 &&
+          !nearLedger &&
           !(stem.direction === 'down' && stem.tipY >= geom.topY - 3)
         ) {
           continue;
@@ -2200,7 +2723,28 @@ export function detectGuidedStep3Noteheads(
     }
   }
 
-  return recomputeGuidedNoteheads(allNoteheads, systems, clefs, keyFifths, keyBoxes);
+  const noteheads = recomputeGuidedNoteheads(allNoteheads, systems, clefs, keyFifths, keyBoxes);
+  const finalLedgerLines =
+    existingLedgerLines !== undefined
+      ? ledgerLines
+      : ledgerLines.filter((ll) => {
+          const sys = systems.find((s) => s.id === ll.systemId);
+          if (!sys) return false;
+          const g = getSystemGeometryAtX(sys, (ll.x0 + ll.x1) / 2).lineGap;
+          return noteheads.some(
+            (nh) =>
+              nh.systemId === ll.systemId &&
+              nh.x >= ll.x0 - g * 0.55 &&
+              nh.x <= ll.x1 + g * 0.55 &&
+              (ll.staffPos < 0 ? nh.staffPos <= ll.staffPos : nh.staffPos >= ll.staffPos)
+          );
+        });
+
+  return {
+    noteheads,
+    ledgerLines: finalLedgerLines,
+    beamSpans,
+  };
 }
 
 function detectBeamLevelForTip(
@@ -2510,8 +3054,9 @@ export function detectGuidedStep4Stems(
   clefs: GuidedClefItem[] = [],
   keyBoxes: GuidedKeySignatureBox[] = [],
   timeSignature?: GuidedTimeSignature,
-  timeSignatures?: GuidedTimeSignature[]
-): { noteheads: GuidedNotehead[]; beams: GuidedBeam[] } {
+  timeSignatures?: GuidedTimeSignature[],
+  _existingBeamSpans?: GuidedBeamSpan[]
+): { noteheads: GuidedNotehead[]; beams: GuidedBeam[]; beamSpans: GuidedBeamSpan[] } {
   const { bin, width, height } = session;
   const rawNoStaff = removeStaffLinesForGuidedSystems(bin, width, height, systems);
   const noStaff = maskConfirmedHeaderRegions(
@@ -2526,6 +3071,8 @@ export function detectGuidedStep4Stems(
     timeSignatures
   );
   const beamMask = new Uint8Array(width * height);
+  const beamSpans: GuidedBeamSpan[] = [];
+  const rawSpansBySysId = new Map<string, RawDetectedBeamSpan[]>();
   for (const sys of systems) {
     const sysBars = barlines
       .filter((b) => b.systemId === sys.id)
@@ -2545,7 +3092,19 @@ export function detectGuidedStep4Stems(
       timeSignature,
       timeSignatures
     );
-    markGuidedSystemBeams(noStaff, beamMask, width, height, sys, contentStartX, sys.rightX);
+    const rawSpans = markGuidedSystemBeams(noStaff, beamMask, width, height, sys, contentStartX, sys.rightX);
+    rawSpansBySysId.set(sys.id, rawSpans);
+    for (const sp of rawSpans) {
+      beamSpans.push({
+        id: `bs-${sys.id}-${beamSpans.length + 1}`,
+        systemId: sys.id,
+        startX: sp.startX,
+        endX: sp.endX,
+        startY: sp.startY,
+        endY: sp.endY,
+        meanThickness: sp.meanThickness,
+      });
+    }
   }
   const noBeamNoStaff = new Uint8Array(noStaff);
   for (let i = 0; i < beamMask.length; i++) {
@@ -2862,9 +3421,7 @@ export function detectGuidedStep4Stems(
   const detectedBeams: GuidedBeam[] = [];
   const beamThicknessById = new Map<string, number>();
   for (const sys of systems) {
-    const startGeom = getSystemGeometryAtX(sys, sys.leftX);
-    const scanStart = Math.max(0, Math.round(sys.leftX + startGeom.lineGap * 2.5));
-    const rawSpans = extractGuidedSystemBeams(noStaff, null, width, height, sys, scanStart, sys.rightX);
+    const rawSpans = rawSpansBySysId.get(sys.id) ?? [];
     const sysNotes = mutableNotes.filter((n) => n.systemId === sys.id && n.fill === 'filled');
 
     for (const span of rawSpans) {
@@ -3010,7 +3567,7 @@ export function detectGuidedStep4Stems(
               Math.round(Math.abs(targetYFn(sx) - nh.y))
             );
             if (noteLvl === 2) anyTwo = true;
-            if (nh.stemDirection === 'both' && getSystemVoiceCount(sys) === 2) {
+            if (nh.stemDirection === 'both' && getSystemVoiceCount(sys) >= 2) {
               if (side === 'up') {
                 nh.stemLength = alignedLen;
                 nh.beamLevel = noteLvl;
@@ -3070,7 +3627,7 @@ export function detectGuidedStep4Stems(
           );
           if (noteLvl === 2) groupMaxLevel = 2;
 
-          if (nh.stemDirection === 'both' && getSystemVoiceCount(sys) === 2) {
+          if (nh.stemDirection === 'both' && getSystemVoiceCount(sys) >= 2) {
             if (side === 'up') {
               nh.stemLength = alignedLen;
               nh.beamLevel = noteLvl;
@@ -3142,6 +3699,7 @@ export function detectGuidedStep4Stems(
   return {
     noteheads: recomputeGuidedNoteheads(resolvedNotes, systems, clefs, 0, keyBoxes),
     beams: detectedBeams,
+    beamSpans,
   };
 }
 
@@ -3808,7 +4366,7 @@ export function detectGuidedStep6Rests(
       boundaries.push(sys.rightX);
     }
 
-    const isPolySys = getSystemVoiceCount(sys) === 2 || isSystemPolyphonic(sys, sysNotes);
+    const isPolySys = getSystemVoiceCount(sys) >= 2 || isSystemPolyphonic(sys, sysNotes);
     const sysRefX = (sys.leftX + sys.rightX) / 2;
     const sysRefGeom = getSystemGeometryAtX(sys, sysRefX);
     const sysLineThick = Math.max(1, sys.lineThickness || 2);
@@ -4152,22 +4710,132 @@ export function detectGuidedStep7Arcs(
   systems: GuidedStaffSystem[],
   barlines: GuidedBarline[],
   noteheads: GuidedNotehead[],
-  beams: GuidedBeam[] = []
+  beams: GuidedBeam[] = [],
+  existingBeamSpans?: GuidedBeamSpan[]
 ): GuidedArc[] {
   const { bin, width, height } = session;
   const noStaff = removeStaffLinesForGuidedSystems(bin, width, height, systems);
   const beamMask = new Uint8Array(width * height);
   const rasterSpansBySys = new Map<string, RawDetectedBeamSpan[]>();
-  for (const sys of systems) {
-    const startGeom = getSystemGeometryAtX(sys, sys.leftX);
-    const scanStart = Math.max(0, Math.round(sys.leftX + startGeom.lineGap * 1.5));
-    const spans = extractGuidedSystemBeams(noStaff, beamMask, width, height, sys, scanStart, sys.rightX);
-    rasterSpansBySys.set(sys.id, spans);
+  if (existingBeamSpans !== undefined) {
+    rasterizeBeamSpansToMask(beamMask, width, height, existingBeamSpans);
+    for (const sys of systems) {
+      rasterSpansBySys.set(
+        sys.id,
+        existingBeamSpans.filter((sp) => sp.systemId === sys.id).map(toRawBeamSpan)
+      );
+    }
+  } else {
+    for (const sys of systems) {
+      const startGeom = getSystemGeometryAtX(sys, sys.leftX);
+      const scanStart = Math.max(0, Math.round(sys.leftX + startGeom.lineGap * 1.5));
+      const spans = extractGuidedSystemBeams(noStaff, beamMask, width, height, sys, scanStart, sys.rightX);
+      rasterSpansBySys.set(sys.id, spans);
+    }
   }
   const noBeamNoStaff = new Uint8Array(noStaff);
   for (let i = 0; i < beamMask.length; i++) {
     if (beamMask[i] === 1) noBeamNoStaff[i] = 0;
   }
+
+  interface ArcPt {
+    x: number;
+    yTop: number;
+    yBot: number;
+    yMid: number;
+  }
+  interface ArcChain {
+    startX: number;
+    lastX: number;
+    lastY: number;
+    avgH: number;
+    slope: number;
+    pts: ArcPt[];
+  }
+  interface QuadFit {
+    c0: number;
+    c1: number;
+    c2: number;
+    midX: number;
+    halfW: number;
+    rms: number;
+    maxErr: number;
+    yAt: (x: number) => number;
+  }
+
+  const fitQuadratic = (pts: ArcPt[]): QuadFit | null => {
+    if (pts.length < 6) return null;
+    const x0 = pts[0].x;
+    const x1 = pts[pts.length - 1].x;
+    const halfW = (x1 - x0) / 2;
+    if (halfW < 4) return null;
+    const midX = (x0 + x1) / 2;
+
+    // Normal equations for y = c0 + c1*u + c2*u^2 with u = (x - midX) / halfW in [-1, 1]
+    let s0 = 0;
+    let s1 = 0;
+    let s2 = 0;
+    let s3 = 0;
+    let s4 = 0;
+    let sy = 0;
+    let suy = 0;
+    let su2y = 0;
+    for (const p of pts) {
+      const u = (p.x - midX) / halfW;
+      const u2 = u * u;
+      s0 += 1;
+      s1 += u;
+      s2 += u2;
+      s3 += u2 * u;
+      s4 += u2 * u2;
+      sy += p.yMid;
+      suy += u * p.yMid;
+      su2y += u2 * p.yMid;
+    }
+
+    const M = [
+      [s0, s1, s2, sy],
+      [s1, s2, s3, suy],
+      [s2, s3, s4, su2y],
+    ];
+    for (let col = 0; col < 3; col++) {
+      let pivot = col;
+      for (let r = col + 1; r < 3; r++) {
+        if (Math.abs(M[r][col]) > Math.abs(M[pivot][col])) pivot = r;
+      }
+      if (Math.abs(M[pivot][col]) < 1e-8) return null;
+      if (pivot !== col) {
+        const tmp = M[col];
+        M[col] = M[pivot];
+        M[pivot] = tmp;
+      }
+      const div = M[col][col];
+      for (let c = col; c < 4; c++) M[col][c] /= div;
+      for (let r = 0; r < 3; r++) {
+        if (r === col) continue;
+        const factor = M[r][col];
+        for (let c = col; c < 4; c++) M[r][c] -= factor * M[col][c];
+      }
+    }
+
+    const c0 = M[0][3];
+    const c1 = M[1][3];
+    const c2 = M[2][3];
+    const yAt = (x: number) => {
+      const u = (x - midX) / halfW;
+      return c0 + c1 * u + c2 * u * u;
+    };
+
+    let sumSq = 0;
+    let maxErr = 0;
+    for (const p of pts) {
+      const err = Math.abs(p.yMid - yAt(p.x));
+      sumSq += err * err;
+      if (err > maxErr) maxErr = err;
+    }
+    const rms = Math.sqrt(sumSq / pts.length);
+    return { c0, c1, c2, midX, halfW, rms, maxErr, yAt };
+  };
 
   const arcs: GuidedArc[] = [];
 
@@ -4182,7 +4850,23 @@ export function detectGuidedStep7Arcs(
     const sysRasterSpans = rasterSpansBySys.get(sys.id) ?? [];
     if (sysNotes.length < 2) continue;
 
-    const isPolySys = getSystemVoiceCount(sys) === 2 && isSystemPolyphonic(sys, sysNotes);
+    const sysRefX = (sys.leftX + sys.rightX) / 2;
+    const sysRefGeom = getSystemGeometryAtX(sys, sysRefX);
+    let upperLimitY = 2;
+    let lowerLimitY = height - 3;
+    for (const other of systems) {
+      if (other.id === sys.id) continue;
+      const otherGeom = getSystemGeometryAtX(other, sysRefX);
+      if (otherGeom.lines[4] < sysRefGeom.lines[0]) {
+        const mid = Math.floor((otherGeom.lines[4] + sysRefGeom.lines[0]) / 2);
+        if (mid > upperLimitY) upperLimitY = mid;
+      } else if (otherGeom.lines[0] > sysRefGeom.lines[4]) {
+        const mid = Math.ceil((sysRefGeom.lines[4] + otherGeom.lines[0]) / 2);
+        if (mid < lowerLimitY) lowerLimitY = mid;
+      }
+    }
+
+    const isPolySys = getSystemVoiceCount(sys) >= 2 && isSystemPolyphonic(sys, sysNotes);
     const beamByUpNoteId = new Map<string, GuidedBeam>();
     const beamByDownNoteId = new Map<string, GuidedBeam>();
     for (const bm of sysBeams) {
@@ -4192,411 +4876,448 @@ export function detectGuidedStep7Arcs(
       }
     }
 
-    const hasStemForPlacement = (nh: GuidedNotehead, placement: ArcPlacement) =>
-      placement === 'above'
-        ? nh.stemDirection === 'up' || nh.stemDirection === 'both'
-        : nh.stemDirection === 'down' || nh.stemDirection === 'both';
+    // Build working image for this system with noteheads, stems, beams, and barlines erased,
+    // plus a mask marking erased crossings so curves cleanly bridge narrow stem/barline cuts.
+    const arcImg = new Uint8Array(noBeamNoStaff);
+    const bridgeMask = new Uint8Array(width * height);
 
-    const getBeamLevelForPlacement = (nh: GuidedNotehead, placement: ArcPlacement): number => {
-      if (placement === 'above') {
-        return nh.stemDirection === 'up' || nh.stemDirection === 'both' ? nh.beamLevel : 0;
+    const eraseRect = (x0: number, y0: number, x1: number, y1: number, markBridge = false) => {
+      const ix0 = Math.max(0, Math.floor(x0));
+      const ix1 = Math.min(width - 1, Math.ceil(x1));
+      const iy0 = Math.max(0, Math.floor(y0));
+      const iy1 = Math.min(height - 1, Math.ceil(y1));
+      for (let y = iy0; y <= iy1; y++) {
+        const row = y * width;
+        for (let x = ix0; x <= ix1; x++) {
+          arcImg[row + x] = 0;
+          if (markBridge) bridgeMask[row + x] = 1;
+        }
       }
-      if (nh.stemDirection === 'both') return nh.downBeamLevel ?? nh.beamLevel;
-      return nh.stemDirection === 'down' ? nh.beamLevel : 0;
     };
 
-    // Mask out noteheads, stems, beams (from raster spans, metadata, and adjacent flagged stem tips), and barlines
-    const exclusions: { x0: number; x1: number; y0: number; y1: number }[] = [];
-    const beamExclusions: {
-      minX: number;
-      maxX: number;
-      startX: number;
-      endX: number;
-      startY: number;
-      endY: number;
-      padAbove: number;
-      padBelow: number;
-    }[] = [];
+    const eraseEllipse = (cx: number, cy: number, rx: number, ry: number) => {
+      const ix0 = Math.max(0, Math.floor(cx - rx));
+      const ix1 = Math.min(width - 1, Math.ceil(cx + rx));
+      const iy0 = Math.max(0, Math.floor(cy - ry));
+      const iy1 = Math.min(height - 1, Math.ceil(cy + ry));
+      const invRx2 = 1 / Math.max(1, rx * rx);
+      const invRy2 = 1 / Math.max(1, ry * ry);
+      for (let y = iy0; y <= iy1; y++) {
+        const dy2 = (y - cy) * (y - cy) * invRy2;
+        const row = y * width;
+        for (let x = ix0; x <= ix1; x++) {
+          const dx2 = (x - cx) * (x - cx) * invRx2;
+          if (dx2 + dy2 <= 1) {
+            arcImg[row + x] = 0;
+            bridgeMask[row + x] = 1;
+          }
+        }
+      }
+    };
 
     for (const nh of sysNotes) {
       const g = getSystemGeometryAtX(sys, nh.x).lineGap;
-      exclusions.push({
-        x0: nh.x - g * 0.72,
-        x1: nh.x + g * (nh.dots > 0 ? 1.55 : 0.72),
-        y0: nh.y - g * 0.62,
-        y1: nh.y + g * 0.62,
-      });
+      eraseEllipse(nh.x, nh.y, g * 0.66, g * 0.52);
+      if (nh.dots > 0) {
+        eraseRect(nh.x + g * 0.65, nh.y - g * 0.45, nh.x + g * (0.95 + nh.dots * 0.55), nh.y + g * 0.45, true);
+      }
       if (nh.stemDirection === 'up' || nh.stemDirection === 'both') {
         const sx = getNoteheadStemX(nh, 'up', g);
-        exclusions.push({
-          x0: sx - g * 0.22,
-          x1: sx + g * 0.22,
-          y0: nh.y - nh.stemLength - g * 0.08,
-          y1: nh.y,
-        });
+        const halfW = Math.max(1.8, g * 0.17);
+        eraseRect(sx - halfW, nh.y - nh.stemLength - g * 0.08, sx + halfW, nh.y, true);
       }
       if (nh.stemDirection === 'down' || nh.stemDirection === 'both') {
         const sx = getNoteheadStemX(nh, 'down', g);
         const dLen = nh.stemDirection === 'both' ? (nh.downStemLength ?? nh.stemLength) : nh.stemLength;
-        exclusions.push({
-          x0: sx - g * 0.22,
-          x1: sx + g * 0.22,
-          y0: nh.y,
-          y1: nh.y + dLen + g * 0.08,
-        });
+        const halfW = Math.max(1.8, g * 0.17);
+        eraseRect(sx - halfW, nh.y, sx + halfW, nh.y + dLen + g * 0.08, true);
       }
     }
+
     for (const bm of sysBeams) {
       const g = getSystemGeometryAtX(sys, (bm.startX + bm.endX) / 2).lineGap;
-      beamExclusions.push({
-        minX: Math.min(bm.startX, bm.endX) - g * 0.22,
-        maxX: Math.max(bm.startX, bm.endX) + g * 0.22,
-        startX: bm.startX,
-        endX: bm.endX,
-        startY: bm.startY,
-        endY: bm.endY,
-        padAbove: bm.stemSide === 'down' && bm.beamLevel >= 2 ? g * 0.85 : g * 0.26,
-        padBelow: bm.stemSide === 'up' && bm.beamLevel >= 2 ? g * 0.85 : g * 0.26,
-      });
+      const span = Math.max(1, bm.endX - bm.startX);
+      const padA = bm.stemSide === 'down' && bm.beamLevel >= 2 ? g * 0.8 : g * 0.25;
+      const padB = bm.stemSide === 'up' && bm.beamLevel >= 2 ? g * 0.8 : g * 0.25;
+      const x0 = Math.max(0, Math.floor(Math.min(bm.startX, bm.endX) - g * 0.15));
+      const x1 = Math.min(width - 1, Math.ceil(Math.max(bm.startX, bm.endX) + g * 0.15));
+      for (let x = x0; x <= x1; x++) {
+        const t = Math.max(0, Math.min(1, (x - bm.startX) / span));
+        const by = bm.startY + (bm.endY - bm.startY) * t;
+        const iy0 = Math.max(0, Math.floor(by - padA));
+        const iy1 = Math.min(height - 1, Math.ceil(by + padB));
+        for (let y = iy0; y <= iy1; y++) {
+          arcImg[y * width + x] = 0;
+        }
+      }
     }
     for (const span of sysRasterSpans) {
       const g = getSystemGeometryAtX(sys, (span.startX + span.endX) / 2).lineGap;
-      const pad = Math.max(2.5, span.meanThickness * 0.72, g * 0.26);
-      beamExclusions.push({
-        minX: span.startX - g * 0.2,
-        maxX: span.endX + g * 0.2,
-        startX: span.startX,
-        endX: span.endX,
-        startY: span.startY,
-        endY: span.endY,
-        padAbove: pad,
-        padBelow: pad,
-      });
-    }
-    // Also mask stem-tip beam corridors between consecutive flagged notes (catches short/secondary beams even when session.beams is empty)
-    for (const side of ['up', 'down'] as const) {
-      const flagged = sysNotes.filter((n) =>
-        hasStemForPlacement(n, side === 'up' ? 'above' : 'below') &&
-        getBeamLevelForPlacement(n, side === 'up' ? 'above' : 'below') >= 1
-      );
-      for (let k = 0; k < flagged.length - 1; k++) {
-        const na = flagged[k];
-        const nb = flagged[k + 1];
-        const g = getSystemGeometryAtX(sys, (na.x + nb.x) / 2).lineGap;
-        if (nb.x - na.x > g * 6.5) continue;
-        if (sysBars.some((bar) => bar.x > na.x + 2 && bar.x < nb.x - 2)) continue;
-        const sa = getNoteheadStemX(na, side, getSystemGeometryAtX(sys, na.x).lineGap);
-        const sb = getNoteheadStemX(nb, side, getSystemGeometryAtX(sys, nb.x).lineGap);
-        const lenA =
-          side === 'down' && na.stemDirection === 'both'
-            ? (na.downStemLength ?? na.stemLength)
-            : na.stemLength;
-        const lenB =
-          side === 'down' && nb.stemDirection === 'both'
-            ? (nb.downStemLength ?? nb.stemLength)
-            : nb.stemLength;
-        const tipYa = side === 'up' ? na.y - lenA : na.y + lenA;
-        const tipYb = side === 'up' ? nb.y - lenB : nb.y + lenB;
-        const maxLvl = Math.max(
-          getBeamLevelForPlacement(na, side === 'up' ? 'above' : 'below'),
-          getBeamLevelForPlacement(nb, side === 'up' ? 'above' : 'below')
-        );
-        beamExclusions.push({
-          minX: Math.min(sa, sb) - g * 0.18,
-          maxX: Math.max(sa, sb) + g * 0.18,
-          startX: sa,
-          endX: sb,
-          startY: tipYa,
-          endY: tipYb,
-          padAbove: side === 'down' && maxLvl >= 2 ? g * 0.85 : g * 0.25,
-          padBelow: side === 'up' && maxLvl >= 2 ? g * 0.85 : g * 0.25,
-        });
+      const pad = Math.max(2.2, span.meanThickness * 0.65, g * 0.22);
+      const x0 = Math.max(0, Math.floor(span.startX - 1));
+      const x1 = Math.min(width - 1, Math.ceil(span.endX + 1));
+      for (let x = x0; x <= x1; x++) {
+        const by = span.yAtX(x);
+        const iy0 = Math.max(0, Math.floor(by - pad));
+        const iy1 = Math.min(height - 1, Math.ceil(by + pad));
+        for (let y = iy0; y <= iy1; y++) {
+          arcImg[y * width + x] = 0;
+        }
       }
-    }
-    for (const bar of sysBars) {
-      const g = getSystemGeometryAtX(sys, bar.x).lineGap;
-      exclusions.push({
-        x0: bar.x - g * 0.35,
-        x1: bar.x + g * 0.35,
-        y0: 0,
-        y1: height - 1,
-      });
     }
 
-    const isMasked = (x: number, y: number) => {
-      const ix = Math.round(x);
-      const iy = Math.round(y);
-      if (ix >= 0 && ix < width && iy >= 0 && iy < height && beamMask[iy * width + ix] === 1) {
-        return true;
-      }
-      if (exclusions.some((ex) => x >= ex.x0 && x <= ex.x1 && y >= ex.y0 && y <= ex.y1)) {
-        return true;
-      }
-      for (const b of beamExclusions) {
-        if (x < b.minX || x > b.maxX) continue;
-        const span = b.endX - b.startX;
-        const t = Math.abs(span) > 1 ? (x - b.startX) / span : 0;
-        const by = b.startY + (b.endY - b.startY) * t;
-        if (y >= by - b.padAbove && y <= by + b.padBelow) {
-          return true;
+    for (const bar of sysBars) {
+      const g = getSystemGeometryAtX(sys, bar.x).lineGap;
+      const halfW = Math.max(2, g * 0.24);
+      eraseRect(bar.x - halfW, Math.max(0, upperLimitY), bar.x + halfW, Math.min(height - 1, lowerLimitY), true);
+    }
+
+    // Bottom-up extraction of thin curved horizontal chains across the system content area
+    const firstNoteX = sysNotes[0].x;
+    const scanStart = Math.max(1, Math.floor(firstNoteX - sysRefGeom.lineGap * 1.2));
+    const scanEnd = Math.min(width - 2, Math.ceil(sys.rightX - 1));
+    const maxRunH = Math.max(3, Math.ceil(sysRefGeom.lineGap * 0.42));
+    const maxGapGeneral = 3;
+    const maxGapBridge = Math.max(7, Math.round(sysRefGeom.lineGap * 0.95));
+
+    let active: ArcChain[] = [];
+    const finished: ArcChain[] = [];
+
+    const hasBridgeBetween = (xFrom: number, xTo: number, yEst: number): boolean => {
+      const stepY = Math.max(2, Math.round(sysRefGeom.lineGap * 0.22));
+      for (let x = xFrom + 1; x < xTo; x++) {
+        if (x < 0 || x >= width) continue;
+        for (let dy = -stepY; dy <= stepY; dy++) {
+          const y = Math.round(yEst) + dy;
+          if (y >= 0 && y < height && bridgeMask[y * width + x] === 1) return true;
         }
       }
       return false;
     };
 
-    const getOuterAnchor = (
-      nh: GuidedNotehead,
-      gNh: number,
-      placement: ArcPlacement,
-      edge: 'start' | 'end'
-    ): { x: number; y: number; hasOuterFeature: boolean } => {
+    for (let x = scanStart; x <= scanEnd; x++) {
+      const geom = getSystemGeometryAtX(sys, x);
+      const yScan0 = Math.max(upperLimitY, Math.floor(geom.topY - geom.lineGap * 4.2));
+      const yScan1 = Math.min(lowerLimitY, Math.ceil(geom.bottomY + geom.lineGap * 4.2));
+
+      const runs: ArcPt[] = [];
+      let y = yScan0;
+      while (y <= yScan1) {
+        if (arcImg[y * width + x] === 1) {
+          const rTop = y;
+          while (y <= yScan1 && arcImg[y * width + x] === 1) y++;
+          const rBot = y - 1;
+          const h = rBot - rTop + 1;
+          if (h >= 1 && h <= maxRunH) {
+            runs.push({ x, yTop: rTop, yBot: rBot, yMid: (rTop + rBot) / 2 });
+          }
+        } else {
+          y++;
+        }
+      }
+
+      const stillActive: ArcChain[] = [];
+      for (const ch of active) {
+        if (x - ch.lastX > maxGapBridge) {
+          finished.push(ch);
+        } else {
+          stillActive.push(ch);
+        }
+      }
+      active = stillActive;
+
+      const matched = new Set<ArcChain>();
+      for (const run of runs) {
+        let bestCh: ArcChain | null = null;
+        let bestScore = Infinity;
+        for (const ch of active) {
+          if (matched.has(ch) || x <= ch.lastX) continue;
+          const dx = x - ch.lastX;
+          const expY = ch.lastY + ch.slope * dx;
+          const dy = Math.abs(run.yMid - expY);
+          const allowedGap = dx <= maxGapGeneral || hasBridgeBetween(ch.lastX, x, (ch.lastY + run.yMid) / 2);
+          if (!allowedGap) continue;
+          const maxDy = Math.max(3.2, geom.lineGap * 0.38 + dx * 0.2);
+          if (dy <= maxDy && dy < bestScore) {
+            bestScore = dy;
+            bestCh = ch;
+          }
+        }
+
+        if (bestCh) {
+          matched.add(bestCh);
+          const dx = x - bestCh.lastX;
+          const instSlope = Math.max(-1.15, Math.min(1.15, (run.yMid - bestCh.lastY) / dx));
+          bestCh.slope =
+            bestCh.pts.length <= 2
+              ? instSlope * 0.7
+              : bestCh.slope * 0.65 + instSlope * 0.35;
+          const h = run.yBot - run.yTop + 1;
+          bestCh.avgH = bestCh.avgH * 0.78 + h * 0.22;
+          bestCh.lastX = x;
+          bestCh.lastY = run.yMid;
+          bestCh.pts.push(run);
+        } else {
+          active.push({
+            startX: x,
+            lastX: x,
+            lastY: run.yMid,
+            avgH: run.yBot - run.yTop + 1,
+            slope: 0,
+            pts: [run],
+          });
+        }
+      }
+    }
+    for (const ch of active) finished.push(ch);
+
+    // Merge split halves of a long slur separated by a wide stem/barline/notehead crossing
+    const minMergeFrag = Math.max(5, Math.round(sysRefGeom.lineGap * 0.45));
+    const candidates = finished
+      .filter((ch) => ch.lastX - ch.startX + 1 >= minMergeFrag && ch.pts.length >= 4)
+      .sort((a, b) => a.startX - b.startX);
+
+    const mergedChains: ArcChain[] = [];
+    const consumed = new Uint8Array(candidates.length);
+    for (let i = 0; i < candidates.length; i++) {
+      if (consumed[i]) continue;
+      let cur = candidates[i];
+      let didMerge = true;
+      while (didMerge) {
+        didMerge = false;
+        let bestIdx = -1;
+        let bestRms = Infinity;
+        for (let j = i + 1; j < candidates.length; j++) {
+          if (consumed[j]) continue;
+          const nxt = candidates[j];
+          const gapX = nxt.startX - cur.lastX;
+          if (gapX < -2 || gapX > sysRefGeom.lineGap * 1.6) continue;
+          const maxDy = sysRefGeom.lineGap * 1.1;
+          if (Math.abs(nxt.pts[0].yMid - cur.lastY) > maxDy) continue;
+          const combinedPts = [...cur.pts, ...nxt.pts].sort((a, b) => a.x - b.x);
+          const fit = fitQuadratic(combinedPts);
+          if (!fit) continue;
+          if (
+            Math.abs(fit.c2) >= Math.max(2.0, sysRefGeom.lineGap * 0.18) &&
+            fit.rms <= Math.max(1.8, sysRefGeom.lineGap * 0.16) &&
+            fit.rms < bestRms
+          ) {
+            bestRms = fit.rms;
+            bestIdx = j;
+          }
+        }
+        if (bestIdx >= 0) {
+          const nxt = candidates[bestIdx];
+          const combinedPts = [...cur.pts, ...nxt.pts].sort((a, b) => a.x - b.x);
+          cur = {
+            startX: combinedPts[0].x,
+            lastX: combinedPts[combinedPts.length - 1].x,
+            lastY: combinedPts[combinedPts.length - 1].yMid,
+            avgH: (cur.avgH + nxt.avgH) / 2,
+            slope: nxt.slope,
+            pts: combinedPts,
+          };
+          consumed[bestIdx] = 1;
+          didMerge = true;
+        }
+      }
+      mergedChains.push(cur);
+    }
+
+    // Validate extracted curves via normalized quadratic fit
+    interface DetectedCurve {
+      startX: number;
+      startY: number;
+      endX: number;
+      endY: number;
+      placement: ArcPlacement;
+      bow: number;
+      rms: number;
+      spanX: number;
+      yAt: (x: number) => number;
+    }
+    const curves: DetectedCurve[] = [];
+
+    for (const ch of mergedChains) {
+      const spanX = ch.lastX - ch.startX + 1;
+      const midX = (ch.startX + ch.lastX) / 2;
+      const gMid = getSystemGeometryAtX(sys, midX).lineGap;
+      if (spanX < Math.max(10, gMid * 1.05)) continue;
+      if (ch.pts.length / spanX < 0.42) continue;
+      if (ch.avgH > Math.max(3.1, gMid * 0.36)) continue;
+
+      const fit = fitQuadratic(ch.pts);
+      if (!fit) continue;
+
+      const bow = Math.abs(fit.c2);
+      if (bow < Math.max(2.2, gMid * 0.22) || bow > Math.max(36, gMid * 3.4)) continue;
+      if (fit.rms > Math.max(1.85, gMid * 0.16) || fit.maxErr > Math.max(3.8, gMid * 0.34)) continue;
+      if (bow / Math.max(0.4, fit.rms) < 2.2) continue;
+
+      const startY = fit.yAt(ch.startX);
+      const endY = fit.yAt(ch.lastX);
+      if (Math.abs(endY - startY) / spanX > 0.85) continue;
+
+      // Require coverage across left, apex, and right portions of the arc
+      let hasLeft = false;
+      let hasApex = false;
+      let hasRight = false;
+      for (const p of ch.pts) {
+        const u = (p.x - fit.midX) / fit.halfW;
+        if (u <= -0.28) hasLeft = true;
+        else if (u >= 0.28) hasRight = true;
+        else hasApex = true;
+      }
+      if (!hasLeft || !hasApex || !hasRight) continue;
+
+      const placement: ArcPlacement = fit.c2 > 0 ? 'above' : 'below';
+      curves.push({
+        startX: ch.startX,
+        startY,
+        endX: ch.lastX,
+        endY,
+        placement,
+        bow,
+        rms: fit.rms,
+        spanX,
+        yAt: fit.yAt,
+      });
+    }
+
+    // Deduplicate overlapping detected curves (keep longer / tighter fit)
+    curves.sort((a, b) => b.spanX - a.spanX || a.rms - b.rms);
+    const dedupCurves: DetectedCurve[] = [];
+    for (const c of curves) {
+      const overlaps = dedupCurves.some((k) => {
+        if (k.placement !== c.placement) return false;
+        const ov = Math.min(k.endX, c.endX) - Math.max(k.startX, c.startX);
+        if (ov < Math.min(k.spanX, c.spanX) * 0.6) return false;
+        const testX = (Math.max(k.startX, c.startX) + Math.min(k.endX, c.endX)) / 2;
+        const g = getSystemGeometryAtX(sys, testX).lineGap;
+        return Math.abs(k.yAt(testX) - c.yAt(testX)) < g * 0.65;
+      });
+      if (!overlaps) dedupCurves.push(c);
+    }
+
+    const getNoteAnchorCandidates = (nh: GuidedNotehead, placement: ArcPlacement) => {
+      const gNh = getSystemGeometryAtX(sys, nh.x).lineGap;
       const dir = placement === 'above' ? -1 : 1;
+      const out: { x: number; y: number }[] = [
+        { x: nh.x, y: nh.y + dir * gNh * 0.62 },
+      ];
       const bmRef = placement === 'above' ? beamByUpNoteId.get(nh.id) : beamByDownNoteId.get(nh.id);
       if (bmRef) {
         const sx = getNoteheadStemX(nh, placement === 'above' ? 'up' : 'down', gNh);
         const sp = bmRef.endX - bmRef.startX;
         const t = Math.abs(sp) > 1 ? (sx - bmRef.startX) / sp : 0;
         const by = bmRef.startY + (bmRef.endY - bmRef.startY) * t;
-        return {
-          x: sx + (edge === 'start' ? 1 : -1),
-          y: Math.min(placement === 'above' ? nh.y - gNh * 0.65 : Infinity, by + dir * gNh * 0.36) *
-            (placement === 'above' ? 1 : 0) +
-            Math.max(placement === 'below' ? nh.y + gNh * 0.65 : -Infinity, by + dir * gNh * 0.36) *
-              (placement === 'below' ? 1 : 0),
-          hasOuterFeature: true,
-        };
+        out.push({ x: sx, y: by + dir * gNh * 0.32 });
+      } else if (placement === 'above' && (nh.stemDirection === 'up' || nh.stemDirection === 'both')) {
+        out.push({
+          x: getNoteheadStemX(nh, 'up', gNh),
+          y: nh.y - nh.stemLength - gNh * 0.18,
+        });
+      } else if (placement === 'below' && (nh.stemDirection === 'down' || nh.stemDirection === 'both')) {
+        const dLen = nh.stemDirection === 'both' ? (nh.downStemLength ?? nh.stemLength) : nh.stemLength;
+        out.push({
+          x: getNoteheadStemX(nh, 'down', gNh),
+          y: nh.y + dLen + gNh * 0.18,
+        });
       }
-      if (placement === 'above' && (nh.stemDirection === 'up' || nh.stemDirection === 'both')) {
-        const sx = getNoteheadStemX(nh, 'up', gNh);
-        return {
-          x: sx + (edge === 'start' ? 1 : -1),
-          y: nh.y - nh.stemLength - gNh * 0.24,
-          hasOuterFeature: true,
-        };
-      }
-      if (placement === 'below' && (nh.stemDirection === 'down' || nh.stemDirection === 'both')) {
-        const sx = getNoteheadStemX(nh, 'down', gNh);
-        const dLen =
-          nh.stemDirection === 'both' ? (nh.downStemLength ?? nh.stemLength) : nh.stemLength;
-        return {
-          x: sx + (edge === 'start' ? 1 : -1),
-          y: nh.y + dLen + gNh * 0.24,
-          hasOuterFeature: true,
-        };
-      }
-      return {
-        x: nh.x + (edge === 'start' ? gNh * 0.25 : -gNh * 0.25),
-        y: nh.y + dir * gNh * 0.65,
-        hasOuterFeature: false,
-      };
+      return out;
     };
 
-    const usedAbove = new Set<string>();
-    const usedBelow = new Set<string>();
+    const usedPairs = new Set<string>();
 
-    for (let i = 0; i < sysNotes.length; i++) {
-      const a = sysNotes[i];
-      const gA = getSystemGeometryAtX(sys, a.x).lineGap;
-      const vA = a.voice ?? (a.stemDirection === 'down' && isPolySys ? 2 : 1);
+    for (const curve of dedupCurves) {
+      const gStart = getSystemGeometryAtX(sys, curve.startX).lineGap;
+      const gEnd = getSystemGeometryAtX(sys, curve.endX).lineGap;
 
-      for (const placement of ['above', 'below'] as ArcPlacement[]) {
-        if (placement === 'above' && usedAbove.has(a.id)) continue;
-        if (placement === 'below' && usedBelow.has(a.id)) continue;
-        if (isPolySys) {
-          if (placement === 'above' && vA === 2) continue;
-          if (placement === 'below' && vA === 1) continue;
-        }
+      let bestStart: { nh: GuidedNotehead; cost: number } | null = null;
+      let bestEnd: { nh: GuidedNotehead; cost: number } | null = null;
 
-        let bestCand: {
-          j: number;
-          b: GuidedNotehead;
-          archHeight: number;
-          score: number;
-        } | null = null;
+      for (const nh of sysNotes) {
+        const anchors = getNoteAnchorCandidates(nh, curve.placement);
+        const nhVoices = getNoteheadVoices(nh);
+        const voiceBonus =
+          !isPolySys
+            ? 0
+            : curve.placement === 'above' && nhVoices.some((v) => v === 1 || v === 3)
+              ? -0.35 * gStart
+              : curve.placement === 'below' && nhVoices.some((v) => v === 2 || v === 4)
+                ? -0.35 * gStart
+                : 0;
 
-        for (let j = i + 1; j < sysNotes.length; j++) {
-          const b = sysNotes[j];
-          const dx = b.x - a.x;
-          if (dx < gA * 1.15) continue;
-          if (dx > gA * 15.5) break;
-
-          const barsBetween = sysBars.filter((bar) => bar.x > a.x + 2 && bar.x < b.x - 2).length;
-          if (barsBetween > 1) break;
-          if (j - i > 7) continue;
-
-          const vB = b.voice ?? (b.stemDirection === 'down' && isPolySys ? 2 : 1);
-          if (isPolySys) {
-            if (placement === 'above' && vB === 2) continue;
-            if (placement === 'below' && vB === 1) continue;
-          }
-
-          const gB = getSystemGeometryAtX(sys, b.x).lineGap;
-          const gMid = getSystemGeometryAtX(sys, (a.x + b.x) / 2).lineGap;
-          const dir = placement === 'above' ? -1 : 1;
-
-          const sharedSameSideBeam = sysBeams.some(
-            (bm) =>
-              ((placement === 'above' && bm.stemSide === 'up') ||
-                (placement === 'below' && bm.stemSide === 'down')) &&
-              bm.noteIds.includes(a.id) &&
-              bm.noteIds.includes(b.id)
-          );
-          const sameMeasureFlaggedPair =
-            barsBetween === 0 &&
-            dx <= gA * 9.0 &&
-            hasStemForPlacement(a, placement) &&
-            hasStemForPlacement(b, placement) &&
-            getBeamLevelForPlacement(a, placement) >= 1 &&
-            getBeamLevelForPlacement(b, placement) >= 1;
-
-          const anchorModes: { x0: number; y0: number; x1: number; y1: number }[] = [];
-          if (!sharedSameSideBeam && !sameMeasureFlaggedPair) {
-            anchorModes.push({
-              x0: a.x + gA * 0.25,
-              y0: a.y + dir * gA * 0.65,
-              x1: b.x - gB * 0.25,
-              y1: b.y + dir * gB * 0.65,
-            });
-          }
-
-          const outA = getOuterAnchor(a, gA, placement, 'start');
-          const outB = getOuterAnchor(b, gB, placement, 'end');
-          if (outA.hasOuterFeature || outB.hasOuterFeature) {
-            if (outB.x - outA.x >= gA * 0.9) {
-              anchorModes.push({
-                x0: outA.x,
-                y0: outA.y,
-                x1: outB.x,
-                y1: outB.y,
-              });
+        for (const anc of anchors) {
+          const dxS = Math.abs(anc.x - curve.startX);
+          const dyS = Math.abs(anc.y - curve.startY);
+          if (dxS <= gStart * 2.2 && dyS <= gStart * 2.15) {
+            const cost = Math.hypot(dxS * 1.1, dyS) + voiceBonus;
+            if (!bestStart || cost < bestStart.cost) {
+              bestStart = { nh, cost };
             }
           }
 
-          for (const anc of anchorModes) {
-            for (const archMult of [0.75, 1.25, 1.75]) {
-              const archH = gMid * archMult;
-              const ctrlX = (anc.x0 + anc.x1) / 2;
-              const ctrlY = (anc.y0 + anc.y1) / 2 + dir * archH * 1.45;
-
-              const samples = Math.max(14, Math.min(34, Math.round((anc.x1 - anc.x0) / 3)));
-              let validSamples = 0;
-              let inkHits = 0;
-              let flatChordHits = 0;
-              let apexHit = false;
-              const hitPoints: { t: number; x: number; y: number }[] = [];
-
-              for (let s = 1; s < samples; s++) {
-                const t = s / samples;
-                if (t < 0.14 || t > 0.86) continue;
-                const u = 1 - t;
-                const px = u * u * anc.x0 + 2 * u * t * ctrlX + t * t * anc.x1;
-                const py = u * u * anc.y0 + 2 * u * t * ctrlY + t * t * anc.y1;
-                if (px < 1 || px >= width - 1 || py < 1 || py >= height - 1) continue;
-                if (isMasked(px, py)) continue;
-
-                validSamples++;
-                let hit = false;
-                let bestDy = 0;
-                const iy = Math.round(py);
-                const ix = Math.round(px);
-                for (const dy of [0, -1, 1, -2, 2]) {
-                  const yy = iy + dy;
-                  if (yy >= 0 && yy < height && noBeamNoStaff[yy * width + ix] === 1) {
-                    hit = true;
-                    bestDy = yy;
-                    break;
-                  }
-                }
-                if (hit) {
-                  inkHits++;
-                  hitPoints.push({ t, x: ix, y: bestDy });
-                  if (t >= 0.38 && t <= 0.62) apexHit = true;
-                }
-
-                const fy = anc.y0 + (anc.y1 - anc.y0) * t;
-                if (!isMasked(px, fy)) {
-                  const fiy = Math.round(fy);
-                  if (fiy >= 0 && fiy < height && noBeamNoStaff[fiy * width + ix] === 1) {
-                    flatChordHits++;
-                  }
-                }
-              }
-
-              if (validSamples < 8 || !apexHit || hitPoints.length < 5) continue;
-
-              // Reject straight lines (e.g. unmasked beam fragments) by requiring true outward bow relative to the outer ink hits
-              const firstHit = hitPoints[0];
-              const lastHit = hitPoints[hitPoints.length - 1];
-              const hitSpanX = lastHit.x - firstHit.x;
-              const midHits = hitPoints.filter((hp) => hp.t >= 0.36 && hp.t <= 0.64);
-              if (hitSpanX < gMid * 0.6 || midHits.length === 0) continue;
-              let bowSum = 0;
-              for (const mh of midHits) {
-                const lineY = firstHit.y + ((lastHit.y - firstHit.y) * (mh.x - firstHit.x)) / hitSpanX;
-                bowSum += (mh.y - lineY) * dir;
-              }
-              const avgOutwardBow = bowSum / midHits.length;
-              if (avgOutwardBow < Math.max(1.25, gMid * 0.11)) continue;
-
-              const curveRatio = inkHits / validSamples;
-              const flatRatio = flatChordHits / validSamples;
-              if (curveRatio >= 0.56 && curveRatio > flatRatio + 0.22) {
-                const spanBonus = Math.min(8, (j - i - 1) * 1.6);
-                const score = curveRatio * 100 - flatRatio * 40 + spanBonus;
-                if (!bestCand || score > bestCand.score) {
-                  bestCand = {
-                    j,
-                    b,
-                    archHeight: Math.round(archH),
-                    score,
-                  };
-                }
-              }
-            }
-          }
-        }
-
-        if (bestCand) {
-          const b = bestCand.b;
-          const kind: ArcKind =
-            a.staffPos === b.staffPos && Math.abs(b.x - a.x) <= gA * 9.5 ? 'tie' : 'slur';
-          const voice: VoiceAssignment = isPolySys
-            ? placement === 'below'
-              ? 2
-              : 1
-            : a.voice === 2 && b.voice === 2
-              ? 2
-              : a.voice === 1 && b.voice === 1
-                ? 1
-                : placement === 'below' &&
-                    (a.stemDirection === 'down' || b.stemDirection === 'down')
-                  ? 2
-                  : 1;
-
-          arcs.push({
-            id: `arc-${sys.id}-${arcs.length + 1}`,
-            systemId: sys.id,
-            kind,
-            startNoteId: a.id,
-            endNoteId: b.id,
-            placement,
-            archHeight: Math.max(8, bestCand.archHeight),
-            voice,
-          });
-
-          const targetUsed = placement === 'above' ? usedAbove : usedBelow;
-          targetUsed.add(a.id);
-          // Prevent duplicate sub-arcs inside a multi-note slur span
-          if (bestCand.j - i >= 2) {
-            for (let k = i + 1; k < bestCand.j; k++) {
-              const midV = sysNotes[k].voice ?? 1;
-              if (!isPolySys || midV === voice || midV === 'both') {
-                targetUsed.add(sysNotes[k].id);
-              }
+          const dxE = Math.abs(anc.x - curve.endX);
+          const dyE = Math.abs(anc.y - curve.endY);
+          if (dxE <= gEnd * 2.2 && dyE <= gEnd * 2.15) {
+            const cost = Math.hypot(dxE * 1.1, dyE) + voiceBonus;
+            if (!bestEnd || cost < bestEnd.cost) {
+              bestEnd = { nh, cost };
             }
           }
         }
       }
+
+      if (!bestStart || !bestEnd) continue;
+      const a = bestStart.nh;
+      const b = bestEnd.nh;
+      if (a.id === b.id || b.x - a.x < gStart * 0.4) continue;
+
+      const pairKey = `${a.id}|${b.id}|${curve.placement}`;
+      if (usedPairs.has(pairKey)) continue;
+      usedPairs.add(pairKey);
+
+      const barsBetween = sysBars.filter((bar) => bar.x > a.x + 2 && bar.x < b.x - 2).length;
+      const aVoices = getNoteheadVoices(a);
+      const bVoices = getNoteheadVoices(b);
+      const sharedVoices = aVoices.filter((v) => bVoices.includes(v));
+      const resolvedVoices: VoiceNumber[] =
+        sharedVoices.length > 0
+          ? sharedVoices
+          : isPolySys
+            ? curve.placement === 'below'
+              ? [2]
+              : [1]
+            : [aVoices[0] ?? 1];
+      const voice: VoiceAssignment = voicesToLegacyVoice(resolvedVoices);
+
+      const interveningDifferentPitch = sysNotes.some(
+        (mid) =>
+          mid.x > a.x + gStart * 0.5 &&
+          mid.x < b.x - gEnd * 0.5 &&
+          mid.staffPos !== a.staffPos &&
+          (!isPolySys || getNoteheadVoices(mid).some((mv) => resolvedVoices.includes(mv)))
+      );
+      const kind: ArcKind =
+        a.staffPos === b.staffPos &&
+        barsBetween <= 1 &&
+        !interveningDifferentPitch &&
+        Math.abs(b.x - a.x) <= gStart * 10.5
+          ? 'tie'
+          : 'slur';
+
+      arcs.push({
+        id: `arc-${sys.id}-${arcs.length + 1}`,
+        systemId: sys.id,
+        kind,
+        startNoteId: a.id,
+        endNoteId: b.id,
+        placement: curve.placement,
+        archHeight: Math.max(8, Math.round(curve.bow)),
+        voice,
+        voices: resolvedVoices,
+      });
     }
   }
 
@@ -6255,6 +6976,8 @@ export function runGuidedStepDetection(params: {
   keyBoxes: GuidedKeySignatureBox[];
   timeSignature?: GuidedTimeSignature;
   timeSignatures?: GuidedTimeSignature[];
+  ledgerLines?: GuidedLedgerLine[];
+  beamSpans?: GuidedBeamSpan[];
 }): Partial<GuidedOmrSessionState> & { sessionId: string } {
   const cached = getOrCreateGuidedCachedSession(params);
 
@@ -6330,23 +7053,29 @@ export function runGuidedStepDetection(params: {
         timeSignatures: tsRes.timeSignatures,
       };
     }
-    case 6:
+    case 6: {
       // Noteheads (UI Step 7): masks out confirmed Clefs, KeyBoxes, and TimeSignature(s)
+      const res = detectGuidedStep3NoteheadsWithLedgerLines(
+        cached,
+        params.systems,
+        params.barlines,
+        params.clefs,
+        params.keyFifths,
+        params.keyBoxes,
+        params.timeSignature,
+        params.timeSignatures,
+        params.ledgerLines,
+        params.beamSpans
+      );
       return {
         sessionId: cached.sessionId,
-        noteheads: detectGuidedStep3Noteheads(
-          cached,
-          params.systems,
-          params.barlines,
-          params.clefs,
-          params.keyFifths,
-          params.keyBoxes,
-          params.timeSignature,
-          params.timeSignatures
-        ),
+        noteheads: res.noteheads,
+        ledgerLines: res.ledgerLines,
+        beamSpans: res.beamSpans,
       };
+    }
     case 7: {
-      // Fills, Stems & Beams (UI Step 8): masks confirmed header boxes
+      // Fills, Stems & Beams (UI Step 8): masks confirmed header boxes and preserves curated beamSpans
       const res = detectGuidedStep4Stems(
         cached,
         params.systems,
@@ -6355,12 +7084,14 @@ export function runGuidedStepDetection(params: {
         params.clefs,
         params.keyBoxes,
         params.timeSignature,
-        params.timeSignatures
+        params.timeSignatures,
+        params.beamSpans
       );
       return {
         sessionId: cached.sessionId,
         noteheads: res.noteheads,
         beams: res.beams,
+        beamSpans: res.beamSpans,
       };
     }
     case 8: {
@@ -6412,7 +7143,8 @@ export function runGuidedStepDetection(params: {
           params.systems,
           params.barlines,
           params.noteheads,
-          params.beams ?? []
+          params.beams ?? [],
+          params.beamSpans
         ),
       };
     case 11:

@@ -1060,6 +1060,8 @@ async function startServer() {
         keyBoxes?: any[];
         timeSignature?: any;
         timeSignatures?: any[];
+        ledgerLines?: any[];
+        beamSpans?: any[];
       };
 
       if (!body.targetStep) {
@@ -1086,6 +1088,8 @@ async function startServer() {
         keyBoxes: Array.isArray(body.keyBoxes) ? body.keyBoxes : [],
         timeSignature: body.timeSignature,
         timeSignatures: Array.isArray(body.timeSignatures) ? body.timeSignatures : undefined,
+        ledgerLines: Array.isArray(body.ledgerLines) ? body.ledgerLines : undefined,
+        beamSpans: Array.isArray(body.beamSpans) ? body.beamSpans : undefined,
       });
 
       res.json(patch);

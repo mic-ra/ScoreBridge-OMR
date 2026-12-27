@@ -4,7 +4,9 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  ChevronDown,
   ChevronRight,
+  Eraser,
   Loader2,
   PanelRightClose,
   Plus,
@@ -181,6 +183,8 @@ type GuidedEditableSnapshot = Pick<
   | 'systems'
   | 'barlines'
   | 'noteheads'
+  | 'ledgerLines'
+  | 'beamSpans'
   | 'beams'
   | 'rests'
   | 'arcs'
@@ -222,6 +226,8 @@ function takeSessionSnapshot(s: GuidedOmrSessionState): GuidedEditableSnapshot {
       preliminaryPitch: { ...item.preliminaryPitch },
       finalPitch: item.finalPitch ? { ...item.finalPitch } : undefined,
     })),
+    ledgerLines: s.ledgerLines ? s.ledgerLines.map((item) => ({ ...item })) : undefined,
+    beamSpans: s.beamSpans ? s.beamSpans.map((item) => ({ ...item })) : undefined,
     beams: (s.beams ?? []).map((item) => ({ ...item, noteIds: [...item.noteIds] })),
     rests: (s.rests ?? []).map((item) => ({ ...item })),
     arcs: (s.arcs ?? []).map((item) => ({ ...item })),
@@ -868,9 +874,29 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
   pendingAppendPageKeyRef.current = pendingAppendPageKey;
   const lastPdfFileRef = useRef<File | null>(null);
 
-  const AUTO_DETECT_STEP_IDS: WorkflowStepId[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-  const makeInitialAutoDetectSteps = (): AutoDetectProgressStep[] =>
-    AUTO_DETECT_STEP_IDS.map((stepId) => ({ stepId, status: 'pending' }));
+  const getAutoDetectStepIds = (
+    start: WorkflowStepId,
+    target: WorkflowStepId
+  ): WorkflowStepId[] => {
+    const ids: WorkflowStepId[] = [];
+    for (let s = start; s <= Math.min(12, target); s++) {
+      ids.push(s as WorkflowStepId);
+    }
+    if (start <= 14 && target >= 14) ids.push(14);
+    if (start <= 15 && target >= 15) ids.push(15);
+    if (ids.length === 0 && target >= start) ids.push(target);
+    return ids;
+  };
+  const makeInitialAutoDetectSteps = (
+    start: WorkflowStepId = 1,
+    target: WorkflowStepId = 15
+  ): AutoDetectProgressStep[] =>
+    getAutoDetectStepIds(start, target).map((stepId) => ({ stepId, status: 'pending' }));
+
+  const [autoDetectTargetStep, setAutoDetectTargetStep] = useState<WorkflowStepId>(15);
+  useEffect(() => {
+    setAutoDetectTargetStep(15);
+  }, [activeStep]);
 
   const [autoDetectState, setAutoDetectState] = useState<AutoDetectModalState>({
     isOpen: false,
@@ -880,7 +906,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     errorMessage: null,
     warningMessage: null,
     lastCompletedStep: null,
-    steps: makeInitialAutoDetectSteps(),
+    startStep: 1,
+    targetStep: 15,
+    steps: makeInitialAutoDetectSteps(1, 15),
   });
   const autoDetectRunningRef = useRef(false);
   const autoDetectCancelRef = useRef(false);
@@ -964,6 +992,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
   const [voiceDisplayMode, setVoiceDisplayMode] = useState<'filter' | 'highlight'>('filter');
   const [barlineInputPreset, setBarlineInputPreset] = useState<BarlineKind>('single');
   const [coupleAccoladeBarlines, setCoupleAccoladeBarlines] = useState(true);
+  const [showLedgerLines, setShowLedgerLines] = useState(false);
+  const [showBeamSpans, setShowBeamSpans] = useState(false);
+  const [eraseTargetOverlay, setEraseTargetOverlay] = useState<'none' | 'ledger' | 'beam'>('none');
   const [stemAddToolKind, setStemAddToolKind] = useState<'stem' | 'beam'>('stem');
   const [stemInputPreset, setStemInputPreset] = useState<StemInputPreset>({
     noteType: 'quarter',
@@ -1494,9 +1525,15 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
   const undoRef = useRef(handleUndo);
   const redoRef = useRef(handleRedo);
   const selectAllRef = useRef(handleSelectAll);
+  const toolModeRef = useRef<OverlayToolMode>(toolMode);
+  const prevNonZoomToolRef = useRef<OverlayToolMode>('select');
   undoRef.current = handleUndo;
   redoRef.current = handleRedo;
   selectAllRef.current = handleSelectAll;
+  toolModeRef.current = toolMode;
+  if (toolMode !== 'zoom') {
+    prevNonZoomToolRef.current = toolMode;
+  }
 
   useEffect(() => {
     if (omrStep !== 7 || toolMode !== 'add' || stemAddToolKind !== 'beam' || isCurrentLocked) {
@@ -1557,7 +1594,10 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         selectAllRef.current();
       } else if (key === 'z' && !e.shiftKey) {
         e.preventDefault();
-        undoRef.current();
+        const nextMode: OverlayToolMode =
+          toolModeRef.current === 'zoom' ? prevNonZoomToolRef.current : 'zoom';
+        setEraseTargetOverlay('none');
+        setToolMode(nextMode);
       } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
         e.preventDefault();
         redoRef.current();
@@ -2135,6 +2175,8 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
           systems: baseSession.systems,
           barlines: baseSession.barlines,
           noteheads: baseSession.noteheads,
+          ledgerLines: baseSession.ledgerLines,
+          beamSpans: baseSession.beamSpans,
           beams: baseSession.beams ?? [],
           rests: baseSession.rests ?? [],
           arcs: baseSession.arcs ?? [],
@@ -2155,6 +2197,8 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         sessionId: patch.sessionId ?? baseSession.sessionId,
         barlines: patch.barlines ?? baseSession.barlines,
         noteheads: patch.noteheads ?? baseSession.noteheads,
+        ledgerLines: patch.ledgerLines !== undefined ? patch.ledgerLines : baseSession.ledgerLines,
+        beamSpans: patch.beamSpans !== undefined ? patch.beamSpans : baseSession.beamSpans,
         beams: patch.beams ?? baseSession.beams ?? [],
         rests: patch.rests ?? baseSession.rests ?? [],
         arcs: patch.arcs ?? baseSession.arcs ?? [],
@@ -2803,6 +2847,8 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         systems: baseSession.systems,
         barlines: baseSession.barlines,
         noteheads: baseSession.noteheads,
+        ledgerLines: baseSession.ledgerLines,
+        beamSpans: baseSession.beamSpans,
         beams: baseSession.beams ?? [],
         rests: baseSession.rests ?? [],
         arcs: baseSession.arcs ?? [],
@@ -2822,6 +2868,8 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
       sessionId: patch.sessionId ?? baseSession.sessionId,
       barlines: patch.barlines ?? baseSession.barlines,
       noteheads: patch.noteheads ?? baseSession.noteheads,
+      ledgerLines: patch.ledgerLines !== undefined ? patch.ledgerLines : baseSession.ledgerLines,
+      beamSpans: patch.beamSpans !== undefined ? patch.beamSpans : baseSession.beamSpans,
       beams: patch.beams ?? baseSession.beams ?? [],
       rests: patch.rests ?? baseSession.rests ?? [],
       arcs: patch.arcs ?? baseSession.arcs ?? [],
@@ -2836,14 +2884,22 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
   const handleRunFullAutoDetect = async () => {
     if (!sourceBase64 || isSourceLoading || isStepLoading || autoDetectRunningRef.current) return;
 
+    const isResume = activeStep >= 2 && session !== null;
+    const startStep: WorkflowStepId = isResume
+      ? (Math.min(15, activeStep + 1) as WorkflowStepId)
+      : 1;
+    const targetStep = autoDetectTargetStep;
+    if (isResume && targetStep < startStep) return;
+
     autoDetectRunningRef.current = true;
     autoDetectCancelRef.current = false;
     const abortController = new AbortController();
     autoDetectAbortRef.current = abortController;
 
-    const wasAppending = isAppendingPageRef.current;
-    const targetPageKey =
-      wasAppending && pendingAppendPageKeyRef.current !== null
+    const wasAppending = !isResume && isAppendingPageRef.current;
+    const targetPageKey = isResume
+      ? activePdfPageKey
+      : wasAppending && pendingAppendPageKeyRef.current !== null
         ? pendingAppendPageKeyRef.current
         : pdfPage;
 
@@ -2857,25 +2913,40 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
       isComplete: false,
       errorMessage: null,
       warningMessage: null,
-      lastCompletedStep: null,
-      steps: makeInitialAutoDetectSteps(),
+      lastCompletedStep: isResume ? activeStep : null,
+      startStep,
+      targetStep,
+      steps: makeInitialAutoDetectSteps(startStep, targetStep),
     });
 
-    if (!wasAppending) {
+    if (!isResume && !wasAppending) {
       onClearScore();
     }
 
-    let currentSession: GuidedOmrSessionState | null = null;
-    let lastCompleted: WorkflowStepId = 1;
-    let currentStepId: WorkflowStepId = 1;
-    const completedLocked = new Set<WorkflowStepId>();
-    const completedSaved = new Set<WorkflowStepId>([1]);
-    let chordWarning: string | null = null;
+    let currentSession: GuidedOmrSessionState | null =
+      isResume && session ? syncSavedSessionAfterUpstreamEdit(session) : null;
+    let lastCompleted: WorkflowStepId = isResume ? activeStep : 1;
+    let currentStepId: WorkflowStepId = startStep;
+    const completedLocked = isResume ? new Set<WorkflowStepId>(lockedSteps) : new Set<WorkflowStepId>();
+    const completedSaved = isResume ? new Set<WorkflowStepId>(savedWorkflowSteps) : new Set<WorkflowStepId>([1]);
+    if (isResume) {
+      completedLocked.add(activeStep);
+      completedSaved.add(activeStep);
+    }
+    const warningParts: string[] = [];
 
-    const commitPartialState = (finalStep: WorkflowStepId, markAllDone = false) => {
+    const commitPartialState = (
+      finalStep: WorkflowStepId,
+      markAllDone = false,
+      pageScore: OmrScoreResult | null = null
+    ) => {
       if (!currentSession) return;
       const lockedArr = Array.from(completedLocked);
       const savedArr = Array.from(completedSaved);
+      const nextHistory = isResume ? historyByStep : {};
+      const nextMaxReached = isResume
+        ? (Math.max(maxReachedStep, finalStep) as WorkflowStepId)
+        : finalStep;
       const record: PdfPageRecord = {
         pdfPageNumber: targetPageKey,
         session: currentSession,
@@ -2884,18 +2955,27 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         sourceFilename,
         initializedSourceKey: currentSourceKey,
         activeStep: finalStep,
-        maxReachedStep: finalStep,
+        maxReachedStep: nextMaxReached,
         lockedSteps: lockedArr,
         savedWorkflowSteps: savedArr,
-        historyByStep: {},
-        pageScore: null,
+        historyByStep: nextHistory,
+        pageScore: pageScore ?? (isResume ? pageRecordsRef.current[targetPageKey]?.pageScore ?? null : null),
       };
-      const nextRecords: Record<number, PdfPageRecord> = wasAppending
-        ? { ...pageRecordsRef.current, [targetPageKey]: record }
-        : { [targetPageKey]: record };
+      const nextRecords: Record<number, PdfPageRecord> =
+        wasAppending || isResume
+          ? { ...pageRecordsRef.current, [targetPageKey]: record }
+          : { [targetPageKey]: record };
       setPageRecords(nextRecords);
       pageRecordsRef.current = nextRecords;
       setActivePdfPageKey(targetPageKey);
+      if (pageScore) {
+        if (Object.keys(nextRecords).length > 1 || isMultiPagePdf) {
+          computeAndCommitCombinedScore(nextRecords);
+        } else {
+          setCombinedScore(pageScore);
+          onScoreConfirmed(pageScore);
+        }
+      }
       if (wasAppending && markAllDone) {
         isAppendingPageRef.current = false;
         setIsAppendingPage(false);
@@ -2904,14 +2984,43 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
       }
       setSession(currentSession);
       setInitializedSourceKey(currentSourceKey);
-      setHistoryByStep({});
+      setHistoryByStep(nextHistory);
       clearSelectionStates();
-      const firstSys = currentSession.systems[0]?.id ?? null;
-      setSelectedSystemIds(firstSys ? [firstSys] : []);
-      setAnchorSystemId(firstSys);
+      if (!isResume) {
+        const firstSys = currentSession.systems[0]?.id ?? null;
+        setSelectedSystemIds(firstSys ? [firstSys] : []);
+        setAnchorSystemId(firstSys);
+      }
       setLockedSteps(new Set(completedLocked));
       setSavedWorkflowSteps(new Set(completedSaved));
-      setMaxReachedStep(finalStep);
+      setMaxReachedStep(nextMaxReached);
+    };
+
+    const finishAtTarget = (
+      finalStep: WorkflowStepId,
+      pageScore: OmrScoreResult | null = null
+    ) => {
+      if (finalStep !== 15) {
+        completedLocked.delete(finalStep);
+      }
+      completedSaved.add(finalStep);
+      lastCompleted = finalStep;
+      commitPartialState(finalStep, true, pageScore);
+      setAutoDetectState((prev) => ({
+        ...prev,
+        isRunning: false,
+        isCancelling: false,
+        isComplete: true,
+        warningMessage: warningParts.length > 0 ? warningParts.join(' · ') : null,
+        lastCompletedStep: finalStep,
+      }));
+      setIsStepLoading(false);
+      autoDetectRunningRef.current = false;
+
+      window.setTimeout(() => {
+        setAutoDetectState((prev) => ({ ...prev, isOpen: false }));
+        setActiveStep(finalStep);
+      }, 450);
     };
 
     const throwIfCancelled = () => {
@@ -2921,35 +3030,56 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     };
 
     try {
-      // Step 1: Initialize session & detect staff systems
-      currentStepId = 1;
-      updateAutoDetectStepStatus(1, 'running');
-      const initSession = await onInitializeSession();
-      currentSession = {
-        ...initSession,
-        beams: initSession.beams ?? [],
-        rests: initSession.rests ?? [],
-        arcs: initSession.arcs ?? [],
-      };
-      completedLocked.add(1);
-      completedSaved.add(1);
-      completedSaved.add(2);
-      lastCompleted = 1;
-      updateAutoDetectStepStatus(1, 'done');
-      setAutoDetectState((prev) => ({ ...prev, lastCompletedStep: 1 }));
-      throwIfCancelled();
+      // Step 1: Initialize session & detect staff systems (fresh start only)
+      if (startStep <= 1) {
+        currentStepId = 1;
+        updateAutoDetectStepStatus(1, 'running');
+        const initSession = await onInitializeSession();
+        currentSession = {
+          ...initSession,
+          beams: initSession.beams ?? [],
+          rests: initSession.rests ?? [],
+          arcs: initSession.arcs ?? [],
+        };
+        completedSaved.add(1);
+        lastCompleted = 1;
+        updateAutoDetectStepStatus(1, 'done');
+        setAutoDetectState((prev) => ({ ...prev, lastCompletedStep: 1 }));
+        throwIfCancelled();
+
+        if (targetStep === 1) {
+          finishAtTarget(1);
+          return;
+        }
+
+        completedLocked.add(1);
+        completedSaved.add(2);
+      }
+
+      if (!currentSession) {
+        throw new Error(
+          uiLanguage === 'en' ? 'No active session found.' : 'Keine aktive Sitzung vorhanden.'
+        );
+      }
 
       // Step 2: Staff systems ready from init
-      currentStepId = 2;
-      updateAutoDetectStepStatus(2, 'running');
-      completedLocked.add(2);
-      completedSaved.add(2);
-      lastCompleted = 2;
-      updateAutoDetectStepStatus(2, 'done');
-      setAutoDetectState((prev) => ({ ...prev, lastCompletedStep: 2 }));
-      throwIfCancelled();
+      if (startStep <= 2 && targetStep >= 2) {
+        currentStepId = 2;
+        updateAutoDetectStepStatus(2, 'running');
+        lastCompleted = 2;
+        updateAutoDetectStepStatus(2, 'done');
+        setAutoDetectState((prev) => ({ ...prev, lastCompletedStep: 2 }));
+        throwIfCancelled();
 
-      // Steps 3..11: Run server OMR detection in exact manual order
+        if (targetStep === 2) {
+          finishAtTarget(2);
+          return;
+        }
+
+        completedLocked.add(2);
+      }
+
+      // Steps 3..11: Run server OMR detection in exact manual order for startStep..targetStep
       const serverStepPlan: Array<{ uiStep: WorkflowStepId; omrSteps: GuidedStepId[] }> = [
         { uiStep: 3, omrSteps: [2] },       // Barlines
         { uiStep: 4, omrSteps: [3] },       // Clefs
@@ -2963,6 +3093,8 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
       ];
 
       for (const stage of serverStepPlan) {
+        if (stage.uiStep < startStep) continue;
+        if (stage.uiStep > targetStep) break;
         throwIfCancelled();
         currentStepId = stage.uiStep;
         updateAutoDetectStepStatus(stage.uiStep, 'running');
@@ -2974,81 +3106,178 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
           );
           throwIfCancelled();
         }
-        completedLocked.add(stage.uiStep);
         completedSaved.add(stage.uiStep);
         lastCompleted = stage.uiStep;
         updateAutoDetectStepStatus(stage.uiStep, 'done');
         setAutoDetectState((prev) => ({ ...prev, lastCompletedStep: stage.uiStep }));
+
+        if (targetStep === stage.uiStep) {
+          finishAtTarget(stage.uiStep);
+          return;
+        }
+        completedLocked.add(stage.uiStep);
       }
 
       // Step 12: Optional chord symbols OCR (non-fatal if no chords or OCR unavailable)
-      throwIfCancelled();
-      currentStepId = 12;
-      updateAutoDetectStepStatus(12, 'running');
-      try {
-        const resp = await fetch('/api/omr/guided/harmonies', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: abortController.signal,
-          body: JSON.stringify({
-            sessionId: currentSession.sessionId,
-            fileBase64: sourceBase64 ?? undefined,
-            mimeType: sourceMimeType ?? undefined,
-            filename: currentSession.filename,
-            systems: currentSession.systems,
-            clefs: currentSession.clefs,
-            keyBoxes: currentSession.keyBoxes,
-            timeSignature: currentSession.timeSignature,
-            timeSignatures: currentSession.timeSignatures,
-            noteheads: currentSession.noteheads,
-            rests: currentSession.rests ?? [],
-            notationMode: currentSession.chordNotationMode ?? 'auto',
-          }),
-        });
-        const data = (await resp.json()) as {
-          harmonies?: GuidedHarmonyItem[];
-          resolvedSearchBands?: Record<string, ChordSearchBand>;
-          error?: string;
-        };
-        if (!resp.ok) {
-          throw new Error(data.error || `HTTP ${resp.status}`);
+      if (startStep <= 12 && targetStep >= 12) {
+        throwIfCancelled();
+        currentStepId = 12;
+        updateAutoDetectStepStatus(12, 'running');
+        try {
+          const resp = await fetch('/api/omr/guided/harmonies', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: abortController.signal,
+            body: JSON.stringify({
+              sessionId: currentSession.sessionId,
+              fileBase64: sourceBase64 ?? undefined,
+              mimeType: sourceMimeType ?? undefined,
+              filename: currentSession.filename,
+              systems: currentSession.systems,
+              clefs: currentSession.clefs,
+              keyBoxes: currentSession.keyBoxes,
+              timeSignature: currentSession.timeSignature,
+              timeSignatures: currentSession.timeSignatures,
+              noteheads: currentSession.noteheads,
+              rests: currentSession.rests ?? [],
+              notationMode: currentSession.chordNotationMode ?? 'auto',
+            }),
+          });
+          const data = (await resp.json()) as {
+            harmonies?: GuidedHarmonyItem[];
+            resolvedSearchBands?: Record<string, ChordSearchBand>;
+            error?: string;
+          };
+          if (!resp.ok) {
+            throw new Error(data.error || `HTTP ${resp.status}`);
+          }
+          currentSession = {
+            ...currentSession,
+            harmonies: Array.isArray(data.harmonies) ? data.harmonies : [],
+            harmonySearchBands: data.resolvedSearchBands ?? currentSession.harmonySearchBands,
+          };
+          updateAutoDetectStepStatus(12, 'done');
+        } catch (err) {
+          if (autoDetectCancelRef.current || abortController.signal.aborted) {
+            throw new Error('__AUTO_DETECT_CANCELLED__');
+          }
+          const msg = err instanceof Error ? err.message : 'OCR error';
+          warningParts.push(wt.autoDetectChordWarning(msg));
+          updateAutoDetectStepStatus(12, 'warning', msg);
         }
-        currentSession = {
-          ...currentSession,
-          harmonies: Array.isArray(data.harmonies) ? data.harmonies : [],
-          harmonySearchBands: data.resolvedSearchBands ?? currentSession.harmonySearchBands,
-        };
-        updateAutoDetectStepStatus(12, 'done');
-      } catch (err) {
-        if (autoDetectCancelRef.current || abortController.signal.aborted) {
-          throw new Error('__AUTO_DETECT_CANCELLED__');
+
+        completedSaved.add(12);
+        if (targetStep === 12) {
+          finishAtTarget(12);
+          return;
         }
-        const msg = err instanceof Error ? err.message : 'OCR error';
-        chordWarning = wt.autoDetectChordWarning(msg);
-        updateAutoDetectStepStatus(12, 'warning', msg);
+        completedLocked.add(12);
       }
 
-      completedLocked.add(12);
-      completedSaved.add(12);
+      if (targetStep === 13) {
+        finishAtTarget(13);
+        return;
+      }
+
+      completedLocked.add(13);
       completedSaved.add(13);
-      lastCompleted = 13;
 
-      commitPartialState(13, true);
-      setAutoDetectState((prev) => ({
-        ...prev,
-        isRunning: false,
-        isCancelling: false,
-        isComplete: true,
-        warningMessage: chordWarning,
-        lastCompletedStep: 13,
-      }));
-      setIsStepLoading(false);
-      autoDetectRunningRef.current = false;
+      // Step 14: Optional lyrics OCR (non-fatal if no lyrics or OCR unavailable)
+      if (startStep <= 14 && targetStep >= 14) {
+        throwIfCancelled();
+        currentStepId = 14;
+        updateAutoDetectStepStatus(14, 'running');
+        try {
+          const resp = await fetch('/api/omr/guided/lyrics', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: abortController.signal,
+            body: JSON.stringify({
+              sessionId: currentSession.sessionId,
+              fileBase64: sourceBase64 ?? undefined,
+              mimeType: sourceMimeType ?? undefined,
+              filename: currentSession.filename,
+              systems: currentSession.systems,
+              clefs: currentSession.clefs,
+              keyBoxes: currentSession.keyBoxes,
+              timeSignature: currentSession.timeSignature,
+              timeSignatures: currentSession.timeSignatures,
+              barlines: currentSession.barlines,
+              beams: currentSession.beams ?? [],
+              arcs: currentSession.arcs ?? [],
+              noteheads: currentSession.noteheads,
+              rests: currentSession.rests ?? [],
+              harmonies: currentSession.harmonies ?? [],
+              chordSearchBands: currentSession.harmonySearchBands,
+              searchBands: currentSession.lyricSearchBands,
+              language: currentSession.lyricOcrLanguage ?? 'deu+eng',
+            }),
+          });
+          const data = (await resp.json()) as {
+            lyrics?: GuidedLyricItem[];
+            resolvedSearchBands?: Record<string, LyricSearchBand>;
+            error?: string;
+          };
+          if (!resp.ok) {
+            throw new Error(data.error || `HTTP ${resp.status}`);
+          }
+          const resolved = data.resolvedSearchBands;
+          currentSession = {
+            ...currentSession,
+            systems: resolved
+              ? syncAutoGrandStaffLyricsEnabled(currentSession.systems, resolved)
+              : currentSession.systems,
+            lyrics: Array.isArray(data.lyrics) ? data.lyrics : [],
+            lyricSearchBands: resolved ?? currentSession.lyricSearchBands,
+          };
+          updateAutoDetectStepStatus(14, 'done');
+        } catch (err) {
+          if (autoDetectCancelRef.current || abortController.signal.aborted) {
+            throw new Error('__AUTO_DETECT_CANCELLED__');
+          }
+          const msg = err instanceof Error ? err.message : 'OCR error';
+          warningParts.push(wt.autoDetectLyricsWarning(msg));
+          updateAutoDetectStepStatus(14, 'warning', msg);
+        }
 
-      window.setTimeout(() => {
-        setAutoDetectState((prev) => ({ ...prev, isOpen: false }));
-        setActiveStep(13);
-      }, 450);
+        completedSaved.add(14);
+        if (targetStep === 14) {
+          finishAtTarget(14);
+          return;
+        }
+
+        completedLocked.add(14);
+      }
+
+      // Step 15: Build confirmed score
+      throwIfCancelled();
+      currentStepId = 15;
+      updateAutoDetectStepStatus(15, 'running');
+      const pageScore = buildFinalScoreFromGuided({
+        filename: currentSession.filename,
+        systems: currentSession.systems,
+        barlines: currentSession.barlines,
+        noteheads: recomputeGuidedNoteheads(
+          currentSession.noteheads,
+          currentSession.systems,
+          currentSession.clefs,
+          currentSession.keyFifths,
+          currentSession.keyBoxes
+        ),
+        rests: currentSession.rests ?? [],
+        arcs: currentSession.arcs ?? [],
+        clefs: currentSession.clefs,
+        keyFifths: currentSession.keyFifths,
+        keyBoxes: currentSession.keyBoxes,
+        timeSignature: currentSession.timeSignature,
+        timeSignatures: currentSession.timeSignatures,
+        harmonies: currentSession.harmonies ?? [],
+        chordNotationMode: currentSession.chordNotationMode ?? 'auto',
+        lyrics: currentSession.lyrics ?? [],
+        lang: uiLanguage,
+      });
+      updateAutoDetectStepStatus(15, 'done');
+      finishAtTarget(15, pageScore);
     } catch (err) {
       const isCancelled =
         autoDetectCancelRef.current ||
@@ -3056,7 +3285,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         (err instanceof Error && err.message === '__AUTO_DETECT_CANCELLED__');
 
       if (currentSession) {
-        const resumeStep = Math.min(13, Math.max(2, lastCompleted)) as WorkflowStepId;
+        const resumeStep = (
+          lastCompleted <= 1 ? 1 : Math.min(targetStep, lastCompleted)
+        ) as WorkflowStepId;
         commitPartialState(resumeStep, false);
         if (wasAppending) {
           isAppendingPageRef.current = false;
@@ -3091,6 +3322,75 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     } finally {
       autoDetectAbortRef.current = null;
     }
+  };
+
+  const renderAutoDetectGroup = (compact: boolean) => {
+    const startStep: WorkflowStepId =
+      activeStep >= 2 ? (Math.min(15, activeStep + 1) as WorkflowStepId) : 1;
+    const isTargetValid = activeStep === 1 || (session !== null && autoDetectTargetStep >= startStep);
+
+    return (
+      <div
+        role="group"
+        aria-label={wt.autoDetectButton}
+        className="flex items-stretch w-full h-9 rounded-lg overflow-hidden"
+      >
+        <div className={`relative flex items-stretch ${compact ? 'flex-1 min-w-0' : 'shrink-0'}`}>
+          <select
+            value={autoDetectTargetStep}
+            disabled={isStepLoading || autoDetectState.isRunning}
+            onChange={(e) =>
+              setAutoDetectTargetStep(Number(e.target.value) as WorkflowStepId)
+            }
+            aria-label={wt.autoDetectTargetLabel}
+            title={wt.autoDetectTargetLabel}
+            className="w-full h-full appearance-none pl-2.5 pr-6 py-0 bg-slate-700 hover:bg-slate-600 disabled:bg-slate-200 disabled:text-slate-500 text-white text-xs font-medium leading-normal focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-400 cursor-pointer disabled:cursor-not-allowed"
+          >
+            {STEPS_META.map((step) => {
+              const isDoneOrCurrent = activeStep >= 2 && step.id <= activeStep;
+              return (
+                <option
+                  key={step.id}
+                  value={step.id}
+                  disabled={isDoneOrCurrent}
+                  className={
+                    isDoneOrCurrent ? 'bg-slate-100 text-slate-400' : 'bg-white text-slate-900'
+                  }
+                >
+                  {isDoneOrCurrent ? `✓ ${step.id}. ${step.short}` : `${step.id}. ${step.short}`}
+                </option>
+              );
+            })}
+          </select>
+          <ChevronDown
+            className={`w-3.5 h-3.5 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none ${
+              isStepLoading || autoDetectState.isRunning ? 'text-slate-500' : 'text-slate-200'
+            }`}
+            aria-hidden="true"
+          />
+        </div>
+        <button
+          type="button"
+          disabled={
+            !sourceBase64 ||
+            isSourceLoading ||
+            isStepLoading ||
+            autoDetectState.isRunning ||
+            !isTargetValid
+          }
+          onClick={handleRunFullAutoDetect}
+          title={wt.autoDetectButtonTitle(autoDetectTargetStep, startStep)}
+          className={`h-full min-w-0 px-3 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 text-white text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed ${
+            compact ? 'shrink-0' : 'flex-1'
+          }`}
+        >
+          <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span className="truncate">
+            {compact ? wt.autoDetectButtonShort : wt.autoDetectButton}
+          </span>
+        </button>
+      </div>
+    );
   };
 
   const canClearCurrentStep = useMemo(() => {
@@ -3287,7 +3587,19 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         setAnchorTimeSignatureSystemId(null);
         break;
       case 6:
-        setSession((prev) => (prev ? { ...prev, noteheads: [], beams: [], arcs: [] } : prev));
+        setSession((prev) =>
+          prev
+            ? {
+                ...prev,
+                noteheads: [],
+                ledgerLines: undefined,
+                beamSpans: undefined,
+                beams: [],
+                arcs: [],
+              }
+            : prev
+        );
+        setEraseTargetOverlay('none');
         setSelectedNoteheadIds([]);
         setAnchorNoteheadId(null);
         setSelectedBeamIds([]);
@@ -3489,7 +3801,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     transpose?: GuidedStaffSystem['transpose'] | null;
     midiProgram?: number | null;
     staffGroupType?: StaffGroupType;
-    voiceCount?: 1 | 2;
+    voiceCount?: VoiceNumber;
   }) => {
     if (!session || selectedSystemIds.length === 0 || isCurrentLocked) return;
     commitDiscreteMutation();
@@ -3522,18 +3834,26 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 : s.midiProgram,
           staffGroupType: nextGroupType,
           grandStaffGroupId:
-            nextGroupType === 'single' || nextGroupType === 'bracket'
+            nextGroupType === 'single' || nextGroupType === 'system' || nextGroupType === 'bracket'
               ? undefined
               : s.grandStaffGroupId,
           voiceCount: patch.voiceCount ?? s.voiceCount,
         };
       });
       const nextSystems = shouldNormalize ? normalizeAccoladeSystems(mapped) : mapped;
-      if (patch.voiceCount === 1) {
+      if (patch.voiceCount !== undefined) {
+        const isSingle = patch.voiceCount === 1;
         const clampedNoteheads = prev.noteheads.map((nh) => {
           if (!sel.has(nh.systemId)) return nh;
           const sys = nextSystems.find((s) => s.id === nh.systemId);
           const nextVoices = clampVoicesForSystem(getNoteheadVoices(nh), sys);
+          if (!isSingle) {
+            return {
+              ...nh,
+              voices: nextVoices,
+              voice: voicesToLegacyVoice(nextVoices),
+            };
+          }
           const nextDir = getStandardSingleVoiceStemDirection(nh.staffPos, nh.noteType);
           const g = sys ? getSystemGeometryAtX(sys, nh.x).lineGap : 12;
           const stdLen = nh.stemLength > 0 ? nh.stemLength : Math.round(g * 3);
@@ -3651,7 +3971,12 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     }
   };
 
-  const groupSelectedSystemsAsAccolade = (asGrandStaff = false) => {
+  const groupSelectedSystemsAsAccolade = (
+    mode: boolean | 'system' | 'bracket' | 'grand-staff' = false
+  ) => {
+    const resolvedMode: 'system' | 'bracket' | 'grand-staff' =
+      mode === true ? 'grand-staff' : mode === false ? 'bracket' : mode;
+    const asGrandStaff = resolvedMode === 'grand-staff';
     if (!session || selectedSystemIds.length < 2 || isCurrentLocked) return;
     commitDiscreteMutation();
     const sel = new Set(selectedSystemIds);
@@ -3667,7 +3992,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         existingAccs.length > 0 ? Math.min(...existingAccs) : getNextAccoladeIndex(prev.systems);
       const gsId = asGrandStaff ? `gs-${targetAcc}-${Date.now()}` : undefined;
 
-      // Preserve existing valid grand-staff pairs inside a broader bracket accolade merge
+      // Preserve existing valid grand-staff pairs inside a broader accolade/bracket merge
       const selectedGsCounts = new Map<string, number>();
       if (!asGrandStaff) {
         selectedSorted.forEach((s) => {
@@ -3697,7 +4022,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         return {
           ...s,
           accoladeIndex: targetAcc,
-          staffGroupType: keepExistingGrand ? ('grand-staff' as const) : ('bracket' as const),
+          staffGroupType: keepExistingGrand ? ('grand-staff' as const) : resolvedMode,
           grandStaffGroupId: keepExistingGrand ? s.grandStaffGroupId : undefined,
         };
       });
@@ -4536,7 +4861,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         const t = (sx - startX) / spanX;
         const lineY = startY + (endY - startY) * t;
         const len = Math.max(Math.round(g * 1.5), Math.round(Math.abs(lineY - nh.y)));
-        const isBoth = nh.stemDirection === 'both' && getSystemVoiceCount(sys) === 2;
+        const isBoth = nh.stemDirection === 'both' && getSystemVoiceCount(sys) >= 2;
         const merged: GuidedNotehead =
           stemSide === 'up'
             ? {
@@ -4681,7 +5006,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         const t = (sx - newBeam.startX) / spanX;
         const lineY = newBeam.startY + (newBeam.endY - newBeam.startY) * t;
         const len = Math.max(Math.round(nhG * 1.5), Math.round(Math.abs(lineY - nh.y)));
-        const isBoth = nh.stemDirection === 'both' && getSystemVoiceCount(sys) === 2;
+        const isBoth = nh.stemDirection === 'both' && getSystemVoiceCount(sys) >= 2;
         const merged: GuidedNotehead =
           stemSide === 'up'
             ? {
@@ -4843,7 +5168,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
           const sx = getNoteheadStemX(nh, stemSide, getSystemGeometryAtX(sys, nh.x).lineGap);
           const lineY = startY + ((endY - startY) * (sx - startX)) / spanX;
           const len = Math.max(Math.round(g * 1.5), Math.round(Math.abs(lineY - nh.y)));
-          const allowBoth = nh.stemDirection === 'both' && getSystemVoiceCount(sys) === 2;
+          const allowBoth = nh.stemDirection === 'both' && getSystemVoiceCount(sys) >= 2;
           noteUpdates.set(nh.id, {
             stemDirection: allowBoth ? 'both' : stemSide,
             ...(stemSide === 'up'
@@ -6424,7 +6749,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 systems={targetSystems}
                 showAccoladeLabels
                 accoladeCountsByIndex={accoladeCountsByIndex}
-                className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5"
+                className="space-y-1.5 pr-0.5"
                 renderRow={(sys) => {
                   const existing = session.clefs.find((c) => c.systemId === sys.id);
                   const isSel = selectedClefSystemIds.includes(sys.id);
@@ -6579,7 +6904,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 systems={targetSystems}
                 showAccoladeLabels
                 accoladeCountsByIndex={accoladeCountsByIndex}
-                className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5"
+                className="space-y-1.5 pr-0.5"
                 renderRow={(sys) => {
                   const sysFifths = getSystemKeyFifths(sys.id, session.keyBoxes, session.keyFifths);
                   const isKeySel = selectedKeyBoxSystemIds.includes(sys.id);
@@ -6774,7 +7099,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 systems={targetSystems}
                 showAccoladeLabels
                 accoladeCountsByIndex={accoladeCountsByIndex}
-                className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5"
+                className="space-y-1.5 pr-0.5"
                 renderRow={(sys) => {
                   const eff = effMap.get(sys.id);
                   const tsBeats = eff?.beats ?? session.timeSignature.beats;
@@ -6829,7 +7154,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
 
         {!inControl && (
           session.noteheads.length > 0 || (session.rests ?? []).length > 0 ? (
-            <div className="border border-slate-200 rounded-lg max-h-40 overflow-y-auto divide-y divide-slate-100">
+            <div className="border border-slate-200 rounded-lg max-h-[60vh] overflow-y-auto divide-y divide-slate-100">
               {measureAnalysis.measures.map((m, idx) => {
                 const expB = m.expectedBeats ?? measureAnalysis.expectedBeats;
                 return (
@@ -7094,14 +7419,18 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                     {uiLanguage === 'en' ? 'Voice:' : 'Stimme:'}
                   </span>
                   <div className="grid grid-cols-2 gap-1">
-                    {(
-                      (selectedArcs.some(
-                        (a) =>
-                          getSystemVoiceCount(session.systems.find((s) => s.id === a.systemId)) ===
-                          2
-                      )
-                        ? [1, 2]
-                        : [1]) as VoiceNumber[]
+                    {Array.from(
+                      {
+                        length: selectedArcs.reduce(
+                          (mx, a) =>
+                            Math.max(
+                              mx,
+                              getSystemVoiceCount(session.systems.find((s) => s.id === a.systemId))
+                            ),
+                          1
+                        ),
+                      },
+                      (_, i) => (i + 1) as VoiceNumber
                     ).map((v) => {
                       const allActive = selectedArcs.every((a) => getArcVoices(a).includes(v));
                       const someActive =
@@ -7493,7 +7822,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   </div>
                   <GroupedTrackList
                     tracks={chordTracks}
-                    className="space-y-1 max-h-32 overflow-y-auto pr-0.5"
+                    className="space-y-1 pr-0.5"
                     renderRow={(trackNum, trackSystems) => {
                       const enabledCount = trackSystems.filter(isSystemChordActive).length;
                       const allChecked = enabledCount === trackSystems.length;
@@ -7724,7 +8053,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         </div>
 
         {/* List of current harmonies (click selects, double-click edits inline) */}
-        <div className="space-y-1 max-h-56 overflow-y-auto pr-0.5">
+        <div className="space-y-1 max-h-[60vh] overflow-y-auto pr-0.5">
           {currentHarmonies.length === 0 ? (
             <p className="text-[11px] text-slate-500 py-2 text-center border border-dashed border-slate-200 rounded-lg">
               {isEn ? 'No chord symbols yet.' : 'Noch keine Akkordsymbole vorhanden.'}
@@ -7842,7 +8171,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
             ? 'Measure checklist (click centers measure):'
             : 'Takt-Checkliste (Klick zentriert Takt):'}
         </span>
-        <div className="border border-slate-200 rounded-lg max-h-56 overflow-y-auto divide-y divide-slate-100">
+        <div className="border border-slate-200 rounded-lg max-h-[60vh] overflow-y-auto divide-y divide-slate-100">
           {grouped.length === 0 ? (
             <p className="text-[11px] text-slate-500 px-3 py-2 text-center">
               {isEn ? 'No measures detected.' : 'Keine Takte erkannt.'}
@@ -8190,6 +8519,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
 
               {!isCurrentLocked && (
                 <div className="space-y-2">
+                  {renderAutoDetectGroup(false)}
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
@@ -8218,16 +8548,6 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                       )}
                     </button>
                   </div>
-                  <button
-                    type="button"
-                    disabled={!sourceBase64 || isSourceLoading || isStepLoading || autoDetectState.isRunning}
-                    onClick={handleRunFullAutoDetect}
-                    title={wt.autoDetectButtonTitle}
-                    className="w-full py-2.5 px-3 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 text-white text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed"
-                  >
-                    <Sparkles className="w-4 h-4" aria-hidden="true" />
-                    <span>{wt.autoDetectButton}</span>
-                  </button>
                 </div>
               )}
             </div>
@@ -8303,7 +8623,10 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
               savedOmrSteps={savedOmrSteps}
               isLocked={isCurrentLocked}
               toolMode={toolMode}
-              onChangeToolMode={setToolMode}
+              onChangeToolMode={(mode) => {
+                setToolMode(mode);
+                setEraseTargetOverlay('none');
+              }}
               canUndo={canUndo}
               canRedo={canRedo}
               onUndo={handleUndo}
@@ -8335,6 +8658,31 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
               systems={session.systems}
               barlines={session.barlines}
               noteheads={session.noteheads}
+              ledgerLines={session.ledgerLines ?? []}
+              showLedgerLines={showLedgerLines}
+              beamSpans={session.beamSpans ?? []}
+              showBeamSpans={showBeamSpans}
+              eraseTargetOverlay={
+                omrStep >= 6 && !isCurrentLocked ? eraseTargetOverlay : 'none'
+              }
+              onEraseLedgerLine={(id) => {
+                handleInteractionStart();
+                setSession((prev) =>
+                  prev
+                    ? { ...prev, ledgerLines: (prev.ledgerLines ?? []).filter((ll) => ll.id !== id) }
+                    : prev
+                );
+                handleInteractionEnd();
+              }}
+              onEraseBeamSpan={(id) => {
+                handleInteractionStart();
+                setSession((prev) =>
+                  prev
+                    ? { ...prev, beamSpans: (prev.beamSpans ?? []).filter((bs) => bs.id !== id) }
+                    : prev
+                );
+                handleInteractionEnd();
+              }}
               beams={session.beams ?? []}
               rests={session.rests ?? []}
               arcs={session.arcs ?? []}
@@ -9542,14 +9890,15 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
 
                             <div>
                               <span className="block text-[11px] text-slate-600 mb-1">
-                                {uiLanguage === 'en' ? 'Bracket type:' : 'Klammer-Typ:'}
+                                {uiLanguage === 'en' ? 'Systems:' : 'Akkoladen:'}
                               </span>
-                              <div className="grid grid-cols-3 gap-1">
+                              <div className="grid grid-cols-2 gap-1">
                                 {(
                                   [
                                     { id: 'single', label: uiLanguage === 'en' ? 'Single' : 'Einzeln' },
-                                    { id: 'bracket', label: uiLanguage === 'en' ? '[ Bracket' : '[ Akkolade' },
-                                    { id: 'grand-staff', label: uiLanguage === 'en' ? '{ Piano' : '{ Klavier' },
+                                    { id: 'system', label: uiLanguage === 'en' ? '| System' : '| Akkolade' },
+                                    { id: 'bracket', label: uiLanguage === 'en' ? '[ Bracket' : '[ Eckig' },
+                                    { id: 'grand-staff', label: uiLanguage === 'en' ? '{ Brace' : '{ Geschweift' },
                                   ] as const
                                 ).map((opt) => {
                                   const active = sharedGroupType === opt.id;
@@ -9558,13 +9907,8 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                       key={opt.id}
                                       type="button"
                                       onClick={() => {
-                                        if (opt.id === 'grand-staff' && selectedSystems.length >= 2) {
-                                          groupSelectedSystemsAsAccolade(true);
-                                        } else if (
-                                          opt.id === 'bracket' &&
-                                          selectedSystems.length >= 2
-                                        ) {
-                                          groupSelectedSystemsAsAccolade(false);
+                                        if (opt.id !== 'single' && selectedSystems.length >= 2) {
+                                          groupSelectedSystemsAsAccolade(opt.id);
                                         } else {
                                           updateSelectedSystemsGrouping({
                                             staffGroupType: opt.id,
@@ -9588,36 +9932,53 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                               <span className="block text-[11px] text-slate-600 mb-1">
                                 {uiLanguage === 'en' ? 'Voices per staff:' : 'Stimmen pro Notenzeile:'}
                               </span>
-                              <div className="grid grid-cols-2 gap-1">
-                                {([1, 2] as const).map((vc) => {
-                                  const active = selectedSystems.every(
-                                    (s) => getSystemVoiceCount(s) === vc
-                                  );
-                                  return (
+                              {(() => {
+                                const counts = selectedSystems.map((s) => getSystemVoiceCount(s));
+                                const uniqueCounts = new Set(counts);
+                                const isMixed = uniqueCounts.size > 1;
+                                const currentVc: VoiceNumber = isMixed ? (Math.max(...counts) as VoiceNumber) : (counts[0] ?? 1);
+                                const applyVc = (next: number) => {
+                                  const clamped = Math.max(1, Math.min(4, Math.round(next))) as VoiceNumber;
+                                  updateSelectedSystemsGrouping({ voiceCount: clamped });
+                                };
+                                return (
+                                  <div className="inline-flex items-center rounded border border-slate-300 bg-white overflow-hidden">
                                     <button
-                                      key={vc}
                                       type="button"
-                                      disabled={isCurrentLocked}
-                                      onClick={() =>
-                                        updateSelectedSystemsGrouping({ voiceCount: vc })
-                                      }
-                                      className={`px-1.5 py-1 rounded text-[11px] font-medium border cursor-pointer transition-colors ${
-                                        active
-                                          ? 'bg-blue-700 text-white border-blue-700'
-                                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
-                                      }`}
+                                      disabled={isCurrentLocked || (!isMixed && currentVc <= 1)}
+                                      onClick={() => applyVc(currentVc - 1)}
+                                      aria-label={uiLanguage === 'en' ? 'Decrease voices' : 'Stimmen verringern'}
+                                      className="px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:text-slate-300 disabled:hover:bg-white cursor-pointer disabled:cursor-not-allowed border-r border-slate-200"
                                     >
-                                      {vc === 1
-                                        ? uiLanguage === 'en'
-                                          ? '1 voice (default)'
-                                          : '1 Stimme (Standard)'
-                                        : uiLanguage === 'en'
-                                          ? '2 voices'
-                                          : '2 Stimmen'}
+                                      −
                                     </button>
-                                  );
-                                })}
-                              </div>
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      max={4}
+                                      step={1}
+                                      disabled={isCurrentLocked}
+                                      value={isMixed ? '' : currentVc}
+                                      placeholder={isMixed ? '—' : undefined}
+                                      onChange={(e) => {
+                                        const val = Number(e.target.value);
+                                        if (Number.isFinite(val)) applyVc(val);
+                                      }}
+                                      aria-label={uiLanguage === 'en' ? 'Voices per staff' : 'Stimmen pro Notenzeile'}
+                                      className="w-12 py-1 text-center text-xs font-medium text-slate-800 tabular-nums focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                    />
+                                    <button
+                                      type="button"
+                                      disabled={isCurrentLocked || (!isMixed && currentVc >= 4)}
+                                      onClick={() => applyVc(currentVc + 1)}
+                                      aria-label={uiLanguage === 'en' ? 'Increase voices' : 'Stimmen erhöhen'}
+                                      className="px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:text-slate-300 disabled:hover:bg-white cursor-pointer disabled:cursor-not-allowed border-l border-slate-200"
+                                    >
+                                      +
+                                    </button>
+                                  </div>
+                                );
+                              })()}
                             </div>
 
                         {selectedSystems.length >= 2 && (
@@ -9693,7 +10054,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         )}
                       </div>
 
-                      <div className="space-y-1 max-h-48 overflow-y-auto">
+                      <div className="space-y-1">
                         {accEntries.map(([accIdx, list]) => {
                           const sortedList = [...list].sort(
                             (a, b) => (a.trackIndex ?? 1) - (b.trackIndex ?? 1)
@@ -9998,10 +10359,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                             {uiLanguage === 'en' ? 'Voice:' : 'Stimme:'}
                           </span>
                           <div className="grid grid-cols-2 gap-1">
-                            {(
-                              (session.systems.some((s) => getSystemVoiceCount(s) === 2)
-                                ? [1, 2]
-                                : [1]) as VoiceNumber[]
+                            {Array.from(
+                              {
+                                length: session.systems.reduce(
+                                  (mx, s) => Math.max(mx, getSystemVoiceCount(s)),
+                                  1
+                                ),
+                              },
+                              (_, i) => (i + 1) as VoiceNumber
                             ).map((v) => {
                               const active = stemInputPreset.voices.includes(v);
                               const arrow = v === 1 || v === 3 ? '↑' : '↓';
@@ -10315,15 +10680,20 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                             {uiLanguage === 'en' ? 'Voice:' : 'Stimme:'}
                           </span>
                           <div className="grid grid-cols-2 gap-1">
-                            {(
-                              (selectedNoteheads.some(
-                                (nh) =>
-                                  getSystemVoiceCount(
-                                    session.systems.find((s) => s.id === nh.systemId)
-                                  ) === 2
-                              )
-                                ? [1, 2]
-                                : [1]) as VoiceNumber[]
+                            {Array.from(
+                              {
+                                length: selectedNoteheads.reduce(
+                                  (mx, nh) =>
+                                    Math.max(
+                                      mx,
+                                      getSystemVoiceCount(
+                                        session.systems.find((s) => s.id === nh.systemId)
+                                      )
+                                    ),
+                                  1
+                                ),
+                              },
+                              (_, i) => (i + 1) as VoiceNumber
                             ).map((v) => {
                               const allActive = selectedNoteheads.every((n) =>
                                 getNoteheadVoices(n).includes(v)
@@ -10688,10 +11058,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         {uiLanguage === 'en' ? 'Voice:' : 'Stimme:'}
                       </span>
                       <div className="grid grid-cols-2 gap-1">
-                        {(
-                          (session.systems.some((s) => getSystemVoiceCount(s) === 2)
-                            ? [1, 2]
-                            : [1]) as VoiceNumber[]
+                        {Array.from(
+                          {
+                            length: session.systems.reduce(
+                              (mx, s) => Math.max(mx, getSystemVoiceCount(s)),
+                              1
+                            ),
+                          },
+                          (_, i) => (i + 1) as VoiceNumber
                         ).map((v) => {
                           const active = restInputPreset.voices.includes(v);
                           const arrow = v === 1 || v === 3 ? '↑' : '↓';
@@ -10818,15 +11192,20 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                             {uiLanguage === 'en' ? 'Voice:' : 'Stimme:'}
                           </span>
                           <div className="grid grid-cols-2 gap-1">
-                            {(
-                              (selectedRests.some(
-                                (r) =>
-                                  getSystemVoiceCount(
-                                    session.systems.find((s) => s.id === r.systemId)
-                                  ) === 2
-                              )
-                                ? [1, 2]
-                                : [1]) as VoiceNumber[]
+                            {Array.from(
+                              {
+                                length: selectedRests.reduce(
+                                  (mx, r) =>
+                                    Math.max(
+                                      mx,
+                                      getSystemVoiceCount(
+                                        session.systems.find((s) => s.id === r.systemId)
+                                      )
+                                    ),
+                                  1
+                                ),
+                              },
+                              (_, i) => (i + 1) as VoiceNumber
                             ).map((v) => {
                               const allActive = selectedRests.every((r) =>
                                 getRestVoices(r).includes(v)
@@ -11605,7 +11984,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         </div>
                         <GroupedTrackList
                           tracks={lyricTracks}
-                          className="space-y-1 max-h-32 overflow-y-auto pr-0.5"
+                          className="space-y-1 pr-0.5"
                           renderRow={(trackNum, trackSystems) => {
                             const enabledCount = trackSystems.filter(isSystemLyricActive).length;
                             const allChecked = enabledCount === trackSystems.length;
@@ -12520,10 +12899,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                             {uiLanguage === 'en' ? 'Voice:' : 'Stimme:'}
                           </span>
                           <div className="grid grid-cols-2 gap-1">
-                            {(
-                              (session.systems.some((s) => getSystemVoiceCount(s) === 2)
-                                ? [1, 2]
-                                : [1]) as VoiceNumber[]
+                            {Array.from(
+                              {
+                                length: session.systems.reduce(
+                                  (mx, s) => Math.max(mx, getSystemVoiceCount(s)),
+                                  1
+                                ),
+                              },
+                              (_, i) => (i + 1) as VoiceNumber
                             ).map((v) => {
                               const active = stemInputPreset.voices.includes(v);
                               const arrow = v === 1 || v === 3 ? '↑' : '↓';
@@ -12713,15 +13096,20 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                     {uiLanguage === 'en' ? 'Voice:' : 'Stimme:'}
                                   </span>
                                   <div className="grid grid-cols-2 gap-1">
-                                    {(
-                                      (selectedNoteheads.some(
-                                        (nh) =>
-                                          getSystemVoiceCount(
-                                            session.systems.find((s) => s.id === nh.systemId)
-                                          ) === 2
-                                      )
-                                        ? [1, 2]
-                                        : [1]) as VoiceNumber[]
+                                    {Array.from(
+                                      {
+                                        length: selectedNoteheads.reduce(
+                                          (mx, nh) =>
+                                            Math.max(
+                                              mx,
+                                              getSystemVoiceCount(
+                                                session.systems.find((s) => s.id === nh.systemId)
+                                              )
+                                            ),
+                                          1
+                                        ),
+                                      },
+                                      (_, i) => (i + 1) as VoiceNumber
                                     ).map((v) => {
                                       const allActive = selectedNoteheads.every((n) =>
                                         getNoteheadVoices(n).includes(v)
@@ -12806,15 +13194,20 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                     {uiLanguage === 'en' ? 'Voice:' : 'Stimme:'}
                                   </span>
                                   <div className="grid grid-cols-2 gap-1">
-                                    {(
-                                      ([...selectedNoteheads, ...selectedRests].some(
-                                        (el) =>
-                                          getSystemVoiceCount(
-                                            session.systems.find((s) => s.id === el.systemId)
-                                          ) === 2
-                                      )
-                                        ? [1, 2]
-                                        : [1]) as VoiceNumber[]
+                                    {Array.from(
+                                      {
+                                        length: [...selectedNoteheads, ...selectedRests].reduce(
+                                          (mx, el) =>
+                                            Math.max(
+                                              mx,
+                                              getSystemVoiceCount(
+                                                session.systems.find((s) => s.id === el.systemId)
+                                              )
+                                            ),
+                                          1
+                                        ),
+                                      },
+                                      (_, i) => (i + 1) as VoiceNumber
                                     ).map((v) => {
                                       const allActive =
                                         (selectedNoteheads.length === 0 ||
@@ -13057,10 +13450,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                             {uiLanguage === 'en' ? 'Voice:' : 'Stimme:'}
                           </span>
                           <div className="grid grid-cols-2 gap-1">
-                            {(
-                              (session.systems.some((s) => getSystemVoiceCount(s) === 2)
-                                ? [1, 2]
-                                : [1]) as VoiceNumber[]
+                            {Array.from(
+                              {
+                                length: session.systems.reduce(
+                                  (mx, s) => Math.max(mx, getSystemVoiceCount(s)),
+                                  1
+                                ),
+                              },
+                              (_, i) => (i + 1) as VoiceNumber
                             ).map((v) => {
                               const active = restInputPreset.voices.includes(v);
                               const arrow = v === 1 || v === 3 ? '↑' : '↓';
@@ -13179,15 +13576,20 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                 {uiLanguage === 'en' ? 'Voice:' : 'Stimme:'}
                               </span>
                               <div className="grid grid-cols-2 gap-1">
-                                {(
-                                  (selectedRests.some(
-                                    (r) =>
-                                      getSystemVoiceCount(
-                                        session.systems.find((s) => s.id === r.systemId)
-                                      ) === 2
-                                  )
-                                    ? [1, 2]
-                                    : [1]) as VoiceNumber[]
+                                {Array.from(
+                                  {
+                                    length: selectedRests.reduce(
+                                      (mx, r) =>
+                                        Math.max(
+                                          mx,
+                                          getSystemVoiceCount(
+                                            session.systems.find((s) => s.id === r.systemId)
+                                          )
+                                        ),
+                                      1
+                                    ),
+                                  },
+                                  (_, i) => (i + 1) as VoiceNumber
                                 ).map((v) => {
                                   const allActive = selectedRests.every((r) =>
                                     getRestVoices(r).includes(v)
@@ -13361,6 +13763,148 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
               </div>
             )}
 
+            {omrStep >= 6 && (
+              <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 space-y-1.5">
+                <span className="block text-[11px] font-semibold text-slate-800">
+                  {uiLanguage === 'en' ? 'Highlight' : 'Hervorheben'}
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  <div
+                    role="group"
+                    aria-label={uiLanguage === 'en' ? 'Ledger lines' : 'Hilfslinien'}
+                    className={`inline-flex items-stretch max-w-full rounded-md border overflow-hidden transition-colors ${
+                      showLedgerLines
+                        ? 'border-amber-400'
+                        : eraseTargetOverlay === 'ledger'
+                          ? 'border-red-400'
+                          : 'border-slate-200'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={showLedgerLines}
+                      onClick={() => {
+                        setShowLedgerLines((prev) => {
+                          const next = !prev;
+                          if (!next && eraseTargetOverlay === 'ledger') {
+                            setEraseTargetOverlay('none');
+                          }
+                          return next;
+                        });
+                      }}
+                      title={
+                        uiLanguage === 'en'
+                          ? `Highlight ledger lines (${session.ledgerLines?.length ?? 0})`
+                          : `Hilfslinien hervorheben (${session.ledgerLines?.length ?? 0})`
+                      }
+                      className={`min-w-0 px-2 py-1 text-[11px] font-medium truncate cursor-pointer transition-colors ${
+                        showLedgerLines
+                          ? 'bg-amber-100 text-amber-900 hover:bg-amber-200/70'
+                          : 'bg-slate-50 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      {uiLanguage === 'en' ? 'Ledger lines' : 'Hilfslinien'} ({session.ledgerLines?.length ?? 0})
+                    </button>
+                    {!isCurrentLocked && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowLedgerLines(true);
+                          setEraseTargetOverlay((prev) => (prev === 'ledger' ? 'none' : 'ledger'));
+                        }}
+                        className={`shrink-0 px-1.5 py-1 border-l transition-colors cursor-pointer flex items-center justify-center ${
+                          eraseTargetOverlay === 'ledger'
+                            ? 'bg-red-100 border-red-300 text-red-700'
+                            : showLedgerLines
+                              ? 'bg-white border-amber-300 text-red-500 hover:bg-red-50'
+                              : 'bg-white border-slate-200 text-red-500 hover:bg-red-50'
+                        }`}
+                        title={
+                          uiLanguage === 'en'
+                            ? 'Erase detected ledger lines on click'
+                            : 'Erkannte Hilfslinien per Klick entfernen'
+                        }
+                        aria-label={
+                          uiLanguage === 'en'
+                            ? 'Erase detected ledger lines'
+                            : 'Erkannte Hilfslinien entfernen'
+                        }
+                        aria-pressed={eraseTargetOverlay === 'ledger'}
+                      >
+                        <Eraser className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  <div
+                    role="group"
+                    aria-label={uiLanguage === 'en' ? 'Beams' : 'Balken'}
+                    className={`inline-flex items-stretch max-w-full rounded-md border overflow-hidden transition-colors ${
+                      showBeamSpans
+                        ? 'border-cyan-400'
+                        : eraseTargetOverlay === 'beam'
+                          ? 'border-red-400'
+                          : 'border-slate-200'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={showBeamSpans}
+                      onClick={() => {
+                        setShowBeamSpans((prev) => {
+                          const next = !prev;
+                          if (!next && eraseTargetOverlay === 'beam') {
+                            setEraseTargetOverlay('none');
+                          }
+                          return next;
+                        });
+                      }}
+                      title={
+                        uiLanguage === 'en'
+                          ? `Highlight beams (${session.beamSpans?.length ?? 0})`
+                          : `Balken hervorheben (${session.beamSpans?.length ?? 0})`
+                      }
+                      className={`min-w-0 px-2 py-1 text-[11px] font-medium truncate cursor-pointer transition-colors ${
+                        showBeamSpans
+                          ? 'bg-cyan-100 text-cyan-900 hover:bg-cyan-200/70'
+                          : 'bg-slate-50 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      {uiLanguage === 'en' ? 'Beams' : 'Balken'} ({session.beamSpans?.length ?? 0})
+                    </button>
+                    {!isCurrentLocked && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowBeamSpans(true);
+                          setEraseTargetOverlay((prev) => (prev === 'beam' ? 'none' : 'beam'));
+                        }}
+                        className={`shrink-0 px-1.5 py-1 border-l transition-colors cursor-pointer flex items-center justify-center ${
+                          eraseTargetOverlay === 'beam'
+                            ? 'bg-red-100 border-red-300 text-red-700'
+                            : showBeamSpans
+                              ? 'bg-white border-cyan-300 text-red-500 hover:bg-red-50'
+                              : 'bg-white border-slate-200 text-red-500 hover:bg-red-50'
+                        }`}
+                        title={
+                          uiLanguage === 'en'
+                            ? 'Erase detected beams on click'
+                            : 'Erkannte Balken per Klick entfernen'
+                        }
+                        aria-label={
+                          uiLanguage === 'en'
+                            ? 'Erase detected beams'
+                            : 'Erkannte Balken entfernen'
+                        }
+                        aria-pressed={eraseTargetOverlay === 'beam'}
+                      >
+                        <Eraser className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
               </div>
 
               {/* Pinned Bottom Step Navigation Footer */}
@@ -13370,6 +13914,8 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                     {stepError}
                   </p>
                 )}
+
+                {renderAutoDetectGroup(true)}
 
                 <div className="grid grid-cols-2 gap-2">
                   <button

@@ -26,6 +26,8 @@ export interface AutoDetectModalState {
   errorMessage: string | null;
   warningMessage: string | null;
   lastCompletedStep: WorkflowStepId | null;
+  startStep: WorkflowStepId;
+  targetStep: WorkflowStepId;
   steps: AutoDetectProgressStep[];
 }
 
@@ -97,7 +99,9 @@ export const AutoDetectProgressModal: React.FC<AutoDetectProgressModalProps> = (
               {progressPct}%
             </span>
           </div>
-          <p className="text-xs text-slate-600 mt-1">{wt.autoDetectModalSubtitle}</p>
+          <p className="text-xs text-slate-600 mt-1">
+            {wt.autoDetectModalSubtitle(state.targetStep, state.startStep)}
+          </p>
 
           {/* Progress Bar */}
           <div className="mt-3.5 space-y-1.5">
@@ -148,7 +152,7 @@ export const AutoDetectProgressModal: React.FC<AutoDetectProgressModalProps> = (
 
             <p className="text-[11px] text-slate-500 tabular-nums pt-0.5">
               {state.isComplete
-                ? wt.autoDetectDone
+                ? wt.autoDetectDone(state.targetStep)
                 : wt.autoDetectProgressLabel(completedCount, totalSteps)}
             </p>
           </div>
