@@ -3317,13 +3317,19 @@ export function detectGuidedStep5Dots(
     }
   }
 
-  // Mask rests (so rest symbols themselves aren't mistaken for dot blobs)
+  // Mask rests (so rest symbols themselves aren't mistaken for dot blobs, including displaced polyphonic rests)
   for (const r of rests) {
     const sys = sysMap.get(r.systemId);
     if (!sys) continue;
     const geom = getSystemGeometryAtX(sys, r.x);
     const g = geom.lineGap;
-    eraseRect(r.x - g * 0.55, geom.topY - g * 0.2, r.x + g * 0.55, geom.bottomY + g * 0.2);
+    const rHalfH =
+      r.restType === 'whole' || r.restType === 'half'
+        ? g * 0.65
+        : r.restType === 'eighth'
+          ? g * 1.25
+          : g * 1.75;
+    eraseRect(r.x - g * 0.55, r.y - rHalfH, r.x + g * 0.55, r.y + rHalfH);
   }
 
   interface DotBlob {
@@ -3626,9 +3632,11 @@ export function detectGuidedStep5Dots(
         if (blob.claimed) continue;
         const dx = blob.cx - r.x;
         if (dx < dxMin || dx > dxMax) continue;
+        const dySelf = Math.abs(blob.cy - r.y);
         const dy1 = Math.abs(blob.cy - (geom.lines[1] + g * 0.5));
         const dy2 = Math.abs(blob.cy - (geom.lines[2] + g * 0.5));
-        const minDy = Math.min(dy1, dy2);
+        const isDisplacedRest = Math.abs(r.y - geom.lines[2]) > g * 0.65;
+        const minDy = isDisplacedRest ? dySelf : Math.min(dySelf, dy1, dy2);
         if (minDy > g * 0.85) continue;
         if (minDy < bestDist) {
           bestDist = minDy;
@@ -3800,6 +3808,35 @@ export function detectGuidedStep6Rests(
       boundaries.push(sys.rightX);
     }
 
+    const isPolySys = getSystemVoiceCount(sys) === 2 || isSystemPolyphonic(sys, sysNotes);
+    const sysRefX = (sys.leftX + sys.rightX) / 2;
+    const sysRefGeom = getSystemGeometryAtX(sys, sysRefX);
+    const sysLineThick = Math.max(1, sys.lineThickness || 2);
+
+    // Clamp vertical scan margins against neighboring systems so upper/lower polyphonic rests never bleed into adjacent staves
+    let upperLimitY = 1;
+    let lowerLimitY = height - 2;
+    for (const other of systems) {
+      if (other.id === sys.id) continue;
+      const otherGeom = getSystemGeometryAtX(other, sysRefX);
+      if (otherGeom.lines[4] < sysRefGeom.lines[0]) {
+        const mid = Math.floor((otherGeom.lines[4] + sysRefGeom.lines[0]) / 2);
+        if (mid > upperLimitY) upperLimitY = mid;
+      } else if (otherGeom.lines[0] > sysRefGeom.lines[4]) {
+        const mid = Math.ceil((sysRefGeom.lines[4] + otherGeom.lines[0]) / 2);
+        if (mid < lowerLimitY) lowerLimitY = mid;
+      }
+    }
+
+    const getVerticalScanBounds = (colGeom: ReturnType<typeof getSystemGeometryAtX>) => {
+      const margin = colGeom.lineGap * (isPolySys ? 2.1 : 0.5);
+      const y0 = Math.max(upperLimitY, Math.floor(colGeom.lines[0] - margin));
+      const y1 = Math.min(lowerLimitY, Math.ceil(colGeom.lines[4] + margin));
+      return { y0, y1 };
+    };
+
+    const sysDetectedRests: GuidedRest[] = [];
+
     let prevX = contentStartX;
     for (const endX of boundaries) {
       const midGeom = getSystemGeometryAtX(sys, (prevX + endX) / 2);
@@ -3811,65 +3848,94 @@ export function detectGuidedStep6Rests(
 
       const scanX0 = Math.max(1, Math.ceil(prevX + g * 0.45));
       const scanX1 = Math.min(width - 2, Math.floor(endX - g * 0.45));
+      if (scanX1 <= scanX0) {
+        prevX = endX;
+        continue;
+      }
 
+      // Compute measure-wide vertical ROI and run 2D bridged connected components so vertically stacked rests stay separate
+      const startScan = getVerticalScanBounds(getSystemGeometryAtX(sys, scanX0));
+      const endScan = getVerticalScanBounds(getSystemGeometryAtX(sys, scanX1));
+      const roiY0 = Math.max(1, Math.min(startScan.y0, endScan.y0));
+      const roiY1 = Math.min(height - 2, Math.max(startScan.y1, endScan.y1));
+      const roiW = scanX1 - scanX0 + 1;
+      const roiH = roiY1 - roiY0 + 1;
+      if (roiW <= 0 || roiH <= 0) {
+        prevX = endX;
+        continue;
+      }
+
+      const bridgeX = Math.max(2, Math.min(4, Math.round(g * 0.22)));
+      const bridgeY = Math.max(2, Math.min(Math.round(g * 0.45), Math.ceil(sysLineThick + 2)));
+      const visited = new Uint8Array(roiW * roiH);
+      const queueX: number[] = [];
+      const queueY: number[] = [];
       const clusters: ComponentBox[] = [];
-      let x = scanX0;
-      while (x <= scanX1) {
-        const colGeom = getSystemGeometryAtX(sys, x);
-        const y0 = Math.max(0, Math.floor(colGeom.lines[0] - colGeom.lineGap * 0.35));
-        const y1 = Math.min(height - 1, Math.ceil(colGeom.lines[4] + colGeom.lineGap * 0.35));
 
-        let colInk = 0;
-        let minY = y1;
-        let maxY = y0;
-        for (let y = y0; y <= y1; y++) {
-          if (noStaff[y * width + x] === 1 && !isMasked(x, y)) {
-            colInk++;
-            if (y < minY) minY = y;
-            if (y > maxY) maxY = y;
-          }
-        }
+      // Precompute column bounds inside the ROI
+      const colY0 = new Int32Array(roiW);
+      const colY1 = new Int32Array(roiW);
+      for (let lx = 0; lx < roiW; lx++) {
+        const b = getVerticalScanBounds(getSystemGeometryAtX(sys, scanX0 + lx));
+        colY0[lx] = b.y0;
+        colY1[lx] = b.y1;
+      }
 
-        if (colInk >= 2) {
-          const cMinX = x;
+      for (let lx = 0; lx < roiW; lx++) {
+        const x = scanX0 + lx;
+        const cy0 = Math.max(roiY0, colY0[lx]);
+        const cy1 = Math.min(roiY1, colY1[lx]);
+        for (let y = cy0; y <= cy1; y++) {
+          const ly = y - roiY0;
+          const vIdx = ly * roiW + lx;
+          if (visited[vIdx] === 1) continue;
+          if (noStaff[y * width + x] !== 1 || isMasked(x, y)) continue;
+
+          visited[vIdx] = 1;
+          queueX.length = 0;
+          queueY.length = 0;
+          queueX.push(x);
+          queueY.push(y);
+
+          let cMinX = x;
           let cMaxX = x;
-          let cMinY = minY;
-          let cMaxY = maxY;
-          let area = colInk;
-          let gap = 0;
-          x++;
+          let cMinY = y;
+          let cMaxY = y;
+          let area = 0;
+          let head = 0;
 
-          while (x <= scanX1 && gap <= 2) {
-            const cg = getSystemGeometryAtX(sys, x);
-            const cy0 = Math.max(0, Math.floor(cg.lines[0] - cg.lineGap * 0.35));
-            const cy1 = Math.min(height - 1, Math.ceil(cg.lines[4] + cg.lineGap * 0.35));
-            let ink = 0;
-            let lMinY = cy1;
-            let lMaxY = cy0;
-            for (let y = cy0; y <= cy1; y++) {
-              if (noStaff[y * width + x] === 1 && !isMasked(x, y)) {
-                ink++;
-                if (y < lMinY) lMinY = y;
-                if (y > lMaxY) lMaxY = y;
+          while (head < queueX.length) {
+            const qx = queueX[head];
+            const qy = queueY[head];
+            head++;
+            area++;
+            if (qx < cMinX) cMinX = qx;
+            if (qx > cMaxX) cMaxX = qx;
+            if (qy < cMinY) cMinY = qy;
+            if (qy > cMaxY) cMaxY = qy;
+
+            const nx0 = Math.max(scanX0, qx - bridgeX);
+            const nx1 = Math.min(scanX1, qx + bridgeX);
+            for (let nx = nx0; nx <= nx1; nx++) {
+              const nlx = nx - scanX0;
+              const ny0 = Math.max(roiY0, colY0[nlx], qy - bridgeY);
+              const ny1 = Math.min(roiY1, colY1[nlx], qy + bridgeY);
+              for (let ny = ny0; ny <= ny1; ny++) {
+                const nly = ny - roiY0;
+                const nIdx = nly * roiW + nlx;
+                if (visited[nIdx] === 1) continue;
+                if (noStaff[ny * width + nx] === 1 && !isMasked(nx, ny)) {
+                  visited[nIdx] = 1;
+                  queueX.push(nx);
+                  queueY.push(ny);
+                }
               }
             }
-            if (ink >= 1) {
-              cMaxX = x;
-              if (lMinY < cMinY) cMinY = lMinY;
-              if (lMaxY > cMaxY) cMaxY = lMaxY;
-              area += ink;
-              gap = 0;
-            } else {
-              gap++;
-            }
-            x++;
           }
 
           if (area >= 10 && cMaxX - cMinX >= 2) {
             clusters.push({ minX: cMinX, maxX: cMaxX, minY: cMinY, maxY: cMaxY, area });
           }
-        } else {
-          x++;
         }
       }
 
@@ -3889,20 +3955,36 @@ export function detectGuidedStep6Rests(
         if (overlapsNote) continue;
 
         let restType: NoteType | null = null;
+        const inStandardWholeHalfBand =
+          c.minY >= geom.lines[1] - cg * 0.28 && c.maxY <= geom.lines[2] + cg * 0.28;
+        const scanBounds = getVerticalScanBounds(geom);
 
-        // 1. Whole / Half Rest (solid horizontal bar in space 2 between line 1 & line 2)
+        // 1. Whole / Half Rest (solid horizontal bar in space 2, or stricter solid block in polyphonic outer positions)
         if (
+          inStandardWholeHalfBand &&
           w >= cg * 0.65 &&
           w <= cg * 2.1 &&
           h >= 2 &&
           h <= cg * 0.85 &&
-          fillRatio >= 0.5 &&
-          c.minY >= geom.lines[1] - cg * 0.28 &&
-          c.maxY <= geom.lines[2] + cg * 0.28
+          fillRatio >= 0.5
         ) {
           const midY = (c.minY + c.maxY) / 2;
           const spaceMid = (geom.lines[1] + geom.lines[2]) / 2;
           restType = midY < spaceMid ? 'whole' : 'half';
+        } else if (
+          isPolySys &&
+          w >= cg * 0.8 &&
+          w <= cg * 1.75 &&
+          h >= Math.max(3, cg * 0.32) &&
+          h <= cg * 0.8 &&
+          fillRatio >= 0.68 &&
+          c.minY >= scanBounds.y0 &&
+          c.maxY <= scanBounds.y1
+        ) {
+          const midY = (c.minY + c.maxY) / 2;
+          const relPos = (midY - geom.lines[0]) / cg;
+          const frac = relPos - Math.floor(relPos);
+          restType = frac < 0.5 ? 'whole' : 'half';
         }
         // 2. Vertical Rests (Quarter, Eighth, 16th)
         else if (
@@ -3911,8 +3993,11 @@ export function detectGuidedStep6Rests(
           h >= cg * 1.15 &&
           h <= cg * 3.8 &&
           c.area >= Math.max(14, Math.round(cg * 1.35)) &&
-          c.minY >= geom.lines[0] - cg * 0.4 &&
-          c.maxY <= geom.lines[4] + cg * 0.4
+          fillRatio >= 0.12 &&
+          fillRatio <= 0.72 &&
+          (isPolySys
+            ? c.minY >= scanBounds.y0 - 2 && c.maxY <= scanBounds.y1 + 2
+            : c.minY >= geom.lines[0] - cg * 0.45 && c.maxY <= geom.lines[4] + cg * 0.45)
         ) {
           const thirdH = h / 3;
           const topR = countRegionInk(noStaff, width, height, c.minX, c.minY, c.maxX, c.minY + thirdH);
@@ -3939,7 +4024,7 @@ export function detectGuidedStep6Rests(
           const midRatio = midR.total > 0 ? midR.ink / midR.total : 0;
           const botRatio = botR.total > 0 ? botR.ink / botR.total : 0;
 
-          if (h >= cg * 2.15 && topRatio >= 0.08 && midRatio >= 0.14 && botRatio >= 0.08) {
+          if (h >= cg * 2.05 && topRatio >= 0.08 && midRatio >= 0.14 && botRatio >= 0.08) {
             // Distinguish quarter rest vs tall 16th rest (16th leans right-top to left-bottom with two left hooks)
             const topLeft = countRegionInk(
               noStaff,
@@ -3965,8 +4050,9 @@ export function detectGuidedStep6Rests(
           } else if (
             h >= cg * 1.15 &&
             h < cg * 2.2 &&
-            c.minY >= geom.lines[1] - cg * 0.45 &&
-            c.maxY <= geom.lines[3] + cg * 0.55
+            (isPolySys
+              ? c.minY >= geom.lines[0] - cg * 1.25 && c.maxY <= geom.lines[4] + cg * 1.25
+              : c.minY >= geom.lines[1] - cg * 0.45 && c.maxY <= geom.lines[3] + cg * 0.55)
           ) {
             restType = 'eighth';
           }
@@ -3974,26 +4060,37 @@ export function detectGuidedStep6Rests(
 
         if (!restType) continue;
 
-        // Avoid duplicate close rests in same horizontal slot
+        const restMidPosY = (c.minY + c.maxY) / 2;
+        const stdRestY =
+          restType === 'whole'
+            ? Math.round(geom.lines[1] + cg * 0.25)
+            : restType === 'half'
+              ? Math.round(geom.lines[2] - cg * 0.25)
+              : Math.round(geom.lines[2]);
+        const restY =
+          isPolySys && Math.abs(restMidPosY - stdRestY) > cg * 0.55
+            ? Math.round(restMidPosY)
+            : stdRestY;
+
+        // Avoid duplicate close rests in the same 2D slot (allowing vertically stacked polyphonic rests at the same X)
         if (
-          detectedRests.some(
-            (r) => r.systemId === sys.id && Math.abs(r.x - cx) < cg * 0.9
+          sysDetectedRests.some(
+            (r) => Math.abs(r.x - cx) < cg * 0.9 && Math.abs(r.y - restY) < cg * 1.15
           )
         ) {
           continue;
         }
 
-        // Check for optional augmentation dot immediately right of rest
+        // Check for optional augmentation dot immediately right of rest at the rest's own vertical position
         let dots: 0 | 1 | 2 = 0;
-        const restMidY = (geom.lines[1] + geom.lines[3]) / 2;
         const dotRegion = countRegionInk(
           noStaff,
           width,
           height,
           c.maxX + 2,
-          restMidY - cg * 0.55,
+          restY - cg * 0.55,
           c.maxX + Math.round(cg * 0.95),
-          restMidY + cg * 0.55
+          restY + cg * 0.55
         );
         if (dotRegion.total > 0 && dotRegion.ink >= 4) {
           const dr = dotRegion.ink / dotRegion.total;
@@ -4002,20 +4099,11 @@ export function detectGuidedStep6Rests(
           }
         }
 
-        const restY =
-          restType === 'whole'
-            ? Math.round(geom.lines[1] + cg * 0.25)
-            : restType === 'half'
-              ? Math.round(geom.lines[2] - cg * 0.25)
-              : Math.round(geom.lines[2]);
-
-        const isPolySys = isSystemPolyphonic(sys, sysNotes);
-        const restMidPosY = (c.minY + c.maxY) / 2;
         const voice: VoiceAssignment =
           isPolySys && restMidPosY > geom.lines[2] + cg * 0.35 ? 2 : 1;
 
-        detectedRests.push({
-          id: `rest-${sys.id}-${detectedRests.length + 1}`,
+        sysDetectedRests.push({
+          id: `rest-${sys.id}-${detectedRests.length + sysDetectedRests.length + 1}`,
           systemId: sys.id,
           x: cx,
           y: restY,
@@ -4028,6 +4116,32 @@ export function detectGuidedStep6Rests(
 
       prevX = endX;
     }
+
+    // Ensure vertically stacked rests in the same horizontal slot always split cleanly into Voice 1 (upper) and Voice 2 (lower)
+    if (isPolySys && sysDetectedRests.length > 1) {
+      const used = new Set<number>();
+      for (let i = 0; i < sysDetectedRests.length; i++) {
+        if (used.has(i)) continue;
+        const g = getSystemGeometryAtX(sys, sysDetectedRests[i].x).lineGap;
+        const group = [i];
+        for (let j = i + 1; j < sysDetectedRests.length; j++) {
+          if (used.has(j)) continue;
+          if (Math.abs(sysDetectedRests[j].x - sysDetectedRests[i].x) < g * 1.1) {
+            group.push(j);
+          }
+        }
+        if (group.length >= 2) {
+          group.sort((a, b) => sysDetectedRests[a].y - sysDetectedRests[b].y);
+          sysDetectedRests[group[0]].voice = 1;
+          for (let k = 1; k < group.length; k++) {
+            sysDetectedRests[group[k]].voice = 2;
+          }
+          group.forEach((idx) => used.add(idx));
+        }
+      }
+    }
+
+    detectedRests.push(...sysDetectedRests);
   }
 
   return detectedRests;
@@ -4967,6 +5081,443 @@ function extractHeaderComponents2D(
   return comps;
 }
 
+interface HeaderColumnStack {
+  comps: KeyHeaderComp2D[];
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  totalW: number;
+  totalH: number;
+  area: number;
+}
+
+interface SystemHeaderSegmentation {
+  clefEndX: number;
+  firstBarX: number;
+  stacks: HeaderColumnStack[];
+  timeSigStack: HeaderColumnStack | null;
+  timeSigCandidate: { ts: GuidedTimeSignature; margin: number } | null;
+  keyEndLimitX: number;
+}
+
+function getHeaderClefEndX(
+  noStaff: Uint8Array,
+  width: number,
+  height: number,
+  sys: GuidedStaffSystem,
+  firstBar: number,
+  sysClef?: GuidedClefItem
+): number {
+  const geom = getSystemGeometryAtX(sys, sys.leftX);
+  const g = geom.lineGap;
+  const clusters = findHeaderClusters(noStaff, width, height, sys, firstBar);
+  const clefCluster = sysClef
+    ? clusters.find((c) => sysClef.x >= c.minX - g * 0.5 && sysClef.x <= c.maxX + g * 0.5)
+    : clusters[0];
+
+  if (sysClef) {
+    return Math.max(
+      Math.round(sys.leftX + g * 1.6),
+      Math.round(
+        sysClef.width
+          ? sysClef.x + sysClef.width / 2 + 2
+          : clefCluster
+            ? Math.min(sysClef.x + g * 1.5, clefCluster.maxX + 2)
+            : sysClef.x + g * 1.15
+      )
+    );
+  }
+  return Math.round(
+    clefCluster && clefCluster.minX <= sys.leftX + g * 4.5
+      ? clefCluster.maxX + 2
+      : sys.leftX + g * 2.4
+  );
+}
+
+function groupHeaderColumnStacks(
+  comps: KeyHeaderComp2D[],
+  sys: GuidedStaffSystem
+): HeaderColumnStack[] {
+  const geom = getSystemGeometryAtX(sys, sys.leftX);
+  const g = geom.lineGap;
+  const rawGroups: KeyHeaderComp2D[][] = [];
+
+  for (const comp of comps) {
+    const w = comp.maxX - comp.minX + 1;
+    const h = comp.maxY - comp.minY + 1;
+    if (w < 2 && h < 3) continue;
+    // Ignore far-out specks outside the extended staff band
+    if (comp.maxY < geom.topY - g * 0.75 || comp.minY > geom.bottomY + g * 0.75) continue;
+
+    // Require genuine X overlap (<= 1px tolerance) so vertically stacked time-sig digits group together
+    // without merging horizontally adjacent symbols (e.g. a flat right before 3/4).
+    const match = rawGroups.find((grp) => {
+      const gMinX = Math.min(...grp.map((item) => item.minX));
+      const gMaxX = Math.max(...grp.map((item) => item.maxX));
+      return Math.min(gMaxX, comp.maxX) >= Math.max(gMinX, comp.minX) - 1;
+    });
+    if (match) {
+      match.push(comp);
+    } else {
+      rawGroups.push([comp]);
+    }
+  }
+
+  const stacks: HeaderColumnStack[] = rawGroups.map((grp) => {
+    const minX = Math.min(...grp.map((c) => c.minX));
+    const maxX = Math.max(...grp.map((c) => c.maxX));
+    const minY = Math.min(...grp.map((c) => c.minY));
+    const maxY = Math.max(...grp.map((c) => c.maxY));
+    const area = grp.reduce((acc, c) => acc + c.area, 0);
+    return {
+      comps: grp,
+      minX,
+      maxX,
+      minY,
+      maxY,
+      totalW: maxX - minX + 1,
+      totalH: maxY - minY + 1,
+      area,
+    };
+  });
+
+  stacks.sort((a, b) => a.minX - b.minX || a.minY - b.minY);
+  return stacks;
+}
+
+function classifyTimeSigStack(
+  noStaff: Uint8Array,
+  width: number,
+  height: number,
+  sys: GuidedStaffSystem,
+  stack: HeaderColumnStack
+): { ts: GuidedTimeSignature; margin: number } | null {
+  const { minX, maxX, minY, maxY, totalW, totalH, comps } = stack;
+  const localGeom = getSystemGeometryAtX(sys, (minX + maxX) / 2);
+  const lg = localGeom.lineGap;
+
+  // Case 1: Stacked two-digit time signature (e.g. 4/4, 3/4, 2/4, 6/8, 12/8)
+  if (totalH >= lg * 2.65 && totalH <= lg * 4.85 && totalW >= lg * 0.55 && totalW <= lg * 3.1) {
+    const topBox = trimNonStaffInkBox(
+      noStaff,
+      width,
+      height,
+      minX,
+      localGeom.lines[0] - lg * 0.45,
+      maxX,
+      localGeom.lines[2] - 1
+    );
+    const botBox = trimNonStaffInkBox(
+      noStaff,
+      width,
+      height,
+      minX,
+      localGeom.lines[2] + 1,
+      maxX,
+      localGeom.lines[4] + lg * 0.45
+    );
+
+    if (topBox && botBox) {
+      const uH = topBox.y1 - topBox.y0 + 1;
+      const uW = topBox.x1 - topBox.x0 + 1;
+      const lH = botBox.y1 - botBox.y0 + 1;
+      const lW = botBox.x1 - botBox.x0 + 1;
+
+      const midBand = countRegionInk(
+        noStaff,
+        width,
+        height,
+        minX,
+        localGeom.lines[2] - 2,
+        maxX,
+        localGeom.lines[2] + 2
+      );
+      const midR = midBand.total > 0 ? midBand.ink / midBand.total : 1;
+      const topR = topBox.ink / Math.max(1, uW * uH);
+      const botR = botBox.ink / Math.max(1, lW * lH);
+
+      if (
+        uH >= lg * 1.12 &&
+        lH >= lg * 1.12 &&
+        uW >= lg * 0.42 &&
+        lW >= lg * 0.42 &&
+        topR >= 0.14 &&
+        botR >= 0.14 &&
+        topR <= 0.78 &&
+        botR <= 0.78 &&
+        (midR < Math.min(topR, botR) * 0.78 || (uH <= lg * 2.25 && lH <= lg * 2.25))
+      ) {
+        const numRes = classifyTimeSigDigit(noStaff, width, height, topBox, 'numerator');
+        const denRes = classifyTimeSigDigit(noStaff, width, height, botBox, 'denominator');
+        return {
+          ts: {
+            systemId: sys.id,
+            beats: numRes.digit,
+            beatType: denRes.digit,
+            x: Math.round((minX + maxX) / 2),
+            yTop: Math.round(localGeom.topY),
+            yBottom: Math.round(localGeom.bottomY),
+            detectedBy: 'header-cv',
+          },
+          margin: numRes.margin,
+        };
+      }
+    }
+  }
+
+  // Case 2: Common Time (C = 4/4) or Cut Time (C| = 2/2)
+  if (
+    comps.length === 1 &&
+    totalH >= lg * 1.55 &&
+    totalH <= lg * 3.25 &&
+    totalW >= lg * 0.72 &&
+    totalW <= lg * 2.4 &&
+    minY >= localGeom.lines[0] - lg * 0.25 &&
+    maxY <= localGeom.lines[4] + lg * 0.25
+  ) {
+    const cBox = trimNonStaffInkBox(noStaff, width, height, minX, minY, maxX, maxY);
+    if (cBox) {
+      const cw = cBox.x1 - cBox.x0 + 1;
+      const ch = cBox.y1 - cBox.y0 + 1;
+      const leftArc = countRegionInk(
+        noStaff,
+        width,
+        height,
+        cBox.x0,
+        cBox.y0 + ch * 0.15,
+        cBox.x0 + cw * 0.45,
+        cBox.y0 + ch * 0.85
+      );
+      const midRightGap = countRegionInk(
+        noStaff,
+        width,
+        height,
+        cBox.x0 + cw * 0.56,
+        cBox.y0 + ch * 0.34,
+        cBox.x1,
+        cBox.y0 + ch * 0.66
+      );
+      const topRight = countRegionInk(
+        noStaff,
+        width,
+        height,
+        cBox.x0 + cw * 0.5,
+        cBox.y0,
+        cBox.x1,
+        cBox.y0 + ch * 0.32
+      );
+      const botRight = countRegionInk(
+        noStaff,
+        width,
+        height,
+        cBox.x0 + cw * 0.5,
+        cBox.y0 + ch * 0.68,
+        cBox.x1,
+        cBox.y1
+      );
+      const leftR = leftArc.total > 0 ? leftArc.ink / leftArc.total : 0;
+      const midRightR = midRightGap.total > 0 ? midRightGap.ink / midRightGap.total : 1;
+      const trR = topRight.total > 0 ? topRight.ink / topRight.total : 0;
+      const brR = botRight.total > 0 ? botRight.ink / botRight.total : 0;
+
+      if (leftR >= 0.26 && midRightR <= 0.15 && (trR >= 0.14 || brR >= 0.14)) {
+        let hasCutBar = false;
+        for (let cx = Math.floor(cBox.x0 + cw * 0.36); cx <= Math.ceil(cBox.x0 + cw * 0.64); cx++) {
+          let colInk = 0;
+          for (let cy = cBox.y0; cy <= cBox.y1; cy++) {
+            if (noStaff[cy * width + cx] === 1) colInk++;
+          }
+          if (colInk / ch >= 0.82) {
+            hasCutBar = true;
+            break;
+          }
+        }
+        return {
+          ts: {
+            systemId: sys.id,
+            beats: hasCutBar ? 2 : 4,
+            beatType: hasCutBar ? 2 : 4,
+            x: Math.round((minX + maxX) / 2),
+            yTop: Math.round(localGeom.topY),
+            yBottom: Math.round(localGeom.bottomY),
+            detectedBy: 'header-cv',
+          },
+          margin: 3.0,
+        };
+      }
+    }
+  }
+
+  return null;
+}
+
+function classifyKeyAccidentalShape(
+  noStaff: Uint8Array,
+  width: number,
+  height: number,
+  comp: KeyHeaderComp2D,
+  g: number,
+  lineThick: number
+): 'sharp' | 'flat' | 'unknown' {
+  const w = comp.maxX - comp.minX + 1;
+  const h = comp.maxY - comp.minY + 1;
+  if (w < Math.max(2, g * 0.2) || h < g * 0.95 || h > g * 2.9) return 'unknown';
+
+  const fillRatio = comp.area / Math.max(1, w * h);
+  if (fillRatio < 0.14 || fillRatio > 0.78) return 'unknown';
+
+  const midY = (comp.minY + comp.maxY) / 2;
+  const upper = countRegionInk(noStaff, width, height, comp.minX, comp.minY, comp.maxX, midY);
+  const lower = countRegionInk(noStaff, width, height, comp.minX, midY, comp.maxX, comp.maxY);
+  const uR = upper.total > 0 ? upper.ink / upper.total : 0;
+  const lR = lower.total > 0 ? lower.ink / lower.total : 0;
+
+  const topRight = countRegionInk(
+    noStaff,
+    width,
+    height,
+    comp.minX + w * 0.42,
+    comp.minY,
+    comp.maxX,
+    comp.minY + h * 0.44
+  );
+  const trR = topRight.total > 0 ? topRight.ink / topRight.total : 0;
+
+  // Measure continuous vertical ink runs per column (bridging small staff-line removal cuts)
+  const maxGap = Math.max(2, Math.ceil(lineThick + 1));
+  const colRuns = new Float32Array(w);
+  for (let lx = 0; lx < w; lx++) {
+    const x = comp.minX + lx;
+    let bestRun = 0;
+    let curRun = 0;
+    let gap = 0;
+    let started = false;
+    for (let y = comp.minY; y <= comp.maxY; y++) {
+      if (noStaff[y * width + x] === 1) {
+        if (!started) {
+          started = true;
+          curRun = 1;
+        } else {
+          curRun += 1 + gap;
+        }
+        gap = 0;
+        if (curRun > bestRun) bestRun = curRun;
+      } else if (started) {
+        gap++;
+        if (gap > maxGap) {
+          started = false;
+          curRun = 0;
+          gap = 0;
+        }
+      }
+    }
+    colRuns[lx] = bestRun / h;
+  }
+
+  // Left vertical stem ratio (for flat and sharp)
+  const leftColsEnd = Math.max(1, Math.ceil(w * 0.36));
+  let leftStemRun = 0;
+  let leftStemX = 0;
+  for (let lx = 0; lx < leftColsEnd; lx++) {
+    if (colRuns[lx] > leftStemRun) {
+      leftStemRun = colRuns[lx];
+      leftStemX = lx;
+    }
+  }
+
+  // Right vertical stem ratio (distinct from left stem, for sharp)
+  const rightColsStart = Math.min(w - 1, Math.max(leftStemX + 2, Math.floor(w * 0.48)));
+  let rightStemRun = 0;
+  for (let lx = rightColsStart; lx < w; lx++) {
+    if (colRuns[lx] > rightStemRun) {
+      rightStemRun = colRuns[lx];
+    }
+  }
+
+  // Flat (♭): tall left stem, empty upper-right, heavier lower belly
+  if (
+    w <= g * 1.18 &&
+    leftStemRun >= 0.5 &&
+    ((lR > uR * 1.24 && trR <= 0.22) || (trR <= 0.12 && lR >= uR * 1.02))
+  ) {
+    return 'flat';
+  }
+
+  // Sharp (♯): two vertical stems separated horizontally with balanced upper/lower ink
+  if (
+    w >= Math.max(4, g * 0.36) &&
+    w <= g * 1.48 &&
+    leftStemRun >= 0.42 &&
+    rightStemRun >= 0.42 &&
+    uR >= 0.12 &&
+    lR >= 0.12 &&
+    Math.max(uR, lR) <= Math.min(uR, lR) * 2.15 &&
+    trR >= 0.12
+  ) {
+    return 'sharp';
+  }
+
+  // Unknown (e.g. broken time-sig digit fragment, noise, C/C| fragment) -> do NOT blindly count as sharp
+  return 'unknown';
+}
+
+function segmentGuidedSystemHeader(
+  noStaff: Uint8Array,
+  width: number,
+  height: number,
+  sys: GuidedStaffSystem,
+  barlines: GuidedBarline[],
+  sysClef?: GuidedClefItem
+): SystemHeaderSegmentation {
+  const geom = getSystemGeometryAtX(sys, sys.leftX);
+  const g = geom.lineGap;
+  const firstBarX =
+    barlines
+      .filter((b) => b.systemId === sys.id && b.x > sys.leftX + g * 3)
+      .sort((a, b) => a.x - b.x)[0]?.x ?? sys.rightX;
+
+  const clefEndX = getHeaderClefEndX(noStaff, width, height, sys, firstBarX, sysClef);
+  const scanX1 = Math.min(firstBarX - 2, Math.round(sys.leftX + g * 14.5));
+  const roiY0 = Math.max(0, Math.floor(geom.topY - g * 1.2));
+  const roiY1 = Math.min(height - 1, Math.ceil(geom.bottomY + g * 1.2));
+
+  const rawComps = extractHeaderComponents2D(
+    noStaff,
+    width,
+    height,
+    clefEndX,
+    scanX1,
+    roiY0,
+    roiY1,
+    Math.max(5, Math.round(g * 0.45))
+  );
+  const stacks = groupHeaderColumnStacks(rawComps, sys);
+
+  let timeSigStack: HeaderColumnStack | null = null;
+  let timeSigCandidate: { ts: GuidedTimeSignature; margin: number } | null = null;
+
+  for (const stack of stacks) {
+    const tsCand = classifyTimeSigStack(noStaff, width, height, sys, stack);
+    if (tsCand) {
+      timeSigStack = stack;
+      timeSigCandidate = tsCand;
+      break;
+    }
+  }
+
+  const keyEndLimitX = timeSigStack ? Math.max(clefEndX, timeSigStack.minX - 2) : firstBarX - 2;
+
+  return {
+    clefEndX,
+    firstBarX,
+    stacks,
+    timeSigStack,
+    timeSigCandidate,
+    keyEndLimitX,
+  };
+}
+
 export function detectGuidedKeySignatures(
   session: CachedSession,
   systems: GuidedStaffSystem[],
@@ -4985,50 +5536,31 @@ export function detectGuidedKeySignatures(
   systems.forEach((sys, sysIdx) => {
     const geom = getSystemGeometryAtX(sys, sys.leftX);
     const g = geom.lineGap;
-    const firstBar =
-      barlines
-        .filter((b) => b.systemId === sys.id && b.x > sys.leftX + g * 3)
-        .sort((a, b) => a.x - b.x)[0]?.x ?? sys.rightX;
+    const lineThick = Math.max(1, sys.lineThickness || 2);
     const sysClef = clefs.find((c) => c.systemId === sys.id);
-    const clusters = findHeaderClusters(noStaff, width, height, sys, firstBar);
-    const clefCluster = sysClef
-      ? clusters.find((c) => sysClef.x >= c.minX - g * 0.4 && sysClef.x <= c.maxX + g * 0.4)
-      : clusters[0];
 
-    const scanX0 = sysClef
-      ? Math.max(
-          Math.round(sys.leftX + g * 1.6),
-          Math.round(
-            sysClef.width
-              ? sysClef.x + sysClef.width / 2 + 2
-              : clefCluster
-                ? Math.min(sysClef.x + g * 1.5, clefCluster.maxX + 2)
-                : sysClef.x + g * 1.15
+    // SSOT header segmentation: time signature column is detected first and forms a hard right boundary
+    const header = segmentGuidedSystemHeader(noStaff, width, height, sys, barlines, sysClef);
+    const scanX0 = header.clefEndX;
+    const scanX1 = header.keyEndLimitX;
+    const roiY0 = Math.max(0, Math.floor(geom.topY - g * 1.2));
+    const roiY1 = Math.min(height - 1, Math.ceil(geom.bottomY + g * 1.2));
+
+    const rawComps =
+      scanX1 > scanX0
+        ? extractHeaderComponents2D(
+            noStaff,
+            width,
+            height,
+            scanX0,
+            scanX1,
+            roiY0,
+            roiY1,
+            Math.max(5, Math.round(g * 0.45))
           )
-        )
-      : Math.round(
-          clefCluster && clefCluster.minX <= sys.leftX + g * 4.5
-            ? clefCluster.maxX + 2
-            : sys.leftX + g * 2.4
-        );
-    const scanX1 = Math.min(firstBar - 2, Math.round(sys.leftX + g * 14.5));
-    const roiY0 = Math.max(0, Math.floor(geom.topY - g * 1.5));
-    const roiY1 = Math.min(height - 1, Math.ceil(geom.bottomY + g * 1.5));
-
-    const rawComps = extractHeaderComponents2D(
-      noStaff,
-      width,
-      height,
-      scanX0,
-      scanX1,
-      roiY0,
-      roiY1,
-      Math.max(5, Math.round(g * 0.45))
-    );
+        : [];
 
     // Reunite sharp stems broken by staff-line removal (2 vertical stems at the SAME pitch height!)
-    // Consecutive key-signature accidentals always step by a 4th/5th (>= 1.0 * lineGap vertical shift),
-    // whereas the two stems of a single sharp share nearly the exact same vertical center.
     const mergedComps: KeyHeaderComp2D[] = [];
     const consumed = new Uint8Array(rawComps.length);
     for (let i = 0; i < rawComps.length; i++) {
@@ -5048,8 +5580,6 @@ export function detectGuidedKeySignatures(
           const nxtW = nxt.maxX - nxt.minX + 1;
           const nxtCy = (nxt.minY + nxt.maxY) / 2;
 
-          // Merge small crossbar fragments lying between the two sharp stems,
-          // or the second tall vertical stem at the same vertical center.
           const isSmallBridge =
             nxtW <= g * 0.65 &&
             nxtH <= g * 0.8 &&
@@ -5078,49 +5608,6 @@ export function detectGuidedKeySignatures(
       mergedComps.push(cur);
     }
 
-    // Group any vertically stacked time-signature digits (e.g. 3/4, 4/4 separated by line 3)
-    // so key-signature scanning stops cleanly before the time signature.
-    const isLikelyTimeSigAt = (idx: number): boolean => {
-      const c = mergedComps[idx];
-      const w = c.maxX - c.minX + 1;
-      const h = c.maxY - c.minY + 1;
-      if (h >= g * 2.95 && w >= g * 0.5 && w <= g * 2.4 && c.minY <= geom.lines[0] + g * 0.6 && c.maxY >= geom.lines[4] - g * 0.6) {
-        return true;
-      }
-      // Look for a vertically stacked partner in the opposite half of the staff at the same X
-      const cMidX = (c.minX + c.maxX) / 2;
-      if (h >= g * 1.0 && h <= g * 2.3 && w >= g * 0.45 && w <= g * 2.2) {
-        for (let k = 0; k < mergedComps.length; k++) {
-          if (k === idx) continue;
-          const other = mergedComps[k];
-          const oMidX = (other.minX + other.maxX) / 2;
-          const oH = other.maxY - other.minY + 1;
-          const oW = other.maxX - other.minX + 1;
-          if (
-            Math.abs(cMidX - oMidX) <= g * 0.65 &&
-            oH >= g * 1.0 &&
-            oH <= g * 2.3 &&
-            oW >= g * 0.45 &&
-            oW <= g * 2.2
-          ) {
-            const topY = Math.min(c.minY, other.minY);
-            const botY = Math.max(c.maxY, other.maxY);
-            const vertGap = Math.max(other.minY - c.maxY, c.minY - other.maxY);
-            if (
-              vertGap >= -2 &&
-              vertGap <= g * 1.2 &&
-              botY - topY >= g * 2.9 &&
-              topY <= geom.lines[0] + g * 0.6 &&
-              botY >= geom.lines[4] - g * 0.6
-            ) {
-              return true;
-            }
-          }
-        }
-      }
-      return false;
-    };
-
     let keyStart = Math.round(
       sysClef
         ? Math.max(
@@ -5132,48 +5619,84 @@ export function detectGuidedKeySignatures(
     let keyEnd = keyStart;
     let sharpCount = 0;
     let flatCount = 0;
+    let polarity: 'sharp' | 'flat' | null = null;
     let foundAnyAcc = false;
 
     for (let i = 0; i < mergedComps.length; i++) {
       if (sharpCount + flatCount >= 7) break;
       const c = mergedComps[i];
+      if (c.maxX > header.keyEndLimitX + 1) break;
       if (foundAnyAcc && c.minX - keyEnd > g * 2.4) break;
-      if (isLikelyTimeSigAt(i)) break;
 
       const w = c.maxX - c.minX + 1;
       const h = c.maxY - c.minY + 1;
 
-      // Skip tiny noise/clef specks instead of aborting prematurely
+      // Skip tiny noise/clef specks
       if (h < g * 0.85 || c.area < Math.max(8, Math.round(g * 0.8))) {
         continue;
       }
 
-      if (w >= Math.max(2, g * 0.2) && w <= g * 1.45 && h >= g * 0.95 && h <= g * 2.85) {
+      if (w >= Math.max(2, g * 0.2) && w <= g * 1.48 && h >= g * 0.95 && h <= g * 2.9) {
+        const shape = classifyKeyAccidentalShape(noStaff, width, height, c, g, lineThick);
+        if (shape === 'unknown') {
+          if (foundAnyAcc) break;
+          continue;
+        }
+        if (polarity && shape !== polarity) {
+          break;
+        }
+        polarity = shape;
         if (!foundAnyAcc) {
           keyStart = c.minX - 2;
           foundAnyAcc = true;
         }
         keyEnd = Math.max(keyEnd, c.maxX + 2);
-        const upper = countRegionInk(noStaff, width, height, c.minX, c.minY, c.maxX, (c.minY + c.maxY) / 2);
-        const lower = countRegionInk(noStaff, width, height, c.minX, (c.minY + c.maxY) / 2, c.maxX, c.maxY);
-        const uR = upper.total > 0 ? upper.ink / upper.total : 0;
-        const lR = lower.total > 0 ? lower.ink / lower.total : 0;
-        if (lR > uR * 1.38) flatCount++;
+        if (shape === 'flat') flatCount++;
         else sharpCount++;
-      } else if (w > g * 1.45 && w <= g * 3.1 && h >= g * 1.0 && h <= g * 3.0) {
-        // Two touching accidentals at overlapping height (estimate count from width)
-        const countEst = Math.max(2, Math.min(7 - (sharpCount + flatCount), Math.round(w / (g * 0.85))));
+      } else if (
+        w > g * 1.48 &&
+        w <= g * 3.1 &&
+        h >= g * 1.0 &&
+        h <= g * 2.95 &&
+        !(c.minY <= geom.lines[0] + g * 0.5 && c.maxY >= geom.lines[4] - g * 0.5)
+      ) {
+        // Two touching accidentals at overlapping height: verify left/right halves instead of blind sharp fallback
+        const midX = Math.round((c.minX + c.maxX) / 2);
+        const leftHalf: KeyHeaderComp2D = {
+          minX: c.minX,
+          maxX: midX,
+          minY: c.minY,
+          maxY: c.maxY,
+          area: countRegionInk(noStaff, width, height, c.minX, c.minY, midX, c.maxY).ink,
+        };
+        const rightHalf: KeyHeaderComp2D = {
+          minX: midX + 1,
+          maxX: c.maxX,
+          minY: c.minY,
+          maxY: c.maxY,
+          area: countRegionInk(noStaff, width, height, midX + 1, c.minY, c.maxX, c.maxY).ink,
+        };
+        const ls = classifyKeyAccidentalShape(noStaff, width, height, leftHalf, g, lineThick);
+        const rs = classifyKeyAccidentalShape(noStaff, width, height, rightHalf, g, lineThick);
+        const matched: ('sharp' | 'flat')[] = [];
+        if (ls !== 'unknown') matched.push(ls);
+        if (rs !== 'unknown') matched.push(rs);
+        if (matched.length === 0) {
+          if (foundAnyAcc) break;
+          continue;
+        }
+        if (polarity && matched.some((m) => m !== polarity)) break;
+        const groupPol = matched[0];
+        if (!matched.every((m) => m === groupPol)) break;
+        polarity = groupPol;
         if (!foundAnyAcc) {
           keyStart = c.minX - 2;
           foundAnyAcc = true;
         }
         keyEnd = Math.max(keyEnd, c.maxX + 2);
-        const upper = countRegionInk(noStaff, width, height, c.minX, c.minY, c.maxX, (c.minY + c.maxY) / 2);
-        const lower = countRegionInk(noStaff, width, height, c.minX, (c.minY + c.maxY) / 2, c.maxX, c.maxY);
-        const uR = upper.total > 0 ? upper.ink / upper.total : 0;
-        const lR = lower.total > 0 ? lower.ink / lower.total : 0;
-        if (lR > uR * 1.38) flatCount += countEst;
-        else sharpCount += countEst;
+        const addCount = Math.min(matched.length, 7 - (sharpCount + flatCount));
+        if (groupPol === 'flat') flatCount += addCount;
+        else sharpCount += addCount;
       } else if (foundAnyAcc) {
         break;
       }
@@ -5182,13 +5705,12 @@ export function detectGuidedKeySignatures(
     let sysFifths = 0;
     if (sharpCount > 0 && flatCount === 0) sysFifths = Math.min(7, sharpCount);
     else if (flatCount > 0 && sharpCount === 0) sysFifths = -Math.min(7, flatCount);
-    else if (sharpCount > flatCount) sysFifths = Math.min(7, sharpCount);
-    else if (flatCount > sharpCount) sysFifths = -Math.min(7, flatCount);
 
     if (sysIdx === 0) {
       keyFifths = sysFifths;
     }
 
+    const maxAllowedEndX = Math.max(keyStart + 6, header.keyEndLimitX);
     const oneAccSpan = Math.round(g * 1.4);
     const minSpan =
       sysFifths === 0
@@ -5201,7 +5723,7 @@ export function detectGuidedKeySignatures(
       systemId: sys.id,
       fifths: sysFifths,
       x: keyStart,
-      endX: Math.min(firstBar - 2, desiredEndX),
+      endX: Math.min(maxAllowedEndX, desiredEndX),
       yTop: Math.round(geom.topY - g * 0.5),
       yBottom: Math.round(geom.bottomY + g * 0.5),
     });
@@ -5548,239 +6070,17 @@ export function detectGuidedStep10TimeSignature(
   orderedSystems.forEach((sys, orderedIdx) => {
     const geom = getSystemGeometryAtX(sys, sys.leftX);
     const g = geom.lineGap;
-    const firstBar =
-      barlines
-        .filter((b) => b.systemId === sys.id && b.x > sys.leftX + g * 3)
-        .sort((a, b) => a.x - b.x)[0]?.x ?? sys.rightX;
-
     const sysClef = clefs.find((c) => c.systemId === sys.id);
     const sysKeyBox = keyBoxes.find((k) => k.systemId === sys.id);
-    const clusters = findHeaderClusters(noStaff, width, height, sys, firstBar);
-    const clefCluster = sysClef
-      ? clusters.find((c) => sysClef.x >= c.minX - g * 0.5 && sysClef.x <= c.maxX + g * 0.5)
-      : undefined;
 
+    // SSOT header segmentation: never let an overgrown keyBox hide the true time-signature stack
+    const header = segmentGuidedSystemHeader(noStaff, width, height, sys, barlines, sysClef);
+    const headerCandidate = header.timeSigCandidate;
+    const firstBar = header.firstBarX;
     const keyEnd =
       sysKeyBox && (sysKeyBox.fifths ?? 0) !== 0
-        ? sysKeyBox.endX - 1
-        : sysClef
-          ? sysClef.width
-            ? sysClef.x + sysClef.width / 2 + 2
-            : clefCluster
-              ? Math.min(sysClef.x + g * 1.5, clefCluster.maxX + 2)
-              : sysClef.x + g * 1.15
-          : sys.leftX + g * 2.2;
-
-    const scanX0 = Math.round(keyEnd);
-    const scanX1 = Math.min(firstBar - 2, Math.round(keyEnd + g * 5.2));
-    const roiY0 = Math.max(0, Math.floor(geom.topY - g * 0.85));
-    const roiY1 = Math.min(height - 1, Math.ceil(geom.bottomY + g * 0.85));
-
-    const comps = extractHeaderComponents2D(
-      noStaff,
-      width,
-      height,
-      scanX0,
-      scanX1,
-      roiY0,
-      roiY1,
-      Math.max(7, Math.round(g * 0.55))
-    );
-
-    // Group horizontally overlapping 2D components into vertical symbol stacks
-    const groups: KeyHeaderComp2D[][] = [];
-    for (const comp of comps) {
-      const w = comp.maxX - comp.minX + 1;
-      const h = comp.maxY - comp.minY + 1;
-      if (w < 3 && h < 3) continue;
-      // Ignore small specks or far-out stem tips outside staff bounds
-      if (comp.maxY < geom.topY - g * 0.45 || comp.minY > geom.bottomY + g * 0.45) continue;
-
-      const compMidX = (comp.minX + comp.maxX) / 2;
-      const match = groups.find((grp) => {
-        const gMinX = Math.min(...grp.map((item) => item.minX));
-        const gMaxX = Math.max(...grp.map((item) => item.maxX));
-        const gMidX = (gMinX + gMaxX) / 2;
-        const overlapsX = Math.min(gMaxX, comp.maxX) >= Math.max(gMinX, comp.minX) - Math.max(2, g * 0.25);
-        return overlapsX || Math.abs(gMidX - compMidX) <= g * 0.65;
-      });
-      if (match) {
-        match.push(comp);
-      } else {
-        groups.push([comp]);
-      }
-    }
-
-    let headerCandidate: { ts: GuidedTimeSignature; margin: number } | null = null;
-
-    for (const grp of groups) {
-      const minX = Math.min(...grp.map((c) => c.minX));
-      const maxX = Math.max(...grp.map((c) => c.maxX));
-      const minY = Math.min(...grp.map((c) => c.minY));
-      const maxY = Math.max(...grp.map((c) => c.maxY));
-      const totalW = maxX - minX + 1;
-      const totalH = maxY - minY + 1;
-
-      const localGeom = getSystemGeometryAtX(sys, (minX + maxX) / 2);
-      const lg = localGeom.lineGap;
-
-      // Case 1: Stacked two-digit time signature (e.g. 4/4, 3/4, 2/4, 6/8)
-      if (totalH >= lg * 2.65 && totalH <= lg * 4.85 && totalW >= lg * 0.55 && totalW <= lg * 2.8) {
-        const topBox = trimNonStaffInkBox(
-          noStaff,
-          width,
-          height,
-          minX,
-          localGeom.lines[0] - lg * 0.45,
-          maxX,
-          localGeom.lines[2] - 1
-        );
-        const botBox = trimNonStaffInkBox(
-          noStaff,
-          width,
-          height,
-          minX,
-          localGeom.lines[2] + 1,
-          maxX,
-          localGeom.lines[4] + lg * 0.45
-        );
-
-        if (topBox && botBox) {
-          const uH = topBox.y1 - topBox.y0 + 1;
-          const uW = topBox.x1 - topBox.x0 + 1;
-          const lH = botBox.y1 - botBox.y0 + 1;
-          const lW = botBox.x1 - botBox.x0 + 1;
-
-          // Exclude stemmed noteheads or octave chords (a bare notehead is < 1.05 * g tall,
-          // whereas printed digits span ~1.4-2.1 * g each)
-          const midBand = countRegionInk(
-            noStaff,
-            width,
-            height,
-            minX,
-            localGeom.lines[2] - 2,
-            maxX,
-            localGeom.lines[2] + 2
-          );
-          const midR = midBand.total > 0 ? midBand.ink / midBand.total : 1;
-          const topR = topBox.ink / Math.max(1, uW * uH);
-          const botR = botBox.ink / Math.max(1, lW * lH);
-
-          if (
-            uH >= lg * 1.12 &&
-            lH >= lg * 1.12 &&
-            uW >= lg * 0.42 &&
-            lW >= lg * 0.42 &&
-            topR >= 0.14 &&
-            botR >= 0.14 &&
-            topR <= 0.78 &&
-            botR <= 0.78 &&
-            (midR < Math.min(topR, botR) * 0.78 || (uH <= lg * 2.25 && lH <= lg * 2.25))
-          ) {
-            const numRes = classifyTimeSigDigit(noStaff, width, height, topBox, 'numerator');
-            const denRes = classifyTimeSigDigit(noStaff, width, height, botBox, 'denominator');
-            headerCandidate = {
-              ts: {
-                systemId: sys.id,
-                beats: numRes.digit,
-                beatType: denRes.digit,
-                x: Math.round((minX + maxX) / 2),
-                yTop: Math.round(localGeom.topY),
-                yBottom: Math.round(localGeom.bottomY),
-                detectedBy: 'header-cv',
-              },
-              margin: numRes.margin,
-            };
-            break;
-          }
-        }
-      }
-
-      // Case 2: Common Time (C = 4/4) or Cut Time (C| = 2/2)
-      if (
-        grp.length === 1 &&
-        totalH >= lg * 1.55 &&
-        totalH <= lg * 3.25 &&
-        totalW >= lg * 0.72 &&
-        totalW <= lg * 2.4 &&
-        minY >= localGeom.lines[0] - lg * 0.25 &&
-        maxY <= localGeom.lines[4] + lg * 0.25
-      ) {
-        const cBox = trimNonStaffInkBox(noStaff, width, height, minX, minY, maxX, maxY);
-        if (cBox) {
-          const cw = cBox.x1 - cBox.x0 + 1;
-          const ch = cBox.y1 - cBox.y0 + 1;
-          const leftArc = countRegionInk(
-            noStaff,
-            width,
-            height,
-            cBox.x0,
-            cBox.y0 + ch * 0.15,
-            cBox.x0 + cw * 0.45,
-            cBox.y0 + ch * 0.85
-          );
-          const midRightGap = countRegionInk(
-            noStaff,
-            width,
-            height,
-            cBox.x0 + cw * 0.56,
-            cBox.y0 + ch * 0.34,
-            cBox.x1,
-            cBox.y0 + ch * 0.66
-          );
-          const topRight = countRegionInk(
-            noStaff,
-            width,
-            height,
-            cBox.x0 + cw * 0.5,
-            cBox.y0,
-            cBox.x1,
-            cBox.y0 + ch * 0.32
-          );
-          const botRight = countRegionInk(
-            noStaff,
-            width,
-            height,
-            cBox.x0 + cw * 0.5,
-            cBox.y0 + ch * 0.68,
-            cBox.x1,
-            cBox.y1
-          );
-          const leftR = leftArc.total > 0 ? leftArc.ink / leftArc.total : 0;
-          const midRightR = midRightGap.total > 0 ? midRightGap.ink / midRightGap.total : 1;
-          const trR = topRight.total > 0 ? topRight.ink / topRight.total : 0;
-          const brR = botRight.total > 0 ? botRight.ink / botRight.total : 0;
-
-          if (leftR >= 0.26 && midRightR <= 0.15 && (trR >= 0.14 || brR >= 0.14)) {
-            // Check if bisected vertically (Alla Breve 2/2)
-            let hasCutBar = false;
-            for (let cx = Math.floor(cBox.x0 + cw * 0.36); cx <= Math.ceil(cBox.x0 + cw * 0.64); cx++) {
-              let colInk = 0;
-              for (let cy = cBox.y0; cy <= cBox.y1; cy++) {
-                if (noStaff[cy * width + cx] === 1) colInk++;
-              }
-              if (colInk / ch >= 0.82) {
-                hasCutBar = true;
-                break;
-              }
-            }
-            headerCandidate = {
-              ts: {
-                systemId: sys.id,
-                beats: hasCutBar ? 2 : 4,
-                beatType: hasCutBar ? 2 : 4,
-                x: Math.round((minX + maxX) / 2),
-                yTop: Math.round(localGeom.topY),
-                yBottom: Math.round(localGeom.bottomY),
-                detectedBy: 'header-cv',
-              },
-              margin: 3.0,
-            };
-            break;
-          }
-        }
-      }
-    }
+        ? Math.min(sysKeyBox.endX - 1, header.keyEndLimitX)
+        : header.clefEndX;
 
     const beatSumBest = computeSystemBeatSumEstimate(sys, barlines, noteheads, rests);
     if (headerCandidate) {

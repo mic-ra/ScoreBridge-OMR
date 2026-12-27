@@ -345,7 +345,7 @@ type DragTarget =
       systemId: string;
       offsetX: number;
       origX: number;
-      origById: Record<string, { systemId: string; x: number }>;
+      origById: Record<string, { systemId: string; x: number; yOffset: number }>;
       didMove: boolean;
       collapseOnNoMove?: boolean;
     }
@@ -2247,12 +2247,13 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
           if (!rSys) return r;
           const nextX = Math.round(Math.max(rSys.leftX + 6, Math.min(rSys.rightX - 6, orig.x + dx)));
           const g = getSystemGeometryAtX(rSys, nextX);
-          const nextY =
-            r.restType === 'whole'
-              ? Math.round(g.lines[1] + g.lineGap * 0.25)
+          const nextY = Math.round(
+            (r.restType === 'whole'
+              ? g.lines[1] + g.lineGap * 0.25
               : r.restType === 'half'
-                ? Math.round(g.lines[2] - g.lineGap * 0.25)
-                : Math.round(g.lines[2]);
+                ? g.lines[2] - g.lineGap * 0.25
+                : g.lines[2]) + orig.yOffset
+          );
           return { ...r, x: nextX, y: nextY };
         })
       );
@@ -5162,6 +5163,26 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                   isControlMode &&
                   (rVoices.join(',') !== '1' || isSelected || measureBadges.some((m) => m.hasVoice2));
 
+                const stdRestY =
+                  r.restType === 'whole'
+                    ? geom.lines[1] + g * 0.25
+                    : r.restType === 'half'
+                      ? geom.lines[2] - g * 0.25
+                      : geom.lines[2];
+                const restOffsetY = r.y - stdRestY;
+                const isDisplacedRest = Math.abs(restOffsetY) > g * 0.55;
+                const stackedPeers = rests.filter(
+                  (other) =>
+                    other.id !== r.id &&
+                    other.systemId === r.systemId &&
+                    Math.abs(other.x - r.x) < g * 1.1
+                );
+                const hasLowerPeer = stackedPeers.some((other) => other.y > r.y + g * 0.5);
+                const useCompactHitBox = isDisplacedRest || stackedPeers.length > 0;
+                const restLabelY = hasLowerPeer
+                  ? Math.min(geom.topY, r.y - g * 1.25) - 18
+                  : Math.max(geom.bottomY + g * 0.55, r.y + g * 1.25 + 4);
+
                 return (
                   <g
                     key={r.id}
@@ -5215,10 +5236,22 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                       const isAlreadySelected = selectedRestIds.includes(r.id);
                       const dragIds = isAlreadySelected ? selectedRestIds : [r.id];
                       if (!isAlreadySelected) onSelectRest(r.id);
-                      const origById: Record<string, { systemId: string; x: number }> = {};
+                      const origById: Record<string, { systemId: string; x: number; yOffset: number }> = {};
                       for (const item of rests) {
                         if (dragIds.includes(item.id)) {
-                          origById[item.id] = { systemId: item.systemId, x: item.x };
+                          const iSys = systems.find((s) => s.id === item.systemId);
+                          const ig = iSys ? getSystemGeometryAtX(iSys, item.x) : geom;
+                          const iStdY =
+                            item.restType === 'whole'
+                              ? ig.lines[1] + ig.lineGap * 0.25
+                              : item.restType === 'half'
+                                ? ig.lines[2] - ig.lineGap * 0.25
+                                : ig.lines[2];
+                          origById[item.id] = {
+                            systemId: item.systemId,
+                            x: item.x,
+                            yOffset: Math.abs(item.y - iStdY) > ig.lineGap * 0.55 ? item.y - iStdY : 0,
+                          };
                         }
                       }
                       const pt = clientToImageCoords(e.clientX, e.clientY);
@@ -5237,124 +5270,126 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                     {canClickRest && (
                       <rect
                         x={r.x - hitHalfW}
-                        y={geom.topY - g * 0.6}
+                        y={useCompactHitBox ? r.y - g * 1.35 : geom.topY - g * 0.6}
                         width={hitHalfW * 2}
-                        height={geom.bottomY - geom.topY + g * 1.2}
+                        height={useCompactHitBox ? g * 2.7 : geom.bottomY - geom.topY + g * 1.2}
                         fill="transparent"
                         pointerEvents="all"
                       />
                     )}
 
-                    {/* Subtle selection/highlight halo */}
-                    {isSelected && (
-                      <rect
-                        x={r.x - g * 0.8}
-                        y={geom.lines[0] - g * 0.25}
-                        width={g * 1.6}
-                        height={g * 4.5}
-                        rx={4}
-                        fill="rgba(220, 38, 38, 0.12)"
-                        stroke="#dc2626"
-                        strokeWidth={1.4}
-                        strokeDasharray="3 2"
-                      />
-                    )}
+                    <g transform={isDisplacedRest ? `translate(0, ${restOffsetY})` : undefined}>
+                      {/* Subtle selection/highlight halo */}
+                      {isSelected && (
+                        <rect
+                          x={r.x - g * 0.8}
+                          y={geom.lines[0] - g * 0.25}
+                          width={g * 1.6}
+                          height={g * 4.5}
+                          rx={4}
+                          fill="rgba(220, 38, 38, 0.12)"
+                          stroke="#dc2626"
+                          strokeWidth={1.4}
+                          strokeDasharray="3 2"
+                        />
+                      )}
 
-                    {/* Vector rest glyphs */}
-                    {r.restType === 'whole' && (
-                      <rect
-                        x={r.x - g * 0.65}
-                        y={geom.lines[1]}
-                        width={g * 1.3}
-                        height={Math.max(3.5, g * 0.52)}
-                        rx={1}
-                        fill={restColor}
-                      />
-                    )}
-                    {r.restType === 'half' && (
-                      <rect
-                        x={r.x - g * 0.65}
-                        y={geom.lines[2] - Math.max(3.5, g * 0.52)}
-                        width={g * 1.3}
-                        height={Math.max(3.5, g * 0.52)}
-                        rx={1}
-                        fill={restColor}
-                      />
-                    )}
-                    {r.restType === 'quarter' && (
-                      <path
-                        d={`M ${r.x - g * 0.22} ${geom.lines[0] + g * 0.4} L ${r.x + g * 0.28} ${geom.lines[1] + g * 0.25} L ${r.x - g * 0.25} ${geom.lines[2]} L ${r.x + g * 0.25} ${geom.lines[3] - g * 0.2} Q ${r.x - g * 0.35} ${geom.lines[3] + g * 0.25} ${r.x + g * 0.08} ${geom.lines[4] - g * 0.2}`}
-                        fill="none"
-                        stroke={restColor}
-                        strokeWidth={Math.max(2.2, g * 0.26)}
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    )}
-                    {r.restType === 'eighth' && (
-                      <g>
-                        <circle
-                          cx={r.x - g * 0.2}
-                          cy={geom.lines[1] + g * 0.42}
-                          r={Math.max(2.4, g * 0.24)}
+                      {/* Vector rest glyphs */}
+                      {r.restType === 'whole' && (
+                        <rect
+                          x={r.x - g * 0.65}
+                          y={geom.lines[1]}
+                          width={g * 1.3}
+                          height={Math.max(3.5, g * 0.52)}
+                          rx={1}
                           fill={restColor}
                         />
+                      )}
+                      {r.restType === 'half' && (
+                        <rect
+                          x={r.x - g * 0.65}
+                          y={geom.lines[2] - Math.max(3.5, g * 0.52)}
+                          width={g * 1.3}
+                          height={Math.max(3.5, g * 0.52)}
+                          rx={1}
+                          fill={restColor}
+                        />
+                      )}
+                      {r.restType === 'quarter' && (
                         <path
-                          d={`M ${r.x - g * 0.15} ${geom.lines[1] + g * 0.45} Q ${r.x + g * 0.28} ${geom.lines[1] + g * 0.65} ${r.x + g * 0.32} ${geom.lines[1] + g * 0.25} L ${r.x - g * 0.12} ${geom.lines[3] + g * 0.35}`}
+                          d={`M ${r.x - g * 0.22} ${geom.lines[0] + g * 0.4} L ${r.x + g * 0.28} ${geom.lines[1] + g * 0.25} L ${r.x - g * 0.25} ${geom.lines[2]} L ${r.x + g * 0.25} ${geom.lines[3] - g * 0.2} Q ${r.x - g * 0.35} ${geom.lines[3] + g * 0.25} ${r.x + g * 0.08} ${geom.lines[4] - g * 0.2}`}
                           fill="none"
                           stroke={restColor}
-                          strokeWidth={Math.max(2, g * 0.2)}
+                          strokeWidth={Math.max(2.2, g * 0.26)}
                           strokeLinecap="round"
+                          strokeLinejoin="round"
                         />
-                      </g>
-                    )}
-                    {r.restType === '16th' && (
-                      <g>
-                        <circle
-                          cx={r.x - g * 0.18}
-                          cy={geom.lines[1] + g * 0.25}
-                          r={Math.max(2.2, g * 0.22)}
-                          fill={restColor}
-                        />
-                        <circle
-                          cx={r.x - g * 0.3}
-                          cy={geom.lines[2] + g * 0.25}
-                          r={Math.max(2.2, g * 0.22)}
-                          fill={restColor}
-                        />
-                        <path
-                          d={`M ${r.x - g * 0.14} ${geom.lines[1] + g * 0.3} Q ${r.x + g * 0.28} ${geom.lines[1] + g * 0.5} ${r.x + g * 0.35} ${geom.lines[1] + g * 0.12} L ${r.x - g * 0.18} ${geom.lines[4] - g * 0.2} M ${r.x - g * 0.26} ${geom.lines[2] + g * 0.3} Q ${r.x + g * 0.14} ${geom.lines[2] + g * 0.5} ${r.x + g * 0.22} ${geom.lines[2] + g * 0.14}`}
-                          fill="none"
-                          stroke={restColor}
-                          strokeWidth={Math.max(2, g * 0.19)}
-                          strokeLinecap="round"
-                        />
-                      </g>
-                    )}
-
-                    {/* Augmentation dots for dotted rests (OMR Step 9+) */}
-                    {isLayerVisible(9) && r.dots > 0 && (
-                      <g>
-                        <circle
-                          cx={r.x + g * 0.92}
-                          cy={geom.lines[1] + g * 0.5}
-                          r={3.5}
-                          fill={dotPal.stroke}
-                          stroke="#ffffff"
-                          strokeWidth={1.1}
-                        />
-                        {r.dots === 2 && (
+                      )}
+                      {r.restType === 'eighth' && (
+                        <g>
                           <circle
-                            cx={r.x + g * 1.48}
+                            cx={r.x - g * 0.2}
+                            cy={geom.lines[1] + g * 0.42}
+                            r={Math.max(2.4, g * 0.24)}
+                            fill={restColor}
+                          />
+                          <path
+                            d={`M ${r.x - g * 0.15} ${geom.lines[1] + g * 0.45} Q ${r.x + g * 0.28} ${geom.lines[1] + g * 0.65} ${r.x + g * 0.32} ${geom.lines[1] + g * 0.25} L ${r.x - g * 0.12} ${geom.lines[3] + g * 0.35}`}
+                            fill="none"
+                            stroke={restColor}
+                            strokeWidth={Math.max(2, g * 0.2)}
+                            strokeLinecap="round"
+                          />
+                        </g>
+                      )}
+                      {r.restType === '16th' && (
+                        <g>
+                          <circle
+                            cx={r.x - g * 0.18}
+                            cy={geom.lines[1] + g * 0.25}
+                            r={Math.max(2.2, g * 0.22)}
+                            fill={restColor}
+                          />
+                          <circle
+                            cx={r.x - g * 0.3}
+                            cy={geom.lines[2] + g * 0.25}
+                            r={Math.max(2.2, g * 0.22)}
+                            fill={restColor}
+                          />
+                          <path
+                            d={`M ${r.x - g * 0.14} ${geom.lines[1] + g * 0.3} Q ${r.x + g * 0.28} ${geom.lines[1] + g * 0.5} ${r.x + g * 0.35} ${geom.lines[1] + g * 0.12} L ${r.x - g * 0.18} ${geom.lines[4] - g * 0.2} M ${r.x - g * 0.26} ${geom.lines[2] + g * 0.3} Q ${r.x + g * 0.14} ${geom.lines[2] + g * 0.5} ${r.x + g * 0.22} ${geom.lines[2] + g * 0.14}`}
+                            fill="none"
+                            stroke={restColor}
+                            strokeWidth={Math.max(2, g * 0.19)}
+                            strokeLinecap="round"
+                          />
+                        </g>
+                      )}
+
+                      {/* Augmentation dots for dotted rests (OMR Step 9+) */}
+                      {isLayerVisible(9) && r.dots > 0 && (
+                        <g>
+                          <circle
+                            cx={r.x + g * 0.92}
                             cy={geom.lines[1] + g * 0.5}
                             r={3.5}
                             fill={dotPal.stroke}
                             stroke="#ffffff"
                             strokeWidth={1.1}
                           />
-                        )}
-                      </g>
-                    )}
+                          {r.dots === 2 && (
+                            <circle
+                              cx={r.x + g * 1.48}
+                              cy={geom.lines[1] + g * 0.5}
+                              r={3.5}
+                              fill={dotPal.stroke}
+                              stroke="#ffffff"
+                              strokeWidth={1.1}
+                            />
+                          )}
+                        </g>
+                      )}
+                    </g>
 
                     {/* Rest label pill */}
                     {(activeStep === 9 || isSelected || showRestVoiceTag) && (() => {
@@ -5364,7 +5399,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                         <g>
                           <rect
                             x={r.x - tagW / 2}
-                            y={geom.bottomY + g * 0.55}
+                            y={restLabelY}
                             width={tagW}
                             height={14}
                             rx={3}
@@ -5374,7 +5409,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                           />
                           <text
                             x={r.x}
-                            y={geom.bottomY + g * 0.55 + 10.5}
+                            y={restLabelY + 10.5}
                             textAnchor="middle"
                             fontSize={9.5}
                             fontWeight={700}
