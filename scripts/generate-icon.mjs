@@ -213,7 +213,7 @@ function encodePngBufferToBmp24(pngBuffer) {
 }
 
 function buildPortableSplashSvg(appVersion) {
-  const cleanVer = String(appVersion || '2.5.0').trim().replace(/^v/i, '');
+  const cleanVer = String(appVersion || '2.5.1').trim().replace(/^v/i, '');
   const versionText = `v${cleanVer} (portable)`;
   const logoSvg = `<svg viewBox="0 0 725 725" width="64" height="64" x="32" y="34">
     <path fill="#ffff00" d="M 130,0 C 58.498993,0 0,58.498993 0,130 v 31.1875 H 60.000003 V 130 c 0,-39.298877 30.70112,-69.999997 69.999997,-69.999997 h 31.1875 V 0 Z M 563.8125,0 V 60.000003 H 595 c 39.29888,0 70,30.70112 70,69.999997 v 31.1875 h 60 V 130 C 725,58.498993 666.50101,0 595,0 Z M 0,563.8125 V 595 c 0,71.50101 58.498993,130 130,130 h 31.1875 V 665 H 130 C 90.701123,665 60.000003,634.29888 60.000003,595 v -31.1875 z m 665,0 V 595 c 0,39.29888 -30.70112,70 -70,70 h -31.1875 v 60 H 595 c 71.50101,0 130,-58.49899 130,-130 v -31.1875 z" />
@@ -231,11 +231,6 @@ function buildPortableSplashSvg(appVersion) {
       <stop offset="60%" stop-color="#091130"/>
       <stop offset="100%" stop-color="#070d23"/>
     </linearGradient>
-    <linearGradient id="accentBar" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#0ceefe"/>
-      <stop offset="70%" stop-color="#38bdf8"/>
-      <stop offset="100%" stop-color="#ffff00"/>
-    </linearGradient>
   </defs>
   <rect x="0" y="0" width="460" height="200" fill="url(#bgGrad)"/>
   <rect x="0.5" y="0.5" width="459" height="199" fill="none" stroke="#334155" stroke-width="1"/>
@@ -243,8 +238,7 @@ function buildPortableSplashSvg(appVersion) {
   <text x="114" y="64" fill="#0ceefe" font-family="Segoe UI, Arial, Liberation Sans, DejaVu Sans, sans-serif" font-size="24" font-weight="700">ScoreBridge OMR</text>
   <text x="114" y="88" fill="#94a3b8" font-family="Segoe UI, Arial, Liberation Sans, DejaVu Sans, sans-serif" font-size="14" font-weight="600">${versionText}</text>
   <text x="32" y="142" fill="#e2e8f0" font-family="Segoe UI, Arial, Liberation Sans, DejaVu Sans, sans-serif" font-size="13">Unpacking portable runtime &amp; tuning the staff lines...</text>
-  <rect x="32" y="158" width="396" height="6" rx="3" fill="#1e293b"/>
-  <rect x="32" y="158" width="140" height="6" rx="3" fill="url(#accentBar)"/>
+  <rect x="32" y="158" width="396" height="6" rx="3" fill="#1e293b" stroke="#334155" stroke-width="0.75"/>
 </svg>`;
 }
 
@@ -255,7 +249,7 @@ fs.mkdirSync(resourcesDir, { recursive: true });
 fs.mkdirSync(publicDir, { recursive: true });
 
 const pkgJson = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf-8'));
-const appVersion = String(pkgJson.version || '2.5.0').replace(/^v/i, '');
+const appVersion = String(pkgJson.version || '2.5.1').replace(/^v/i, '');
 
 const svgPath = path.join(resourcesDir, 'icon.svg');
 let renderSvgSize = null;

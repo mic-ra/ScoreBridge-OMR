@@ -37,7 +37,6 @@ export interface AppShellStrings {
   updatesDownloadInstaller: string;
   updatesDownloadPortable: string;
   updatesDismissAria: string;
-  splashPreviewButton: string;
 }
 
 const STRINGS: Record<UiLanguage, AppShellStrings> = {
@@ -72,7 +71,6 @@ const STRINGS: Record<UiLanguage, AppShellStrings> = {
     updatesDownloadInstaller: 'Installer (.exe)',
     updatesDownloadPortable: 'Portable (.exe)',
     updatesDismissAria: 'Dismiss update notice',
-    splashPreviewButton: 'Preview Splash Screen',
   },
   de: {
     closeMenuAria: 'Menü schließen',
@@ -105,7 +103,6 @@ const STRINGS: Record<UiLanguage, AppShellStrings> = {
     updatesDownloadInstaller: 'Installer (.exe)',
     updatesDownloadPortable: 'Portable (.exe)',
     updatesDismissAria: 'Update-Hinweis schließen',
-    splashPreviewButton: 'Vorschau: Ladescreen',
   },
 };
 

@@ -9,7 +9,11 @@ Current community builds are **not code-signed** with a commercial certificate. 
 
 ## Portable EXE Settings Are Not Saved Next to the `.exe`
 
-If you placed `ScoreBridgeOMR-Portable-v2.5.0-x64.exe` in a write-protected folder (for example `C:\Program Files`), ScoreBridge OMR automatically falls back to storing `ScoreBridgeOMR-data` inside `%LOCALAPPDATA%\ScoreBridgeOMR\data`. Move the `.exe` to a writable folder (Desktop, Downloads, or USB drive) if you want portable side-by-side storage.
+If you placed `ScoreBridgeOMR-Portable-v2.5.1-x64.exe` in a write-protected folder (for example `C:\Program Files`), ScoreBridge OMR automatically falls back to storing `ScoreBridgeOMR-data` inside `%LOCALAPPDATA%\ScoreBridgeOMR\data`. Move the `.exe` to a writable folder (Desktop, Downloads, or USB drive) if you want portable side-by-side storage.
+
+## Portable Startup Banner Appears Before the Main Window
+
+When launching the portable executable, Windows first shows the static `portable-splash.bmp` banner (with an empty progress bar track) while unpacking the bundled files into a temporary directory, followed by the Electron splash window while the local `127.0.0.1` engine starts. Developers can inspect the Electron splash window directly by launching with `--splash-preview` (`Esc` closes it).
 
 ## "In MuseScore öffnen" Cannot Find MuseScore
 

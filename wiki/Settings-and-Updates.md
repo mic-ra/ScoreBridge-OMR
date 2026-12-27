@@ -10,7 +10,7 @@ Click the **Settings** button at the top right of the breadcrumb bar to configur
 | **MuseScore executable path** | Auto-detected | Optional custom path to MuseScore executable (`musescorePath`) | `runtime-config.json` (`musescorePath`) |
 | **Check automatically on startup** | **Enabled (`true`)** | On / Off (`autoCheckUpdates`) | `runtime-config.json` & `localStorage` |
 
-The Settings popover also displays the **installed app version** (for example `Installed v2.5.0`) — this is the single place in the UI showing the version alongside the native window title **`ScoreBridge OMR - 2.5.0`**.
+The Settings popover also displays the **installed app version** (for example `Installed v2.5.1`) — this is the single place in the UI showing the version alongside the native window title **`ScoreBridge OMR - 2.5.1`**.
 
 ## Where `runtime-config.json` Lives
 

@@ -26,7 +26,7 @@ if (!electronVersion) {
 }
 
 const rootPkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf-8'));
-const appVersion = String(rootPkg.version || '2.5.0').replace(/^v/i, '');
+const appVersion = String(rootPkg.version || '2.5.1').replace(/^v/i, '');
 
 fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(outDir, { recursive: true });

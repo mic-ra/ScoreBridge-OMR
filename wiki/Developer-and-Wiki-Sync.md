@@ -4,7 +4,8 @@
 
 | Path | Responsibility |
 | :--- | :--- |
-| `electron/main.ts`, `electron/preload.ts` | Native Electron window lifecycle, `127.0.0.1` backend launch, portable/installed data resolution, external link allowlist |
+| `electron/main.ts`, `electron/preload.ts` | Native Electron window lifecycle, startup splash window (`--splash-preview`), `127.0.0.1` backend launch, portable/installed data resolution, external link allowlist |
+| `src/shared/splashScreen.ts` | Electron startup splash HTML/SVG template, stages, and rotating status messages |
 | `server.ts` | Express API & desktop runtime (`--desktop`, `--port=0`, `--auto-exit`, `--check`) |
 | `src/App.tsx` | Top-level workbench shell, Settings popover, startup/manual GitHub update checker |
 | `src/components/GuidedOmrWorkspace.tsx` | 15-step workflow orchestration, breadcrumb bar, and right step panel |
@@ -13,7 +14,7 @@
 | `src/components/ConfirmedScoreWorkspace.tsx` | Step 15 score preview, playback mixer, MusicXML export, MuseScore launch, and PDF page picker |
 | `src/omr/` | Classical CV engine, offline `tesseract.js` OCR (instruments, chords, lyrics), shared OCR worker |
 | `src/utils/` | MusicXML 4.0 builder, chord/lyric parsers, GitHub update checker, `i18n.ts` |
-| `scripts/` | Icon generator, Electron staging (`prepare-electron-app.mjs`), Windows packager (`build-electron-win.mjs`) |
+| `scripts/` | Icon & `portable-splash.bmp` generator (`generate-icon.mjs`), Electron staging (`prepare-electron-app.mjs`), Windows packager (`build-electron-win.mjs`) |
 | `wiki/` | Source Markdown files synced automatically to the GitHub Wiki |
 | `.github/workflows/` | Windows EXE build workflow (`build-windows-installer.yml`) and wiki sync (`sync-wiki.yml`) |
 | [`PRD.md`](https://github.com/mic-ra/ScoreBridge-OMR/blob/main/PRD.md) | Internal repository specification and changelog (German; single source of truth kept in the repo rather than the wiki and not bundled into the Electron app) |
@@ -66,6 +67,6 @@ The workflow **`.github/workflows/build-windows-installer.yml`** enforces:
 
 ## Release Checklist
 
-1. Bump the version consistently across `package.json`, `index.html`, fallback constants (`vite.config.ts`, `server.ts`, `electron/main.ts`, `src/App.tsx`, `src/utils/githubUpdateChecker.ts`, `scripts/*.mjs`), `README.md`, `PRD.md`, and `wiki/`.
-2. Verify with `npm run lint`, `npm run build:desktop`, and `--check`.
-3. Push to `main` (which automatically triggers both **Sync GitHub Wiki** and **Build Windows Installer & Portable**) and create a matching Git tag/release (for example `v2.5.0`) attaching the `.exe` and `.sha256` artifacts.
+1. Bump the version consistently across `package.json`, `index.html`, fallback constants (`vite.config.ts`, `server.ts`, `electron/main.ts`, `src/App.tsx`, `src/utils/githubUpdateChecker.ts`, `src/shared/splashScreen.ts`, `scripts/*.mjs`), `README.md`, `PRD.md`, and `wiki/`.
+2. Verify with `npm run lint`, `npm run build:desktop` (which also regenerates `electron-resources/portable-splash.bmp`), and `--check`.
+3. Push to `main` (which automatically triggers both **Sync GitHub Wiki** and **Build Windows Installer & Portable**) and create a matching Git tag/release (for example `v2.5.1`) attaching the `.exe` and `.sha256` artifacts.

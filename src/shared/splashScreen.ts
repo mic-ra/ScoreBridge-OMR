@@ -22,7 +22,7 @@ export const SPLASH_HUMOR_MESSAGES: readonly string[] = [
 ] as const;
 
 export function formatSplashVersionLabel(version: string, isPortable: boolean): string {
-  const clean = version.trim().replace(/^v/i, '') || '2.5.0';
+  const clean = version.trim().replace(/^v/i, '') || '2.5.1';
   return isPortable ? `v${clean} (portable)` : `v${clean}`;
 }
 
@@ -254,12 +254,6 @@ export function buildElectronSplashHtml({
           stageEl.textContent = stageLabel;
         }
       };
-
-      window.addEventListener('message', function (event) {
-        if (event && event.data && event.data.type === 'splash:update') {
-          window.__updateSplash(event.data.percent, event.data.label);
-        }
-      });
 
       setInterval(function () {
         if (!humorEl || !messages.length) return;

@@ -85,7 +85,7 @@ function resolveAppVersion(appDir: string): string {
     }
   }
   const electronVer = app.getVersion?.();
-  return electronVer && electronVer !== '0.0.0' ? electronVer.replace(/^v/i, '') : '2.5.0';
+  return electronVer && electronVer !== '0.0.0' ? electronVer.replace(/^v/i, '') : '2.5.1';
 }
 
 const APP_DIR = resolveAppDir();

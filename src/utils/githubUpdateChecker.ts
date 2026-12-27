@@ -203,7 +203,7 @@ export async function checkGitHubUpdates(options: {
     );
   }
 
-  const currentVersion = options.currentVersion.replace(/^v/i, '').trim() || '2.5.0';
+  const currentVersion = options.currentVersion.replace(/^v/i, '').trim() || '2.5.1';
   const [owner, repoName] = repo.split('/');
   const encodedOwner = encodeURIComponent(owner);
   const encodedRepo = encodeURIComponent(repoName);

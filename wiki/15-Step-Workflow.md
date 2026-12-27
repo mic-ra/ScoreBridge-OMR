@@ -10,7 +10,7 @@ You can switch steps anytime via the full-width **breadcrumb bar** at the top, a
 
 | Step | Breadcrumb | What You Check & Edit |
 | :---: | :--- | :--- |
-| **1** | **Upload** | Load a score image (`PNG`, `JPG`, `JPEG`, `WEBP`), a **multi-page PDF** (pick any page), or a bundled sample sheet. |
+| **1** | **Upload** | Load a score image (`PNG`, `JPG`, `JPEG`, `WEBP`), a **multi-page PDF** (pick any page), or a bundled sample sheet. Upload and **Active Source** preview panels share equal 50/50 width and expand vertically to fill wide windows. |
 | **2** | **Staves** | Adjust detected 5-line staff start/end positions, add/remove staves, choose grouping mode (**Single**, **`\| System`**, **`[ Bracket`**, **`{ Brace`**), set **voices per staff (`1`–`4`)** via spin button, and edit instrument names (offline OCR), abbreviations, and transposition. |
 | **3** | **Barlines** | Move barlines along staves, switch types (single, double, final, repeats), and drag aligned accolade barlines together *(hold `Alt` to detach a single barline)*. |
 | **4** | **Clefs** | Assign or correct **Treble (G)**, **Bass (F)**, or **Alto (C)** clefs per staff or across selected staves. Confirmed clefs are masked out before note/rest detection. |
