@@ -26,7 +26,7 @@ import { LanguageFlagDropdown } from './components/LanguageFlagDropdown.tsx';
 import { OmrScannerView } from './components/OmrScannerView.tsx';
 
 const FALLBACK_APP_VERSION =
-  (import.meta.env.VITE_APP_VERSION || '2.4.0').replace(/^v/i, '');
+  (import.meta.env.VITE_APP_VERSION || '2.5.0').replace(/^v/i, '');
 const STORAGE_AUTO_CHECK_UPDATES_KEY = 'scorebridge_auto_check_updates_v1';
 
 export default function App() {

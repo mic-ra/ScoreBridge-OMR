@@ -61,10 +61,11 @@ The workflow **`.github/workflows/build-windows-installer.yml`** enforces:
 
 - **Artifact-only packaging:** `scripts/build-electron-win.mjs` calls `electron-builder` with `--publish never` (no `GH_TOKEN` required; least-privilege `contents: read` permissions), and `nsis.differentialPackage: false` skips unused `.blockmap` files.
 - **Single verified bundle:** Packages the exact `dist-electron-app/` directory that passed `--check` (`manifest.sha256` and `deu`/`eng` OCR checks) without rebuilding twice.
+- **Automatic triggers:** Runs on every push to `main`, on `v*` version tags, or via manual `workflow_dispatch`.
 - **Consistency & safety:** Validates that `v*` Git tags match `package.json`, caches Electron / `electron-builder` downloads (`actions/cache@v6`), pins `checkout`/`setup-node`/`upload-artifact` to exact commit SHAs, disables `persist-credentials`, applies `concurrency` and a 25-minute timeout, verifies both final `.exe` files against their `.sha256` files, and sets `if-no-files-found: error` on artifact uploads.
 
 ## Release Checklist
 
 1. Bump the version consistently across `package.json`, `index.html`, fallback constants (`vite.config.ts`, `server.ts`, `electron/main.ts`, `src/App.tsx`, `src/utils/githubUpdateChecker.ts`, `scripts/*.mjs`), `README.md`, `PRD.md`, and `wiki/`.
 2. Verify with `npm run lint`, `npm run build:desktop`, and `--check`.
-3. Push to `main` and create a matching Git tag/release (for example `v2.4.0`) attaching the `.exe` and `.sha256` artifacts from **Build Windows Installer & Portable**.
+3. Push to `main` (which automatically triggers both **Sync GitHub Wiki** and **Build Windows Installer & Portable**) and create a matching Git tag/release (for example `v2.5.0`) attaching the `.exe` and `.sha256` artifacts.

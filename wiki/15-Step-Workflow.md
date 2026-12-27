@@ -2,7 +2,7 @@
 
 ScoreBridge OMR uses a **semi-automatic, guided 15-step workflow**. Each detection step builds on your confirmed corrections from earlier steps, preventing cascading recognition errors.
 
-You can switch steps anytime via the full-width **breadcrumb bar** at the top or via the **`← zurück` / `weiter →`** buttons pinned to the bottom of the right step panel.
+You can switch steps anytime via the full-width **breadcrumb bar** at the top, advance manually via **`← Back` / `Next →`** pinned to the bottom of the right step panel, or use the **Auto-detection bar** directly above them to run multiple steps automatically up to any target step.
 
 ---
 
@@ -11,20 +11,33 @@ You can switch steps anytime via the full-width **breadcrumb bar** at the top or
 | Step | Breadcrumb | What You Check & Edit |
 | :---: | :--- | :--- |
 | **1** | **Upload** | Load a score image (`PNG`, `JPG`, `JPEG`, `WEBP`), a **multi-page PDF** (pick any page), or a bundled sample sheet. |
-| **2** | **Notenlinien** | Adjust detected 5-line staff start/end positions, add/remove staves, verify **accolade brackets (`[`) and piano braces (`{`)**, set instrument names (auto-detected via offline OCR), MusicXML abbreviations, and transposition. |
-| **3** | **Taktstriche** | Move barlines along staves, switch types (single, double, final, repeats), and drag aligned accolade barlines together *(hold `Alt` to detach a single barline)*. |
-| **4** | **Notenschlüssel** | Assign or correct **Treble (G)**, **Bass (F)**, or **Alto (C)** clefs per staff or across selected staves. Confirmed clefs are masked out before note/rest detection. |
-| **5** | **Tonart** | Verify key signatures (`-7`♭ to `+7`♯) per staff and drag the left/right mask boundaries so key-signature accidentals are never misread as notes. |
-| **6** | **Taktangabe** | Confirm time signatures (including mid-score meter changes and common/cut time). Confirmed headers are masked out before Step 7. |
-| **7** | **Notenköpfe** | Move, add, or delete noteheads directly on the staff lines. Headers remain masked in blue. |
-| **8** | **Notenwert** | Check filled/hollow note detection, **durations (`1/1`–`1/64`)**, **dots (`0·` / `1·` / `2·`)**, **beams**, stem directions, and **voices `1`–`4`** together so stacked dots are never mistaken for rests. |
-| **9** | **Pausen** | Verify detected rests and their dots (`1/1`–`1/64`). Dotted noteheads remain masked to avoid false rest detections. |
-| **10** | **Bögen** | Adjust ties and slurs (drag curve handles to reshape). In **`+`** mode, click a note to tie/slur to the next note, or drag across multiple notes for a phrase slur. |
-| **11** | **Vorzeichen** | Review local note-level accidentals (`♯`, `♭`, `♮`) without altering the system key signature from Step 5. |
-| **12** | **Akkorde** *(optional)* | Run offline 2D OCR for chord symbols (`Auto`, German `H`/`B`, or English `B`/`Bb`), including parenthesized chords like `(Gm)`. Drag chord chips in X/Y and double-click to edit inline. |
-| **13** | **Kontrolle** | Measure-by-measure & voice-by-voice review matrix. Filter or highlight voices `1`–`4`, check beat-count badges, and jump straight into clef, key, meter, or chord corrections. |
-| **14** | **Liedtext** *(optional)* | Offline multi-verse lyrics OCR (`deu+eng` default, `deu`, or `eng`). Edit syllables inline in the note-slot table (press `-` to hyphenate and jump to the next note) or edit full verse text using the numbered tabs (`1`, `2`, `3`, …) in the right panel (`Ctrl+Enter` to apply). |
-| **15** | **Partitur** | Inspect the multi-part SVG score preview, play back audio (with transposition and per-part Mute/Solo), export **MusicXML 4.0 (`.musicxml`)**, click **In MuseScore öffnen**, or pick the next page of a multi-page PDF. |
+| **2** | **Staves** | Adjust detected 5-line staff start/end positions, add/remove staves, choose grouping mode (**Single**, **`\| System`**, **`[ Bracket`**, **`{ Brace`**), set **voices per staff (`1`–`4`)** via spin button, and edit instrument names (offline OCR), abbreviations, and transposition. |
+| **3** | **Barlines** | Move barlines along staves, switch types (single, double, final, repeats), and drag aligned accolade barlines together *(hold `Alt` to detach a single barline)*. |
+| **4** | **Clefs** | Assign or correct **Treble (G)**, **Bass (F)**, or **Alto (C)** clefs per staff or across selected staves. Confirmed clefs are masked out before note/rest detection. |
+| **5** | **Key** | Verify key signatures (`-7`♭ to `+7`♯) per staff and drag the left/right mask boundaries so key-signature accidentals are never misread as notes. |
+| **6** | **Time** | Confirm time signatures (including mid-score meter changes and common/cut time). Confirmed headers are masked out before Step 7. |
+| **7** | **Noteheads** | Runs ledger-line and beam pre-passes, separates stacked hollow noteheads (thirds/chords) cleanly, and lets you move/add/delete noteheads. Toggle or erase highlighted ledger lines and beams via the compact **Highlight** button groups. |
+| **8** | **Durations** | Check filled/hollow note detection, **durations (`1/1`–`1/64`)**, **dots (`0·` / `1·` / `2·`)**, **re-synced beams**, stem directions, and **voices `1`–`4`** together so stacked dots are never mistaken for rests. |
+| **9** | **Rests** | Verify detected rests and their dots (`1/1`–`1/64`). Dotted noteheads remain masked to avoid false rest detections. |
+| **10** | **Ties/Slurs** | Bottom-up quadratic curve detection for ties and slurs (bridging stems, beams, and barlines). Drag curve handles to reshape, or in **`+`** mode click/drag across notes. |
+| **11** | **Accidentals** | Review local note-level accidentals (`♯`, `♭`, `♮`) without altering the system key signature from Step 5. |
+| **12** | **Chords** *(optional)* | Run offline 2D OCR for chord symbols (`Auto`, German `H`/`B`, or English `B`/`Bb`), including parenthesized chords like `(Gm)`. Drag chord chips in X/Y and double-click to edit inline. |
+| **13** | **Verify** | Measure-by-measure & voice-by-voice review matrix. Filter or highlight voices `1`–`4`, check beat-count badges, and jump straight into clef, key, meter, or chord corrections. |
+| **14** | **Lyrics** *(optional)* | Offline multi-verse lyrics OCR (`deu+eng` default, `deu`, or `eng`). Edit syllables inline in the note-slot table (press `-` to hyphenate and jump to the next note) or edit full verse text using the numbered tabs (`1`, `2`, `3`, …) in the right panel (`Ctrl+Enter` to apply). |
+| **15** | **Score** | Inspect the multi-part SVG score preview, play back audio (with transposition and per-part Mute/Solo), export **MusicXML 4.0 (`.musicxml`)**, click **In MuseScore öffnen**, or pick the next page of a multi-page PDF. |
+
+---
+
+## Resumable Auto-Detection (Steps 1–15)
+
+Above **`← Back` / `Next →`** in every step, a unified button group combines the **target-step dropdown** (left, defaulting to `15. Score`) with **Full auto-detection** / **Auto** (right):
+
+- **From Step 1:** Initializes the sheet and runs all detection steps automatically up to the chosen target step (Steps `1–15`).
+- **From Step 2 onward:** Resumes directly after the **currently active step** while keeping your confirmed edits intact (for example, starting from Step 4 with target Step 8 runs only Steps `5–8`). Already completed steps are checked off (`✓`) and disabled in the dropdown, and switching to another step automatically resets the target selector back to the final step (`15. Score`).
+
+## Highlight Controls (Steps 7–13)
+
+From **Step 7 (Noteheads)** through **Step 13 (Verify)**, the bottom of the right panel displays a compact **Highlight** card with two split button groups for **Ledger lines** and **Beams** — click the label to toggle visibility on the canvas, or click the attached red eraser icon to remove misplaced ledger lines or beams on click before later steps run.
 
 ---
 
