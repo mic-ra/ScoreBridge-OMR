@@ -708,11 +708,11 @@ mod tests {
         let mut bin = vec![0u8; width * height];
         draw_staff(&mut bin, width, 50, 750, 60, 12); // top=60, bot=108
 
-        // Repeat start at x=120..123 + thin at 128 + dots at x=133..136
+        // Repeat start at x=120..123 + thin at 128 + dots at x=134..137
         draw_vline(&mut bin, width, 120, 123, 60, 108);
         draw_vline(&mut bin, width, 128, 129, 60, 108);
-        draw_vline(&mut bin, width, 134, 136, 76, 80); // space 2
-        draw_vline(&mut bin, width, 134, 136, 88, 92); // space 3
+        draw_vline(&mut bin, width, 134, 137, 76, 80); // space 2 (4x5 = 20px / 108 >= 0.14)
+        draw_vline(&mut bin, width, 134, 137, 88, 92); // space 3 (4x5 = 20px / 108 >= 0.14)
 
         // Quarter note stem spanning whole staff with filled head attached on left of x=260
         draw_vline(&mut bin, width, 260, 261, 60, 108);

@@ -489,11 +489,11 @@ mod tests {
         for y in 80..=248 {
             bin[y * width + 80] = 1;
         }
-        // Curly brace bulging left between staves
+        // Curly brace bulging left between staves (6px bulge > min_bulge=4.2px)
         for y in 82..=246 {
             let mid = 164.0f64;
             let dist = ((y as f64) - mid).abs() / 82.0;
-            let bx = js_round(62.0 + dist * 12.0) as usize;
+            let bx = js_round(58.0 + dist * 16.0) as usize;
             bin[y * width + bx] = 1;
             bin[y * width + bx + 1] = 1;
         }

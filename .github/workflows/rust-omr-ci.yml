@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - Convert-to-Rust
       - convert-to-rust
       - 'feat/**'
   pull_request:
