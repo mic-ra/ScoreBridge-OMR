@@ -53,7 +53,7 @@ jobs:
 
       - name: Build omr-wasm package (wasm-pack)
         working-directory: rust
-        run: wasm-pack build crates/omr-wasm --target nodejs --out-dir ../../pkg-omr-wasm
+        run: wasm-pack build crates/omr-wasm --target nodejs --out-dir "${{ github.workspace }}/pkg-omr-wasm"
 
       - name: Install Node dependencies
         run: npm install --legacy-peer-deps --no-audit --no-fund

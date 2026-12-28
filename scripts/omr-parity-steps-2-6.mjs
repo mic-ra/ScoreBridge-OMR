@@ -182,7 +182,7 @@ function compareTimeSignatures(fixtureId, actual, expected) {
 async function main() {
   if (!fs.existsSync(WASM_ENTRY)) {
     throw new Error(
-      `Missing compiled omr-wasm package at ${WASM_ENTRY}. Run: (cd rust && wasm-pack build crates/omr-wasm --target nodejs --out-dir ../../pkg-omr-wasm)`
+      `Missing compiled omr-wasm package at ${WASM_ENTRY}. Run: (cd rust && wasm-pack build crates/omr-wasm --target nodejs --out-dir ../../../pkg-omr-wasm)`
     );
   }
 
