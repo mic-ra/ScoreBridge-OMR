@@ -54,19 +54,21 @@ pub use types::*;
 
 #[cfg(test)]
 mod tests {
-    use std::io::Cursor;
-
-    use image::{ImageFormat, Rgba, RgbaImage};
-
     use super::*;
 
     #[test]
     fn pipeline_runs_steps_2_to_6_on_engraved_png() {
-        let mut img = RgbaImage::from_pixel(900, 240, Rgba([255, 255, 255, 255]));
+        let width = 900u32;
+        let height = 240u32;
+        let mut rgba = vec![255u8; (width * height * 4) as usize];
         let mut draw_rect = |x0: u32, y0: u32, x1: u32, y1: u32| {
             for y in y0..=y1 {
                 for x in x0..=x1 {
-                    img.put_pixel(x, y, Rgba([0, 0, 0, 255]));
+                    let off = ((y * width + x) * 4) as usize;
+                    rgba[off] = 0;
+                    rgba[off + 1] = 0;
+                    rgba[off + 2] = 0;
+                    rgba[off + 3] = 255;
                 }
             }
         };
@@ -86,8 +88,13 @@ mod tests {
         draw_rect(835, 70, 840, 119);
 
         let mut png_bytes = Vec::new();
-        img.write_to(&mut Cursor::new(&mut png_bytes), ImageFormat::Png)
-            .expect("encode png");
+        {
+            let mut encoder = png::Encoder::new(&mut png_bytes, width, height);
+            encoder.set_color(png::ColorType::Rgba);
+            encoder.set_depth(png::BitDepth::Eight);
+            let mut writer = encoder.write_header().expect("png header");
+            writer.write_image_data(&rgba).expect("encode png");
+        }
 
         let preprocessed = preprocess_image_bytes(&png_bytes, "image/png", "test.png", false)
             .expect("preprocess");
