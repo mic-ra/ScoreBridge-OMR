@@ -139,11 +139,11 @@ Do **not** migrate prematurely. Only execute a phase when measurable thresholds 
 
 ## 6. Execution Checklist (1:1 Mapping to Increments 1–8)
 
-1. [ ] **Increment 1:** Capture golden-master benchmarks & JSON snapshots (`scripts/omr-benchmark.mjs`).
-2. [ ] **Increment 2:** Create `rust/crates/omr-core` + `omr-wasm`, binary session interface, preprocessing & Rust CI job.
-3. [ ] **Increment 3:** Port guided geometry Steps 2–6 (`staves`, `barlines`, `clefs`, `keySignatures`, `timeSignatures`) + parity check.
-4. [ ] **Increment 4:** Port Steps 7–9 (`noteheads`, `ledgerLines`, `beamSpans`, `stems`/`beams`, `dots`, `rests`) + parity check.
-5. [ ] **Increment 5:** Port Steps 10–14 (`arcs`, `accidentals`, `lyric-bands`) + `classicalOmr.ts`, worker execution & remove legacy TS CV code.
+1. [x] **Increment 1:** Capture golden-master benchmarks & JSON snapshots (`scripts/omr-benchmark.mjs`).
+2. [x] **Increment 2:** Create `rust/crates/omr-core` + `omr-wasm`, binary session interface, preprocessing & Rust CI job.
+3. [x] **Increment 3:** Port guided geometry Steps 2–6 (`staves`, `barlines`, `clefs`, `keySignatures`, `timeSignatures`) + parity check.
+4. [x] **Increment 4:** Port Steps 7–9 (`noteheads`, `ledgerLines`, `beamSpans`, `stems`/`beams`, `dots`, `rests`) + parity check.
+5. [ ] **Increment 5:** Port Steps 10–14 (`arcs`, `accidentals`, `lyric-bands`) + `classicalOmr.ts`, worker execution & remove legacy TS CV code *(Rust port, Worker wrapper, build wiring & parity script written; legacy TS files kept until CI parity & speedup pass)*.
 6. [ ] **Increment 6:** Add `src/services/desktopBridge.ts` & scaffold `src-tauri/` shell (`paths`, `config`, splash, `--check`).
 7. [ ] **Increment 7:** Port MuseScore launcher, GitHub updater & connect native `omr-core` + offline OCR in Tauri.
 8. [ ] **Increment 8:** Switch Windows CI packaging to Tauri (`Setup` + `Portable` + `.sha256`), verify cutover, remove Electron artifacts & sync docs.

@@ -1,14 +1,21 @@
 import type {
+  ChordSearchBand,
+  ClefType,
+  GuidedArc,
   GuidedBarline,
   GuidedBeam,
   GuidedBeamSpan,
   GuidedClefItem,
+  GuidedHarmonyItem,
   GuidedKeySignatureBox,
   GuidedLedgerLine,
   GuidedNotehead,
   GuidedRest,
   GuidedStaffSystem,
   GuidedTimeSignature,
+  LyricSearchBand,
+  NoteType,
+  Pitch,
 } from '../types/omr.ts';
 
 export const MAX_RUST_CACHED_SESSIONS = 8;
@@ -69,6 +76,7 @@ export interface RustOmrGeometryStepPayload {
   noteheads?: GuidedNotehead[];
   rests?: GuidedRest[];
   beams?: GuidedBeam[];
+  arcs?: GuidedArc[];
   clefs?: GuidedClefItem[];
   keyFifths?: number;
   keyBoxes?: GuidedKeySignatureBox[];
@@ -92,6 +100,79 @@ export interface RustOmrGeometryStepResult {
   beamSpans?: GuidedBeamSpan[];
   beams?: GuidedBeam[];
   rests?: GuidedRest[];
+  arcs?: GuidedArc[];
+}
+
+export interface RustOmrArcsOptions {
+  existingBeamSpans?: GuidedBeamSpan[];
+}
+
+export interface RustOmrLocalAccidentalsOptions {
+  clefs?: GuidedClefItem[];
+  keyFifths?: number;
+  keyBoxes?: GuidedKeySignatureBox[];
+  timeSignature?: GuidedTimeSignature;
+  timeSignatures?: GuidedTimeSignature[];
+}
+
+export interface RustOmrLyricBandsOptions {
+  clefs?: GuidedClefItem[];
+  keyBoxes?: GuidedKeySignatureBox[];
+  timeSignature?: GuidedTimeSignature;
+  timeSignatures?: GuidedTimeSignature[];
+  barlines?: GuidedBarline[];
+  noteheads?: GuidedNotehead[];
+  beams?: GuidedBeam[];
+  rests?: GuidedRest[];
+  arcs?: GuidedArc[];
+  harmonies?: GuidedHarmonyItem[];
+  chordSearchBands?: Record<string, ChordSearchBand>;
+  searchBands?: Record<string, LyricSearchBand>;
+}
+
+export type RustOmrClassicalClefHint = 'auto' | 'treble' | 'bass' | 'alto';
+
+export interface RustOmrClassicalOptions {
+  filename?: string;
+  clefHint?: RustOmrClassicalClefHint;
+  autoQuantize?: boolean;
+  includeDynamics?: boolean;
+}
+
+export interface RustOmrClassicalNote {
+  id: string;
+  isRest: boolean;
+  pitch?: Pitch;
+  chordPitches?: Pitch[];
+  type: NoteType;
+  dots?: number;
+  durationBeats: number;
+}
+
+export interface RustOmrClassicalMeasure {
+  number: number;
+  notes: RustOmrClassicalNote[];
+  confidence: number;
+  isPickup?: boolean;
+  implicit?: boolean;
+  noteHint?: string;
+}
+
+export interface RustOmrClassicalResult {
+  keyFifths: number;
+  timeBeats: number;
+  timeBeatType: number;
+  clef: ClefType;
+  measures: RustOmrClassicalMeasure[];
+  diagnostics: string[];
+  width: number;
+  height: number;
+  otsuThreshold: number;
+  usedAdaptive: boolean;
+  skewAngleDeg: number;
+  systemCount: number;
+  avgGap: number;
+  totalDetectedNotes: number;
 }
 
 export interface RustOmrWasmExports {
@@ -170,6 +251,35 @@ export interface RustOmrWasmExports {
     timeSignature?: GuidedTimeSignature,
     timeSignatures?: GuidedTimeSignature[]
   ) => GuidedRest[];
+  detect_arcs?: (
+    sessionId: string,
+    systems: GuidedStaffSystem[],
+    barlines: GuidedBarline[],
+    noteheads: GuidedNotehead[],
+    beams: GuidedBeam[],
+    existingBeamSpans?: GuidedBeamSpan[]
+  ) => GuidedArc[];
+  detect_local_accidentals?: (
+    sessionId: string,
+    systems: GuidedStaffSystem[],
+    barlines: GuidedBarline[],
+    noteheads: GuidedNotehead[],
+    clefs: GuidedClefItem[],
+    keyFifths: number,
+    keyBoxes: GuidedKeySignatureBox[],
+    timeSignature?: GuidedTimeSignature,
+    timeSignatures?: GuidedTimeSignature[]
+  ) => GuidedNotehead[];
+  detect_lyric_bands?: (
+    sessionId: string,
+    systems: GuidedStaffSystem[],
+    options?: RustOmrLyricBandsOptions
+  ) => Record<string, LyricSearchBand>;
+  run_classical_offline_omr?: (
+    bytes: Uint8Array,
+    mimeType: string,
+    options?: RustOmrClassicalOptions
+  ) => RustOmrClassicalResult;
   recompute_noteheads?: (
     noteheads: GuidedNotehead[],
     systems: GuidedStaffSystem[],
@@ -289,6 +399,31 @@ export interface RustOmrAdapter {
     noteheads: GuidedNotehead[],
     options?: RustOmrRestsOptions
   ): GuidedRest[];
+  detectArcs(
+    sessionId: string,
+    systems: GuidedStaffSystem[],
+    barlines: GuidedBarline[],
+    noteheads: GuidedNotehead[],
+    beams: GuidedBeam[],
+    options?: RustOmrArcsOptions
+  ): GuidedArc[];
+  detectLocalAccidentals(
+    sessionId: string,
+    systems: GuidedStaffSystem[],
+    barlines: GuidedBarline[],
+    noteheads: GuidedNotehead[],
+    options?: RustOmrLocalAccidentalsOptions
+  ): GuidedNotehead[];
+  detectLyricBands(
+    sessionId: string,
+    systems: GuidedStaffSystem[],
+    options?: RustOmrLyricBandsOptions
+  ): Record<string, LyricSearchBand>;
+  runClassicalOfflineOmr(
+    bytes: Uint8Array,
+    mimeType: string,
+    options?: RustOmrClassicalOptions
+  ): RustOmrClassicalResult;
   recomputeNoteheads(
     noteheads: GuidedNotehead[],
     systems: GuidedStaffSystem[],
@@ -298,7 +433,7 @@ export interface RustOmrAdapter {
   ): GuidedNotehead[];
   runGuidedGeometryStep(
     sessionId: string,
-    targetStep: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9,
+    targetStep: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12,
     payload?: RustOmrGeometryStepPayload
   ): RustOmrGeometryStepResult;
 }
@@ -453,6 +588,51 @@ export function createRustOmrAdapter(wasmExports: RustOmrWasmExports): RustOmrAd
       );
     },
 
+    detectArcs(sessionId, systems, barlines, noteheads, beams, options) {
+      if (typeof wasmExports.detect_arcs !== 'function') {
+        throw new Error('omr-wasm export detect_arcs is not available.');
+      }
+      return wasmExports.detect_arcs(
+        sessionId,
+        systems,
+        barlines,
+        noteheads,
+        beams,
+        options?.existingBeamSpans
+      );
+    },
+
+    detectLocalAccidentals(sessionId, systems, barlines, noteheads, options) {
+      if (typeof wasmExports.detect_local_accidentals !== 'function') {
+        throw new Error('omr-wasm export detect_local_accidentals is not available.');
+      }
+      return wasmExports.detect_local_accidentals(
+        sessionId,
+        systems,
+        barlines,
+        noteheads,
+        options?.clefs ?? [],
+        options?.keyFifths ?? 0,
+        options?.keyBoxes ?? [],
+        options?.timeSignature,
+        options?.timeSignatures
+      );
+    },
+
+    detectLyricBands(sessionId, systems, options) {
+      if (typeof wasmExports.detect_lyric_bands !== 'function') {
+        throw new Error('omr-wasm export detect_lyric_bands is not available.');
+      }
+      return wasmExports.detect_lyric_bands(sessionId, systems, options ?? {});
+    },
+
+    runClassicalOfflineOmr(bytes, mimeType, options) {
+      if (typeof wasmExports.run_classical_offline_omr !== 'function') {
+        throw new Error('omr-wasm export run_classical_offline_omr is not available.');
+      }
+      return wasmExports.run_classical_offline_omr(bytes, mimeType, options ?? {});
+    },
+
     recomputeNoteheads(noteheads, systems, clefs, keyFifths, keyBoxes = []) {
       if (typeof wasmExports.recompute_noteheads !== 'function') {
         throw new Error('omr-wasm export recompute_noteheads is not available.');
@@ -604,6 +784,47 @@ export function createRustOmrAdapter(wasmExports: RustOmrWasmExports): RustOmrAd
             rests: restDotRes.rests,
           };
         }
+        case 10: {
+          if (typeof wasmExports.detect_arcs !== 'function') {
+            throw new Error('omr-wasm export detect_arcs is not available.');
+          }
+          const arcs = wasmExports.detect_arcs(
+            sessionId,
+            payload.systems ?? [],
+            payload.barlines ?? [],
+            payload.noteheads ?? [],
+            payload.beams ?? [],
+            payload.beamSpans
+          );
+          return {
+            sessionId,
+            arcs,
+          };
+        }
+        case 11: {
+          if (typeof wasmExports.detect_local_accidentals !== 'function') {
+            throw new Error('omr-wasm export detect_local_accidentals is not available.');
+          }
+          const noteheads = wasmExports.detect_local_accidentals(
+            sessionId,
+            payload.systems ?? [],
+            payload.barlines ?? [],
+            payload.noteheads ?? [],
+            payload.clefs ?? [],
+            payload.keyFifths ?? 0,
+            payload.keyBoxes ?? [],
+            payload.timeSignature,
+            payload.timeSignatures
+          );
+          return {
+            sessionId,
+            noteheads,
+          };
+        }
+        case 12:
+          return {
+            sessionId,
+          };
       }
     },
   };

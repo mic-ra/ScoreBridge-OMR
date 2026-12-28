@@ -204,6 +204,28 @@ pub fn get_system_voice_count(sys: Option<&GuidedStaffSystem>) -> u8 {
     }
 }
 
+pub fn get_notehead_voices(nh: &GuidedNotehead) -> Vec<u8> {
+    if let Some(ref voices) = nh.voices {
+        if !voices.is_empty() {
+            let mut out: Vec<u8> = voices.clone();
+            out.sort_unstable();
+            out.dedup();
+            return out;
+        }
+    }
+    if let Some(ref voice) = nh.voice {
+        match voice {
+            VoiceAssignment::Both(s) if s == "both" => return vec![1, 2],
+            VoiceAssignment::Single(2) => return vec![2],
+            _ => {}
+        }
+    }
+    if nh.stem_direction == StemDirection::Both {
+        return vec![1, 2];
+    }
+    vec![1]
+}
+
 pub fn voices_to_legacy_voice(voices: &[u8]) -> VoiceAssignment {
     let has_up = voices.iter().any(|&v| v == 1 || v == 3);
     let has_down = voices.iter().any(|&v| v == 2 || v == 4);

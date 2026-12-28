@@ -379,3 +379,114 @@ pub struct SessionInfo {
     pub skew_angle_deg: f64,
     pub preprocessing_info: String,
 }
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChordSearchBand {
+    pub top_y: f64,
+    pub bottom_y: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GuidedHarmonyItem {
+    #[serde(default)]
+    pub id: String,
+    pub system_id: String,
+    #[serde(default)]
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClassicalOmrNote {
+    pub id: String,
+    pub is_rest: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pitch: Option<Pitch>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chord_pitches: Option<Vec<Pitch>>,
+    #[serde(rename = "type")]
+    pub note_type: NoteType,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dots: Option<u8>,
+    pub duration_beats: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClassicalOmrMeasure {
+    pub number: u32,
+    pub notes: Vec<ClassicalOmrNote>,
+    pub confidence: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_pickup: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub implicit: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note_hint: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ClassicalClefHint {
+    Auto,
+    Treble,
+    Bass,
+    Alto,
+}
+
+impl Default for ClassicalClefHint {
+    fn default() -> Self {
+        Self::Auto
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClassicalOmrOptions {
+    #[serde(default)]
+    pub filename: Option<String>,
+    #[serde(default)]
+    pub clef_hint: ClassicalClefHint,
+    #[serde(default = "default_true")]
+    pub auto_quantize: bool,
+    #[serde(default = "default_true")]
+    pub include_dynamics: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+impl Default for ClassicalOmrOptions {
+    fn default() -> Self {
+        Self {
+            filename: None,
+            clef_hint: ClassicalClefHint::Auto,
+            auto_quantize: true,
+            include_dynamics: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClassicalOmrResult {
+    pub key_fifths: i8,
+    pub time_beats: u8,
+    pub time_beat_type: u8,
+    pub clef: ClefType,
+    pub measures: Vec<ClassicalOmrMeasure>,
+    pub diagnostics: Vec<String>,
+    pub width: u32,
+    pub height: u32,
+    pub otsu_threshold: u8,
+    pub used_adaptive: bool,
+    pub skew_angle_deg: f64,
+    pub system_count: usize,
+    pub avg_gap: f64,
+    pub total_detected_notes: usize,
+}
+

@@ -216,12 +216,12 @@ pub fn decode_image_buffer(bytes: &[u8], mime_type: &str) -> Result<DecodedImage
     )))
 }
 
-pub fn normalize_resolution(img: DecodedImage) -> DecodedImage {
-    if img.width <= NORMALIZE_MAX_WIDTH {
+pub fn normalize_resolution_max_width(img: DecodedImage, max_width: u32) -> DecodedImage {
+    if img.width <= max_width {
         return img;
     }
-    let scale = (NORMALIZE_MAX_WIDTH as f64) / (img.width as f64);
-    let nw = NORMALIZE_MAX_WIDTH;
+    let scale = (max_width as f64) / (img.width as f64);
+    let nw = max_width;
     let nh = js_round((img.height as f64) * scale).max(1.0) as u32;
 
     let src_w = img.width as usize;
@@ -248,6 +248,10 @@ pub fn normalize_resolution(img: DecodedImage) -> DecodedImage {
         height: nh,
         rgba: out,
     }
+}
+
+pub fn normalize_resolution(img: DecodedImage) -> DecodedImage {
+    normalize_resolution_max_width(img, NORMALIZE_MAX_WIDTH)
 }
 
 pub fn to_grayscale_and_adaptive_bin(img: &DecodedImage) -> BinarizationResult {
@@ -384,12 +388,7 @@ pub fn to_grayscale_and_adaptive_bin(img: &DecodedImage) -> BinarizationResult {
     }
 }
 
-pub fn estimate_and_correct_skew_with_rgba(
-    bin: Vec<u8>,
-    rgba: Vec<u8>,
-    width: u32,
-    height: u32,
-) -> DeskewResult {
+fn estimate_skew_angle(bin: &[u8], width: u32, height: u32) -> f64 {
     let w = width as usize;
     let h = height as usize;
     let step = if width > 900 { 2 } else { 1 };
@@ -436,6 +435,48 @@ pub fn estimate_and_correct_skew_with_rgba(
         }
     }
 
+    best_angle
+}
+
+pub fn estimate_and_correct_skew_bin(bin: Vec<u8>, width: u32, height: u32) -> (Vec<u8>, f64) {
+    let best_angle = estimate_skew_angle(&bin, width, height);
+    if best_angle.abs() < 0.3 {
+        return (bin, 0.0);
+    }
+
+    let w = width as usize;
+    let h = height as usize;
+    let cx = (w as f64) / 2.0;
+    let cy = (h as f64) / 2.0;
+    let mut rotated_bin = vec![0u8; w * h];
+
+    let rad = (-best_angle * std::f64::consts::PI) / 180.0;
+    let sin_a = rad.sin();
+    let cos_a = rad.cos();
+
+    for y in 0..h {
+        let dy = (y as f64) - cy;
+        let dst_off = y * w;
+        for x in 0..w {
+            let dx = (x as f64) - cx;
+            let sx = js_round(dx * cos_a - dy * sin_a + cx) as isize;
+            let sy = js_round(dx * sin_a + dy * cos_a + cy) as isize;
+            if sx >= 0 && (sx as usize) < w && sy >= 0 && (sy as usize) < h {
+                rotated_bin[dst_off + x] = bin[(sy as usize) * w + (sx as usize)];
+            }
+        }
+    }
+
+    (rotated_bin, -best_angle)
+}
+
+pub fn estimate_and_correct_skew_with_rgba(
+    bin: Vec<u8>,
+    rgba: Vec<u8>,
+    width: u32,
+    height: u32,
+) -> DeskewResult {
+    let best_angle = estimate_skew_angle(&bin, width, height);
     if best_angle.abs() < 0.3 {
         return DeskewResult {
             bin,
@@ -444,6 +485,10 @@ pub fn estimate_and_correct_skew_with_rgba(
         };
     }
 
+    let w = width as usize;
+    let h = height as usize;
+    let cx = (w as f64) / 2.0;
+    let cy = (h as f64) / 2.0;
     let mut rotated_bin = vec![0u8; w * h];
     let mut rotated_rgba = vec![255u8; w * h * 4];
 

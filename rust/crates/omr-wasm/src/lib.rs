@@ -1,14 +1,20 @@
 use std::cell::RefCell;
 
+use std::collections::BTreeMap;
+
 use js_sys::Uint8Array;
 use omr_core::{
-    detect_guided_key_signatures, detect_guided_step10_time_signature,
-    detect_guided_step2_barlines, detect_guided_step3_noteheads_with_ledger_lines,
-    detect_guided_step4_stems, detect_guided_step5_dots, detect_guided_step6_rests,
-    detect_guided_step8_clefs, detect_initial_staff_systems, preprocess_image_bytes,
-    recompute_guided_noteheads, GuidedBarline, GuidedBeam, GuidedBeamSpan, GuidedClefItem,
-    GuidedKeySignatureBox, GuidedLedgerLine, GuidedNotehead, GuidedRest, GuidedStaffSystem,
-    GuidedTimeSignature, OmrError, SessionCache, MAX_CACHED_SESSIONS,
+    detect_guided_key_signatures, detect_guided_local_accidentals,
+    detect_guided_step10_time_signature, detect_guided_step2_barlines,
+    detect_guided_step3_noteheads_with_ledger_lines, detect_guided_step4_stems,
+    detect_guided_step5_dots, detect_guided_step6_rests, detect_guided_step7_arcs,
+    detect_guided_step8_clefs, detect_initial_staff_systems,
+    detect_lyric_bands_and_rows_for_systems, preprocess_image_bytes, recompute_guided_noteheads,
+    run_classical_offline_omr as core_run_classical_offline_omr, ChordSearchBand,
+    ClassicalOmrOptions, DetectLyricBandsOptions, GuidedArc, GuidedBarline, GuidedBeam,
+    GuidedBeamSpan, GuidedClefItem, GuidedHarmonyItem, GuidedKeySignatureBox, GuidedLedgerLine,
+    GuidedNotehead, GuidedRest, GuidedStaffSystem, GuidedTimeSignature, LyricSearchBand, OmrError,
+    SessionCache, MAX_CACHED_SESSIONS,
 };
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_wasm_bindgen::Serializer;
@@ -115,6 +121,8 @@ struct WasmGeometryStepPayload {
     #[serde(default)]
     beams: Vec<GuidedBeam>,
     #[serde(default)]
+    arcs: Vec<GuidedArc>,
+    #[serde(default)]
     clefs: Vec<GuidedClefItem>,
     #[serde(default)]
     key_fifths: i8,
@@ -128,6 +136,35 @@ struct WasmGeometryStepPayload {
     ledger_lines: Option<Vec<GuidedLedgerLine>>,
     #[serde(default)]
     beam_spans: Option<Vec<GuidedBeamSpan>>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct WasmLyricBandsOptionsPayload {
+    #[serde(default)]
+    clefs: Vec<GuidedClefItem>,
+    #[serde(default)]
+    key_boxes: Vec<GuidedKeySignatureBox>,
+    #[serde(default)]
+    time_signature: Option<GuidedTimeSignature>,
+    #[serde(default)]
+    time_signatures: Option<Vec<GuidedTimeSignature>>,
+    #[serde(default)]
+    barlines: Vec<GuidedBarline>,
+    #[serde(default)]
+    noteheads: Vec<GuidedNotehead>,
+    #[serde(default)]
+    beams: Vec<GuidedBeam>,
+    #[serde(default)]
+    rests: Vec<GuidedRest>,
+    #[serde(default)]
+    arcs: Vec<GuidedArc>,
+    #[serde(default)]
+    harmonies: Vec<GuidedHarmonyItem>,
+    #[serde(default)]
+    chord_search_bands: Option<BTreeMap<String, ChordSearchBand>>,
+    #[serde(default)]
+    search_bands: Option<BTreeMap<String, LyricSearchBand>>,
 }
 
 #[derive(Serialize)]
@@ -158,6 +195,8 @@ struct WasmGeometryStepResult {
     beams: Option<Vec<GuidedBeam>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     rests: Option<Vec<GuidedRest>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    arcs: Option<Vec<GuidedArc>>,
 }
 
 #[wasm_bindgen]
@@ -476,6 +515,122 @@ pub fn detect_rests(
 }
 
 #[wasm_bindgen]
+#[allow(clippy::too_many_arguments)]
+pub fn detect_arcs(
+    session_id: &str,
+    systems_js: JsValue,
+    barlines_js: JsValue,
+    noteheads_js: JsValue,
+    beams_js: JsValue,
+    existing_beam_spans_js: JsValue,
+) -> Result<JsValue, JsValue> {
+    let systems: Vec<GuidedStaffSystem> = from_js_or_default(systems_js, "systems")?;
+    let barlines: Vec<GuidedBarline> = from_js_or_default(barlines_js, "barlines")?;
+    let noteheads: Vec<GuidedNotehead> = from_js_or_default(noteheads_js, "noteheads")?;
+    let beams: Vec<GuidedBeam> = from_js_or_default(beams_js, "beams")?;
+    let existing_beam_spans: Option<Vec<GuidedBeamSpan>> =
+        from_js_optional(existing_beam_spans_js, "existingBeamSpans")?;
+
+    let arcs = with_session_raster(session_id, |bin, width, height| {
+        detect_guided_step7_arcs(
+            bin,
+            width,
+            height,
+            &systems,
+            &barlines,
+            &noteheads,
+            &beams,
+            existing_beam_spans.as_deref(),
+        )
+    })?;
+
+    to_plain_js(&arcs)
+}
+
+#[wasm_bindgen]
+#[allow(clippy::too_many_arguments)]
+pub fn detect_local_accidentals(
+    session_id: &str,
+    systems_js: JsValue,
+    barlines_js: JsValue,
+    noteheads_js: JsValue,
+    clefs_js: JsValue,
+    key_fifths: i8,
+    key_boxes_js: JsValue,
+    time_signature_js: JsValue,
+    time_signatures_js: JsValue,
+) -> Result<JsValue, JsValue> {
+    let systems: Vec<GuidedStaffSystem> = from_js_or_default(systems_js, "systems")?;
+    let barlines: Vec<GuidedBarline> = from_js_or_default(barlines_js, "barlines")?;
+    let noteheads: Vec<GuidedNotehead> = from_js_or_default(noteheads_js, "noteheads")?;
+    let clefs: Vec<GuidedClefItem> = from_js_or_default(clefs_js, "clefs")?;
+    let key_boxes: Vec<GuidedKeySignatureBox> = from_js_or_default(key_boxes_js, "keyBoxes")?;
+    let time_signature: Option<GuidedTimeSignature> =
+        from_js_optional(time_signature_js, "timeSignature")?;
+    let time_signatures: Option<Vec<GuidedTimeSignature>> =
+        from_js_optional(time_signatures_js, "timeSignatures")?;
+
+    let updated = with_session_raster(session_id, |bin, width, height| {
+        detect_guided_local_accidentals(
+            bin,
+            width,
+            height,
+            &systems,
+            &barlines,
+            &noteheads,
+            &clefs,
+            key_fifths,
+            &key_boxes,
+            time_signature.as_ref(),
+            time_signatures.as_deref(),
+        )
+    })?;
+
+    to_plain_js(&updated)
+}
+
+#[wasm_bindgen]
+pub fn detect_lyric_bands(
+    session_id: &str,
+    systems_js: JsValue,
+    options_js: JsValue,
+) -> Result<JsValue, JsValue> {
+    let systems: Vec<GuidedStaffSystem> = from_js_or_default(systems_js, "systems")?;
+    let opts: WasmLyricBandsOptionsPayload = from_js_or_default(options_js, "lyricBandsOptions")?;
+
+    let bands = with_session_raster(session_id, |bin, width, height| {
+        let core_opts = DetectLyricBandsOptions {
+            clefs: &opts.clefs,
+            key_boxes: &opts.key_boxes,
+            time_signature: opts.time_signature.as_ref(),
+            time_signatures: opts.time_signatures.as_deref(),
+            barlines: &opts.barlines,
+            noteheads: &opts.noteheads,
+            beams: &opts.beams,
+            rests: &opts.rests,
+            arcs: &opts.arcs,
+            harmonies: &opts.harmonies,
+            chord_search_bands: opts.chord_search_bands.as_ref(),
+            search_bands: opts.search_bands.as_ref(),
+        };
+        detect_lyric_bands_and_rows_for_systems(bin, width, height, &systems, &core_opts)
+    })?;
+
+    to_plain_js(&bands)
+}
+
+#[wasm_bindgen]
+pub fn run_classical_offline_omr(
+    bytes: &[u8],
+    mime_type: &str,
+    options_js: JsValue,
+) -> Result<JsValue, JsValue> {
+    let options: ClassicalOmrOptions = from_js_or_default(options_js, "classicalOptions")?;
+    let result = core_run_classical_offline_omr(bytes, mime_type, &options).map_err(to_js_error)?;
+    to_plain_js(&result)
+}
+
+#[wasm_bindgen]
 pub fn recompute_noteheads(
     noteheads_js: JsValue,
     systems_js: JsValue,
@@ -523,6 +678,7 @@ pub fn run_guided_geometry_step(
         beam_spans: None,
         beams: None,
         rests: None,
+        arcs: None,
     };
 
     match target_step {
@@ -673,9 +829,45 @@ pub fn run_guided_geometry_step(
             })?;
             result.rests = Some(rest_res);
         }
+        10 => {
+            let arcs = with_session_raster(session_id, |bin, width, height| {
+                detect_guided_step7_arcs(
+                    bin,
+                    width,
+                    height,
+                    &payload.systems,
+                    &payload.barlines,
+                    &payload.noteheads,
+                    &payload.beams,
+                    payload.beam_spans.as_deref(),
+                )
+            })?;
+            result.arcs = Some(arcs);
+        }
+        11 => {
+            let updated_noteheads = with_session_raster(session_id, |bin, width, height| {
+                detect_guided_local_accidentals(
+                    bin,
+                    width,
+                    height,
+                    &payload.systems,
+                    &payload.barlines,
+                    &payload.noteheads,
+                    &payload.clefs,
+                    payload.key_fifths,
+                    &payload.key_boxes,
+                    payload.time_signature.as_ref(),
+                    payload.time_signatures.as_deref(),
+                )
+            })?;
+            result.noteheads = Some(updated_noteheads);
+        }
+        12 => {
+            // Step 12 (Chords OCR) runs separately via Tesseract; geometry step is a no-op.
+        }
         _ => {
             return Err(JsValue::from_str(&format!(
-                "Unsupported Rust guided geometry targetStep: {target_step} (expected 1..9)."
+                "Unsupported Rust guided geometry targetStep: {target_step} (expected 1..12)."
             )));
         }
     }

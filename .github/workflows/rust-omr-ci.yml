@@ -71,3 +71,6 @@ jobs:
 
       - name: Verify Increment 4 Steps 7-9 parity against Increment 1 snapshots
         run: node scripts/omr-parity-steps-7-9.mjs
+
+      - name: Verify Increment 5 Steps 10-14, classical & Worker parity against Increment 1 snapshots
+        run: node scripts/omr-parity-steps-10-14.mjs
