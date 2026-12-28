@@ -1,0 +1,328 @@
+{
+  "baselineVersion": "2.5.1",
+  "nodeVersion": "v22.24.0",
+  "platform": "linux",
+  "arch": "x64",
+  "fixtures": [
+    {
+      "fixtureId": "ode-an-die-freude",
+      "filename": "ode_an_die_freude.png",
+      "sourceKind": "sample-sheet",
+      "imageWidth": 1100,
+      "imageHeight": 500,
+      "snapshotSha256": "8e3e7fa095bfb077ecb504e776b44d5f8820921dc726b18b2bcbf7ee4623bd60",
+      "stepPayloads": {
+        "staves": {
+          "bytes": 470,
+          "count": 2,
+          "sha256": "4719ad78ea28e174f390a43a34a2bd956d50cd68bf346bf708046ace759ad397"
+        },
+        "barlines": {
+          "bytes": 513,
+          "count": 8,
+          "sha256": "62748051e51623a3660b309d209c2ecf31b62b77ed66fd6a469b5e6a3d6e3f3f"
+        },
+        "clefs": {
+          "bytes": 157,
+          "count": 2,
+          "sha256": "c5a92fc23099149b39df432df9bce871a99a085305704697ec25e165643cf31d"
+        },
+        "keyBoxes": {
+          "bytes": 180,
+          "count": 2,
+          "sha256": "08d25e69adf8a2fa60b208cc24919f2f1d7cfecf637e33208f744bcdc5dbc232"
+        },
+        "timeSignatures": {
+          "bytes": 354,
+          "count": 2,
+          "sha256": "0cd40e61a81e28147dd5eb2896fed2b574cdb7a9f16cf12bfd07ee32104f4e19"
+        },
+        "noteheads": {
+          "bytes": 10039,
+          "count": 30,
+          "sha256": "475642df9b0b5b73e8aacff4f24ddc1e1c3f9dc1b2d80e697d482d6668c804cb"
+        },
+        "ledgerLines": {
+          "bytes": 2,
+          "count": 0,
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "beamSpans": {
+          "bytes": 2,
+          "count": 0,
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "beams": {
+          "bytes": 20194,
+          "count": 0,
+          "sha256": "8d437e2bcdbad6374373c1d380f7cdd47cb4ebebb69b03473ed9ce9cb06ba71e"
+        },
+        "rests": {
+          "bytes": 117,
+          "count": 1,
+          "sha256": "6877b218ed799625860eed5846e7f83fd1d8652d62a6847d57cb4451605af509"
+        },
+        "arcs": {
+          "bytes": 2,
+          "count": 0,
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "accidentals": {
+          "bytes": 10062,
+          "count": 0,
+          "sha256": "698296b68606d2d5814503490a26e88d14467c17fd695bc94245ff30fbd580fb"
+        },
+        "lyric-bands": {
+          "bytes": 91,
+          "count": 2,
+          "sha256": "34f947dc5a279ca1f3dcdb5c5b44aec1df403a3dd71c5951acf916a6f8cac62a"
+        },
+        "classicalSingleShot": {
+          "bytes": 4943,
+          "count": 8,
+          "sha256": "e0a116a03f389073fa060a3aad24ccc598b832b199164126ff76f60ee72d2f8e"
+        }
+      }
+    },
+    {
+      "fixtureId": "menuett-g-dur",
+      "filename": "menuett_g_dur.png",
+      "sourceKind": "sample-sheet",
+      "imageWidth": 1100,
+      "imageHeight": 480,
+      "snapshotSha256": "5b30f4b47cffbf11341562765d527d13e968560d166598fe9069f9bb5f1e91ad",
+      "stepPayloads": {
+        "staves": {
+          "bytes": 470,
+          "count": 2,
+          "sha256": "8b9b75713bd32b69d60fbb736b55b00d4ca3043b2f6fb36375d20244b3a15fb1"
+        },
+        "barlines": {
+          "bytes": 519,
+          "count": 8,
+          "sha256": "57dd7691214e246f3fb664837a12785ff43f854d9b048e09517a41897a7f2e22"
+        },
+        "clefs": {
+          "bytes": 157,
+          "count": 2,
+          "sha256": "4cd1e1ac8dbecadf095230ec05a516bdf763f2a598a7f68220f1bb3d06827482"
+        },
+        "keyBoxes": {
+          "bytes": 180,
+          "count": 2,
+          "sha256": "c6be3d0ff7eab9e0a94e6164188beb9ed7a9e9417c099a1a761549f2d02848d5"
+        },
+        "timeSignatures": {
+          "bytes": 342,
+          "count": 2,
+          "sha256": "1d832d11032c31683840f59d61096aa16b4fd7b7c043377b1dfa1eac0ccfbcc1"
+        },
+        "noteheads": {
+          "bytes": 10382,
+          "count": 31,
+          "sha256": "11144cf542c0854f08edba6e53f9e5ad1cd45ac6bfb51571c690826a9fd4a6af"
+        },
+        "ledgerLines": {
+          "bytes": 2,
+          "count": 0,
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "beamSpans": {
+          "bytes": 2,
+          "count": 0,
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "beams": {
+          "bytes": 20906,
+          "count": 0,
+          "sha256": "fa3f897065a1792034ecc30d044486b8c8ac4180fb68b1ed463dcace304a9b54"
+        },
+        "rests": {
+          "bytes": 691,
+          "count": 6,
+          "sha256": "69860518db61495ecedfc5c235b80b1071c35a1b97b56e4afe1221062a6e1a4c"
+        },
+        "arcs": {
+          "bytes": 2,
+          "count": 0,
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "accidentals": {
+          "bytes": 10417,
+          "count": 0,
+          "sha256": "88830b794b47860e8147a3fa3353349e8383dea6134aeb9a0f93c99b24063141"
+        },
+        "lyric-bands": {
+          "bytes": 91,
+          "count": 2,
+          "sha256": "1c5a1d1d66db0a9ebd3e5dd9a7ba16da5e4fb294993b001c078dfd19abb5ec09"
+        },
+        "classicalSingleShot": {
+          "bytes": 5094,
+          "count": 10,
+          "sha256": "aec20ecd0b842b655aebc6aaa0a145cde9e36594efaf75bd4af8411c7a83d966"
+        }
+      }
+    },
+    {
+      "fixtureId": "pdf-choral-300dpi-p1",
+      "filename": "choral_300dpi_page_1.png",
+      "sourceKind": "pdf-300dpi",
+      "imageWidth": 1600,
+      "imageHeight": 2264,
+      "snapshotSha256": "68321bd1d23eb1649a3e6ef49bfefb9e745d59dc7e35dccc96288f17f4e81269",
+      "stepPayloads": {
+        "staves": {
+          "bytes": 866,
+          "count": 4,
+          "sha256": "d263b342c1c3855d2250871c80632040efa35abf409b001aa8831de952a52824"
+        },
+        "barlines": {
+          "bytes": 1036,
+          "count": 16,
+          "sha256": "5677ec2d53618ec92c939ba2d47cecfb69554ef5c297ce7e45279d5f5f073c0b"
+        },
+        "clefs": {
+          "bytes": 321,
+          "count": 4,
+          "sha256": "a3995d050e31fa18fddd7342f32a3fcdc65082793cd5af49ad1f8e281599e9c4"
+        },
+        "keyBoxes": {
+          "bytes": 334,
+          "count": 4,
+          "sha256": "c1ee9885ace234b70f79e4e16f9a0fb263df7854df37f4c12ef3fe5c239102fb"
+        },
+        "timeSignatures": {
+          "bytes": 548,
+          "count": 4,
+          "sha256": "ea5bbfd31d086e9e654ffd6014bc73cb9cebaea01e85aea6f3848d6ff0a43630"
+        },
+        "noteheads": {
+          "bytes": 17372,
+          "count": 52,
+          "sha256": "fd07a2dfb8f50a482dc09ef8ec8e1efff635227e3bddfb27950caab0cce06eea"
+        },
+        "ledgerLines": {
+          "bytes": 2,
+          "count": 0,
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "beamSpans": {
+          "bytes": 2,
+          "count": 0,
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "beams": {
+          "bytes": 36033,
+          "count": 4,
+          "sha256": "60cc7781cdf8e5acb32dd2fa29562620dd618e9821db7d84e533bcc135824744"
+        },
+        "rests": {
+          "bytes": 2428,
+          "count": 21,
+          "sha256": "a62f028d3e0c9be75215da7efb6dfcf040e4bc878ad9cf0701909e095786adc9"
+        },
+        "arcs": {
+          "bytes": 331,
+          "count": 2,
+          "sha256": "775232a80808e192fa6cb07e49fa0f4f10ba4cb9a415ba56f09f06aa2dee68a7"
+        },
+        "accidentals": {
+          "bytes": 17411,
+          "count": 16,
+          "sha256": "a817ca95cb8057f162173e75c3fffaa2cf35df579f5fe849c625effb9a0c198b"
+        },
+        "lyric-bands": {
+          "bytes": 468,
+          "count": 4,
+          "sha256": "96895e445439463ddd84174c90b91bcb9a0ce8bc3e201a88b8f753ebf5e38cdf"
+        },
+        "classicalSingleShot": {
+          "bytes": 9892,
+          "count": 31,
+          "sha256": "a78bbe06a0ffec4a7b8cfb177c031e0a13d0524d19ad5f41c1c242a3edbf9dba"
+        }
+      }
+    },
+    {
+      "fixtureId": "pdf-choral-300dpi-p2",
+      "filename": "choral_300dpi_page_2.png",
+      "sourceKind": "pdf-300dpi",
+      "imageWidth": 1600,
+      "imageHeight": 2264,
+      "snapshotSha256": "9db18dbf7d2e90ad5d0054603065b2c1e348062fc48455e658819ce9b29a6049",
+      "stepPayloads": {
+        "staves": {
+          "bytes": 474,
+          "count": 2,
+          "sha256": "b3e3bdbb378af2edbf1ad80f4b23f7f97c13c69c08835ac49321182ea9a451b5"
+        },
+        "barlines": {
+          "bytes": 515,
+          "count": 8,
+          "sha256": "eead2ce00d8785a170b79f42c5991e2b920b093bdde45c3cd523166b8c72d40c"
+        },
+        "clefs": {
+          "bytes": 163,
+          "count": 2,
+          "sha256": "21f5bd8ff7afb8c70441865f53aef272a771730760e9590d2d6a487c30d53360"
+        },
+        "keyBoxes": {
+          "bytes": 180,
+          "count": 2,
+          "sha256": "bef5bf27eb52d1f7ad06a24ec0a41a31c82eb095faeae6c89d8f3d4b861b6212"
+        },
+        "timeSignatures": {
+          "bytes": 342,
+          "count": 2,
+          "sha256": "4a7a766bb502a53b55e024e7e29b6b1bf0a620e90784bf0ccddd4939619bd3a7"
+        },
+        "noteheads": {
+          "bytes": 8972,
+          "count": 27,
+          "sha256": "d5ad09fa0d5053fa4a6d40daa6b4618b58cec16a3cf48553228fbc166bd085eb"
+        },
+        "ledgerLines": {
+          "bytes": 2,
+          "count": 0,
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "beamSpans": {
+          "bytes": 2,
+          "count": 0,
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "beams": {
+          "bytes": 18613,
+          "count": 2,
+          "sha256": "08b7f1a728682fa8078be9367b1fdbc1fcd57fe2963e766c668b32b996a7fb57"
+        },
+        "rests": {
+          "bytes": 1492,
+          "count": 13,
+          "sha256": "7809cb98d6f8bc26f19f69b9fe6ac91690f13345c212ce26c1cc89683e1c1f3a"
+        },
+        "arcs": {
+          "bytes": 496,
+          "count": 3,
+          "sha256": "ded1081dbab10f0f9f57f1188a518dc89cac023cbe848ead28e015e0d193fe2e"
+        },
+        "accidentals": {
+          "bytes": 8989,
+          "count": 8,
+          "sha256": "7eed2ee604fdacdb7e228dd5d112a55aef8f57c0819e1f382bd5be4fb3df4a64"
+        },
+        "lyric-bands": {
+          "bytes": 281,
+          "count": 2,
+          "sha256": "8628527ff4ae0f5feeee52c48c5a63d68dfb0ec7c3ebd535b7a7dbb5b6fdcc3e"
+        },
+        "classicalSingleShot": {
+          "bytes": 5536,
+          "count": 15,
+          "sha256": "aaedc3fb663d6ba6b5a88137b24cee54e82612b85f8f828892f43a6a05678ad0"
+        }
+      }
+    }
+  ]
+}

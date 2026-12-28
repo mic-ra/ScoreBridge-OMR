@@ -1,0 +1,11 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/omr-core",
+    "crates/omr-wasm",
+]
+
+[workspace.package]
+version = "2.5.1"
+edition = "2021"
+license = "MIT"

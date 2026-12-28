@@ -1,0 +1,16 @@
+[package]
+name = "omr-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "WebAssembly bindings exposing ScoreBridge OMR omr-core to JavaScript/TypeScript"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+js-sys = "0.3"
+omr-core = { path = "../omr-core" }
+serde = { version = "1", features = ["derive"] }
+serde-wasm-bindgen = "0.6"
+wasm-bindgen = "0.2"

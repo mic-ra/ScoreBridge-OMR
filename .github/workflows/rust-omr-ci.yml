@@ -1,0 +1,72 @@
+name: Rust OMR Core & WASM CI
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - convert-to-rust
+      - 'feat/**'
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+jobs:
+  rust-omr-wasm-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
+      - name: Setup Rust toolchain (stable + wasm32-unknown-unknown)
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: Install wasm-pack
+        run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+
+      - name: Run Rust unit tests (cargo test)
+        working-directory: rust
+        run: cargo test --workspace
+
+      - name: Build omr-wasm package (wasm-pack)
+        working-directory: rust
+        run: wasm-pack build crates/omr-wasm --target nodejs --out-dir ../../pkg-omr-wasm
+
+      - name: Install Node dependencies
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: TypeScript lint & Vite production build
+        run: |
+          npm run lint
+          npm run build
+
+      - name: Verify Increment 2 preprocessing parity against Increment 1 snapshots
+        run: node scripts/omr-parity-preprocess.mjs
+
+      - name: Verify Increment 3 Steps 2-6 parity against Increment 1 snapshots
+        run: node scripts/omr-parity-steps-2-6.mjs
+
+      - name: Verify Increment 4 Steps 7-9 parity against Increment 1 snapshots
+        run: node scripts/omr-parity-steps-7-9.mjs
