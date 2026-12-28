@@ -51,6 +51,17 @@ pub struct NoteheadsResult {
     pub beam_spans: Vec<GuidedBeamSpan>,
 }
 
+#[inline]
+pub(crate) fn read_js_flat_pixel(buf: &[u8], y: f64, width: u32, x: i32) -> bool {
+    let idx_f = y * (width as f64) + (x as f64);
+    if idx_f >= 0.0 && idx_f.is_finite() && idx_f.fract() == 0.0 {
+        let idx = idx_f as usize;
+        idx < buf.len() && buf[idx] == 1
+    } else {
+        false
+    }
+}
+
 pub fn has_vertical_stem(
     no_staff: &[u8],
     width: u32,
@@ -74,8 +85,6 @@ pub fn has_vertical_stem(
         };
     }
 
-    let wu = width as usize;
-    let cy_i = cy as i32;
     let min_stem_len = js_round(line_gap * 1.75);
     let max_stem_scan = js_round(line_gap * 4.2) as i32;
     let start_tolerance = (5.0f64).max(js_round(line_gap * 0.55)) as i32;
@@ -87,58 +96,31 @@ pub fn has_vertical_stem(
     let mut best_up_x = right_x_start;
     let mut x = right_x_start;
     while x <= right_x_end && x < w {
-        if x >= 0 {
-            let xu = x as usize;
-            let mut len = 0i32;
-            let mut dy = 2i32;
-            while dy <= max_stem_scan && cy_f_sub_dy_ok(cy, dy) {
-                let y_f = cy - (dy as f64);
-                let yi = y_f as i32;
-                if yi < 0 || yi >= h || y_f.fract() != 0.0 && yi as f64 != y_f {
-                    // Use exact integer arithmetic when cy is integer (matching JS typed array indexing)
-                    let idx_y = (cy - dy as f64).round() as i32;
-                    if idx_y < 0 || idx_y >= h {
-                        break;
-                    }
-                    if no_staff[(idx_y as usize) * wu + xu] == 1 {
-                        len += 1;
-                    } else if len == 0 {
-                        if dy >= start_tolerance {
-                            break;
-                        }
-                    } else if len > 3 {
-                        if idx_y - 1 >= 0 && no_staff[((idx_y - 1) as usize) * wu + xu] == 1 {
-                            len += 1;
-                        } else {
-                            break;
-                        }
-                    } else {
-                        break;
-                    }
-                    dy += 1;
-                    continue;
+        let mut len = 0i32;
+        let mut dy = 2i32;
+        while dy <= max_stem_scan && cy - (dy as f64) >= 0.0 {
+            let y_f = cy - (dy as f64);
+            if read_js_flat_pixel(no_staff, y_f, width, x) {
+                len += 1;
+            } else if len == 0 {
+                if dy >= start_tolerance {
+                    break;
                 }
-                if no_staff[(yi as usize) * wu + xu] == 1 {
+            } else if len > 3 {
+                let y_next = cy - (dy as f64) - 1.0;
+                if y_next >= 0.0 && read_js_flat_pixel(no_staff, y_next, width, x) {
                     len += 1;
-                } else if len == 0 {
-                    if dy >= start_tolerance {
-                        break;
-                    }
-                } else if len > 3 {
-                    if yi - 1 >= 0 && no_staff[((yi - 1) as usize) * wu + xu] == 1 {
-                        len += 1;
-                    } else {
-                        break;
-                    }
                 } else {
                     break;
                 }
-                dy += 1;
+            } else {
+                break;
             }
-            if len > best_up_len {
-                best_up_len = len;
-                best_up_x = x;
-            }
+            dy += 1;
+        }
+        if len > best_up_len {
+            best_up_len = len;
+            best_up_x = x;
         }
         x += 1;
     }
@@ -150,23 +132,19 @@ pub fn has_vertical_stem(
     let mut best_down_x = left_x_start;
     let mut lx = left_x_start.max(0);
     while lx <= left_x_end && lx < w {
-        let lxu = lx as usize;
         let mut len = 0i32;
         let mut dy = 2i32;
         while dy <= max_stem_scan && cy + (dy as f64) < (h as f64) {
             let y_f = cy + (dy as f64);
-            let yi = y_f.round() as i32;
-            if yi < 0 || yi >= h {
-                break;
-            }
-            if no_staff[(yi as usize) * wu + lxu] == 1 {
+            if read_js_flat_pixel(no_staff, y_f, width, lx) {
                 len += 1;
             } else if len == 0 {
                 if dy >= start_tolerance {
                     break;
                 }
             } else if len > 3 {
-                if yi + 1 < h && no_staff[((yi + 1) as usize) * wu + lxu] == 1 {
+                let y_next = cy + (dy as f64) + 1.0;
+                if y_next < (h as f64) && read_js_flat_pixel(no_staff, y_next, width, lx) {
                     len += 1;
                 } else {
                     break;
@@ -183,7 +161,6 @@ pub fn has_vertical_stem(
         lx += 1;
     }
 
-    let _ = cy_i;
     let has_up = (best_up_len as f64) >= min_stem_len;
     let has_down = (best_down_len as f64) >= min_stem_len;
 
@@ -232,11 +209,6 @@ pub fn has_vertical_stem(
             down_stem_x: None,
         }
     }
-}
-
-#[inline]
-fn cy_f_sub_dy_ok(cy: f64, dy: i32) -> bool {
-    cy - (dy as f64) >= 0.0
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1940,5 +1912,30 @@ mod tests {
         );
         assert_eq!(spans.len(), 1, "only straight beam should remain: {:?}", spans);
         assert!(spans[0].start_x <= 82.0 && spans[0].end_x >= 158.0);
+    }
+
+    #[test]
+    fn has_vertical_stem_matches_js_fractional_indexing() {
+        // Odd-ish width 101 so cy = 80.5 gives non-integer flat index (returns false like JS undefined),
+        // while even width 100 wraps by +50 columns to an integer flat index.
+        let height = 140u32;
+        let line_gap = 12.0;
+
+        let width_odd = 101u32;
+        let mut buf_odd = vec![0u8; (width_odd * height) as usize];
+        for y in 40..=80usize {
+            buf_odd[y * (width_odd as usize) + 36] = 1;
+        }
+        let stem_odd = has_vertical_stem(&buf_odd, width_odd, height, 30.0, 80.5, line_gap);
+        assert_eq!(stem_odd.direction, StemDirection::None);
+
+        let width_even = 100u32;
+        let mut buf_even = vec![0u8; (width_even * height) as usize];
+        // At cy = 80.5, (80.5 - dy) * 100 + 36 == (80 - dy) * 100 + 86.
+        for y in 40..=78usize {
+            buf_even[y * (width_even as usize) + 86] = 1;
+        }
+        let stem_even = has_vertical_stem(&buf_even, width_even, height, 30.0, 80.5, line_gap);
+        assert_eq!(stem_even.direction, StemDirection::Up);
     }
 }

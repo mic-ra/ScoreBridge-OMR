@@ -7,7 +7,8 @@ use crate::geometry::{
 };
 use crate::header::{mask_confirmed_header_regions, resolve_guided_content_start_x};
 use crate::noteheads::{
-    has_vertical_stem, mark_guided_system_beams, RawDetectedBeamSpan, StemDetection,
+    has_vertical_stem, mark_guided_system_beams, read_js_flat_pixel, RawDetectedBeamSpan,
+    StemDetection,
 };
 use crate::preprocess::js_round;
 use crate::types::{
@@ -37,7 +38,6 @@ pub fn detect_beam_level_for_tip(
     if w <= 0 || h <= 0 {
         return 0;
     }
-    let wu = width as usize;
 
     let y0 = match dir {
         BeamSide::Up => tip_y - 2.0,
@@ -86,8 +86,8 @@ pub fn detect_beam_level_for_tip(
         let max_dx = (4.0f64).max(js_round(line_gap * 0.85)) as i32;
         let mut total_cols = 0usize;
         let mut sec_cols = 0usize;
-        let y_start = (y0.round() as i32).max(0);
-        let y_end = (y1.round() as i32).min(h - 1);
+        let y_start = y0.max(0.0);
+        let y_end = y1.min((h - 1) as f64);
         let stem_x_i = stem_x.round() as i32;
 
         if y_start <= y_end {
@@ -96,13 +96,13 @@ pub fn detect_beam_level_for_tip(
                 if check_x < 0 || check_x >= w {
                     continue;
                 }
-                let cxu = check_x as usize;
                 total_cols += 1;
                 let mut sig_runs = 0usize;
                 let mut has_merged_double = false;
                 let mut cur_run = 0usize;
-                for y in y_start..=y_end {
-                    if no_staff[(y as usize) * wu + cxu] == 1 {
+                let mut y = y_start;
+                while y <= y_end {
+                    if read_js_flat_pixel(no_staff, y, width, check_x) {
                         cur_run += 1;
                     } else if cur_run > 0 {
                         if cur_run >= min_run {
@@ -113,6 +113,7 @@ pub fn detect_beam_level_for_tip(
                         }
                         cur_run = 0;
                     }
+                    y += 1.0;
                 }
                 if cur_run > 0 && cur_run >= min_run {
                     sig_runs += 1;
