@@ -47,6 +47,20 @@ if (fs.existsSync(iconPngSource)) {
   fs.copyFileSync(iconPngSource, path.join(appStageDir, 'icon.png'));
 }
 
+const workerBundleSource = path.join(desktopOutDir, 'rustOmrWorker.mjs');
+const hasWorkerBundle = fs.existsSync(workerBundleSource);
+if (hasWorkerBundle) {
+  fs.copyFileSync(workerBundleSource, path.join(appStageDir, 'rustOmrWorker.mjs'));
+}
+
+const wasmPkgSource = path.join(repoRoot, 'pkg-omr-wasm');
+if (fs.existsSync(path.join(wasmPkgSource, 'omr_wasm.js'))) {
+  fs.cpSync(wasmPkgSource, path.join(appStageDir, 'pkg-omr-wasm'), {
+    recursive: true,
+    force: true,
+  });
+}
+
 const copiedPackages = new Set();
 
 function copyRuntimePackageTree(pkgName, searchFromDir) {
@@ -117,6 +131,9 @@ function sha256File(filePath) {
 const manifestLines = [
   '# ScoreBridge OMR Standalone Integrity Manifest (SHA-256)',
   `${sha256File(path.join(appStageDir, 'scorebridge-desktop.mjs'))}  scorebridge-desktop.mjs`,
+  ...(hasWorkerBundle
+    ? [`${sha256File(path.join(appStageDir, 'rustOmrWorker.mjs'))}  rustOmrWorker.mjs`]
+    : []),
   `${sha256File(path.join(appStageDir, 'electron-main.cjs'))}  electron-main.cjs`,
   `${sha256File(path.join(appStageDir, 'electron-preload.cjs'))}  electron-preload.cjs`,
   `${sha256File(path.join(appStageDir, 'dist', 'index.html'))}  dist/index.html`,

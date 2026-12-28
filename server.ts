@@ -5,15 +5,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runClassicalOfflineOmr } from './src/omr/classicalOmr.ts';
-import {
-  getOrCreateGuidedCachedSession,
-  initGuidedOmrSession,
-  runGuidedStepDetection,
-} from './src/omr/guidedClassicalOmr.ts';
+import { createOmrRuntime } from './src/omr/omrRuntime.ts';
 import { detectInstrumentNamesForSystems } from './src/omr/instrumentNameOcr.ts';
 import { detectChordSymbolsForSystems } from './src/omr/chordSymbolOcr.ts';
-import { detectLyricsForSystems, detectLyricBandsAndRowsForSystems } from './src/omr/lyricOcr.ts';
+import { detectLyricsForSystems } from './src/omr/lyricOcr.ts';
 import { getLocalTessdataAvailability } from './src/omr/tessdataResolver.ts';
 import {
   checkGitHubUpdates,
@@ -63,6 +58,7 @@ function resolveAppDir(): string {
 }
 
 const APP_DIR = resolveAppDir();
+const omrRuntime = createOmrRuntime({ appDir: APP_DIR, moduleDir: __dirname });
 
 function resolveAppBuildVersion(): string {
   for (const candidate of [path.join(APP_DIR, 'package.json'), path.join(__dirname, 'package.json')]) {
@@ -597,7 +593,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/omr/recognize', (req, res) => {
+  app.post('/api/omr/recognize', async (req, res) => {
     try {
       const {
         fileBase64,
@@ -617,7 +613,7 @@ async function startServer() {
 
       const { buffer, mimeType: safeMime } = decodeValidatedImageBase64(fileBase64, mimeType);
 
-      const result = runClassicalOfflineOmr(buffer, safeMime, {
+      const result = await omrRuntime.runClassicalOfflineOmr(buffer, safeMime, {
         filename: sanitizeDisplayFilename(filename),
         clefHint,
         autoQuantize,
@@ -642,10 +638,10 @@ async function startServer() {
 
       const { buffer, mimeType: safeMime } = decodeValidatedImageBase64(fileBase64, mimeType);
       const safeFilename = sanitizeDisplayFilename(filename) ?? 'Notenblatt';
-      const session = initGuidedOmrSession(buffer, safeMime, safeFilename);
+      const session = await omrRuntime.initGuidedSession(buffer, safeMime, safeFilename);
 
       try {
-        const cached = getOrCreateGuidedCachedSession({ sessionId: session.sessionId });
+        const cached = await omrRuntime.getOrCreateCachedSession({ sessionId: session.sessionId });
         session.systems = await detectInstrumentNamesForSystems(
           cached.bin,
           cached.width,
@@ -683,7 +679,7 @@ async function startServer() {
       }
 
       const fallbackImg = resolveValidatedFallbackImage(body);
-      const cached = getOrCreateGuidedCachedSession({
+      const cached = await omrRuntime.getOrCreateCachedSession({
         sessionId: body.sessionId,
         fileBase64: fallbackImg.fileBase64,
         mimeType: fallbackImg.mimeType,
@@ -759,7 +755,7 @@ async function startServer() {
       const sanitizedBands = sanitizeChordSearchBandsPayload(body.searchBands);
 
       const fallbackImg = resolveValidatedFallbackImage(body);
-      const cached = getOrCreateGuidedCachedSession({
+      const cached = await omrRuntime.getOrCreateCachedSession({
         sessionId: body.sessionId,
         fileBase64: fallbackImg.fileBase64,
         mimeType: fallbackImg.mimeType,
@@ -880,7 +876,7 @@ async function startServer() {
     return sanitized;
   }
 
-  app.post('/api/omr/guided/lyric-bands', (req, res) => {
+  app.post('/api/omr/guided/lyric-bands', async (req, res) => {
     try {
       const body = req.body as {
         sessionId?: string;
@@ -904,7 +900,7 @@ async function startServer() {
       const sanitizedBands = sanitizeLyricSearchBandsPayload(body.searchBands);
       const sanitizedChordBands = sanitizeChordSearchBandsPayload(body.chordSearchBands);
       const fallbackImg = resolveValidatedFallbackImage(body);
-      const cached = getOrCreateGuidedCachedSession({
+      const cached = await omrRuntime.getOrCreateCachedSession({
         sessionId: body.sessionId,
         fileBase64: fallbackImg.fileBase64,
         mimeType: fallbackImg.mimeType,
@@ -921,26 +917,20 @@ async function startServer() {
         arcs?: any[];
       };
 
-      const resolvedSearchBands = detectLyricBandsAndRowsForSystems(
-        cached.bin,
-        cached.width,
-        cached.height,
-        systems,
-        {
-          clefs: Array.isArray(bodyFull.clefs) ? bodyFull.clefs : [],
-          keyBoxes: Array.isArray(bodyFull.keyBoxes) ? bodyFull.keyBoxes : [],
-          timeSignature: bodyFull.timeSignature,
-          timeSignatures: Array.isArray(bodyFull.timeSignatures) ? bodyFull.timeSignatures : undefined,
-          barlines: Array.isArray(bodyFull.barlines) ? bodyFull.barlines : [],
-          noteheads: Array.isArray(body.noteheads) ? body.noteheads : [],
-          beams: Array.isArray(bodyFull.beams) ? bodyFull.beams : [],
-          rests: Array.isArray(body.rests) ? body.rests : [],
-          arcs: Array.isArray(bodyFull.arcs) ? bodyFull.arcs : [],
-          harmonies: Array.isArray(body.harmonies) ? body.harmonies : [],
-          chordSearchBands: sanitizedChordBands,
-          searchBands: Object.keys(sanitizedBands).length > 0 ? sanitizedBands : undefined,
-        }
-      );
+      const resolvedSearchBands = await omrRuntime.detectLyricBands(cached, systems, {
+        clefs: Array.isArray(bodyFull.clefs) ? bodyFull.clefs : [],
+        keyBoxes: Array.isArray(bodyFull.keyBoxes) ? bodyFull.keyBoxes : [],
+        timeSignature: bodyFull.timeSignature,
+        timeSignatures: Array.isArray(bodyFull.timeSignatures) ? bodyFull.timeSignatures : undefined,
+        barlines: Array.isArray(bodyFull.barlines) ? bodyFull.barlines : [],
+        noteheads: Array.isArray(body.noteheads) ? body.noteheads : [],
+        beams: Array.isArray(bodyFull.beams) ? bodyFull.beams : [],
+        rests: Array.isArray(body.rests) ? body.rests : [],
+        arcs: Array.isArray(bodyFull.arcs) ? bodyFull.arcs : [],
+        harmonies: Array.isArray(body.harmonies) ? body.harmonies : [],
+        chordSearchBands: sanitizedChordBands,
+        searchBands: Object.keys(sanitizedBands).length > 0 ? sanitizedBands : undefined,
+      });
 
       res.json({
         sessionId: cached.sessionId,
@@ -989,7 +979,7 @@ async function startServer() {
       const sanitizedChordBands = sanitizeChordSearchBandsPayload(body.chordSearchBands);
       const fallbackImg = resolveValidatedFallbackImage(body);
 
-      const cached = getOrCreateGuidedCachedSession({
+      const cached = await omrRuntime.getOrCreateCachedSession({
         sessionId: body.sessionId,
         fileBase64: fallbackImg.fileBase64,
         mimeType: fallbackImg.mimeType,
@@ -1041,7 +1031,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/omr/guided/step', (req, res) => {
+  app.post('/api/omr/guided/step', async (req, res) => {
     try {
       const body = req.body as {
         sessionId?: string;
@@ -1071,7 +1061,7 @@ async function startServer() {
 
       const fallbackImg = resolveValidatedFallbackImage(body);
 
-      const patch = runGuidedStepDetection({
+      const patch = await omrRuntime.runGuidedStep({
         sessionId: body.sessionId,
         fileBase64: fallbackImg.fileBase64,
         mimeType: fallbackImg.mimeType,
@@ -1140,10 +1130,13 @@ async function startServer() {
       }
     }
 
-    console.log(`ScoreBridge OMR Desktop (Offline Classical CV) listening on ${url}`);
+    console.log(
+      `ScoreBridge OMR Desktop (${omrRuntime.backend === 'rust-wasm-worker' ? 'Rust/WASM Worker' : 'Offline Classical CV'}) listening on ${url}`
+    );
   });
 
   const cleanupSessionFile = () => {
+    void omrRuntime.shutdown();
     if (!IS_DESKTOP_MODE) return;
     try {
       if (fs.existsSync(SESSION_FILE_PATH)) fs.unlinkSync(SESSION_FILE_PATH);
