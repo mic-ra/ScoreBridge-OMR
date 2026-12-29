@@ -23,6 +23,7 @@ import {
   noteTypeToBeats,
   rebuildScoreWithMusicXml,
 } from '../utils/musicXmlBuilder.ts';
+import { openInMuseScore as openInMuseScoreBridge } from '../services/desktopBridge.ts';
 import { rasterizePdfPageToPng } from '../utils/pdfRasterizer.ts';
 import { ScoreAudioPlayer } from '../utils/audioPlayer.ts';
 import { SheetMusicSvg } from './SheetMusicSvg.tsx';
@@ -311,18 +312,13 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
     setIsOpeningMuseScore(true);
     setMuseScoreNotice(null);
     try {
-      const res = await fetch('/api/desktop/open-in-musescore', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const data = await openInMuseScoreBridge(
+        {
           title: score.title,
           musicXml: score.musicXml,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.error || wt.museScoreOpenFailed);
-      }
+        },
+        wt.museScoreOpenFailed
+      );
       if (data.openedInMuseScore) {
         setMuseScoreNotice({
           kind: 'success',

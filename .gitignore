@@ -11,5 +11,6 @@ coverage/
 .env*
 !.env.example
 rust/target/
+src-tauri/target/
 pkg-omr-wasm/
 

@@ -8,6 +8,7 @@ import {
 import { useUiLanguage } from '../context/UiLanguageContext.tsx';
 import { getWorkbenchStrings } from '../utils/i18n.ts';
 import { GuidedOmrWorkspace } from './GuidedOmrWorkspace.tsx';
+import { initGuidedOmr } from '../services/desktopBridge.ts';
 
 interface OmrScannerViewProps {
   headerEndSlot?: React.ReactNode;
@@ -60,22 +61,10 @@ export const OmrScannerView: React.FC<OmrScannerViewProps> = ({
     if (!fileBase64 || !mimeType || !filename) {
       throw new Error(wt.selectFileFirstError);
     }
-    const response = await fetch('/api/omr/guided/init', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        fileBase64,
-        mimeType,
-        filename,
-      }),
-    });
-    const data = await response.json();
-    if (!response.ok) {
-      throw new Error(
-        data?.error || (uiLanguage === 'de' ? `HTTP-Fehler ${response.status}` : `HTTP error ${response.status}`)
-      );
-    }
-    return data as GuidedOmrSessionState;
+    return initGuidedOmr(
+      { fileBase64, mimeType, filename },
+      (status) => (uiLanguage === 'de' ? `HTTP-Fehler ${status}` : `HTTP error ${status}`)
+    );
   };
 
   const loadPdfPage = async (file: File, pageNum: number): Promise<RasterizedPdfPagePayload | null> => {

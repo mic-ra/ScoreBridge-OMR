@@ -16,6 +16,13 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import {
+  detectHarmonies,
+  detectInstruments,
+  detectLyricBands,
+  detectLyrics,
+  runGuidedStep,
+} from '../services/desktopBridge.ts';
 import type {
   ArcKind,
   ArcPlacement,
@@ -1279,10 +1286,8 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
           autoFetchingLyricBandsRef.current = true;
           setIsLyricsOcrLoading(true);
           setLyricError(null);
-          fetch('/api/omr/guided/lyric-bands', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
+          detectLyricBands(
+            {
               sessionId: cur.sessionId,
               fileBase64: sourceBase64 ?? undefined,
               mimeType: sourceMimeType ?? undefined,
@@ -1299,21 +1304,15 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
               harmonies: cur.harmonies ?? [],
               chordSearchBands: cur.harmonySearchBands,
               searchBands: Object.keys(existingBands).length > 0 ? existingBands : undefined,
-            }),
-          })
-            .then(async (resp) => {
-              const data = (await resp.json()) as {
-                resolvedSearchBands?: Record<string, LyricSearchBand>;
-                error?: string;
-              };
-              if (!resp.ok) {
-                throw new Error(
-                  data.error ||
-                    (uiLanguage === 'en'
-                      ? 'Search band detection failed.'
-                      : 'Suchbereich-Erkennung fehlgeschlagen.')
-                );
-              }
+            },
+            {
+              fallbackError:
+                uiLanguage === 'en'
+                  ? 'Search band detection failed.'
+                  : 'Suchbereich-Erkennung fehlgeschlagen.',
+            }
+          )
+            .then((data) => {
               if (data.resolvedSearchBands) {
                 const resolved = data.resolvedSearchBands;
                 setSession((prev) =>
@@ -2163,34 +2162,26 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     setIsStepLoading(true);
     setStepError(null);
     try {
-      const res = await fetch('/api/omr/guided/step', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sessionId: baseSession.sessionId,
-          fileBase64: sourceBase64,
-          mimeType: sourceMimeType,
-          filename: baseSession.filename,
-          targetStep: targetOmrStep,
-          systems: baseSession.systems,
-          barlines: baseSession.barlines,
-          noteheads: baseSession.noteheads,
-          ledgerLines: baseSession.ledgerLines,
-          beamSpans: baseSession.beamSpans,
-          beams: baseSession.beams ?? [],
-          rests: baseSession.rests ?? [],
-          arcs: baseSession.arcs ?? [],
-          clefs: baseSession.clefs,
-          keyFifths: baseSession.keyFifths,
-          keyBoxes: baseSession.keyBoxes,
-          timeSignature: baseSession.timeSignature,
-          timeSignatures: baseSession.timeSignatures,
-        }),
+      const patch = await runGuidedStep({
+        sessionId: baseSession.sessionId,
+        fileBase64: sourceBase64,
+        mimeType: sourceMimeType,
+        filename: baseSession.filename,
+        targetStep: targetOmrStep,
+        systems: baseSession.systems,
+        barlines: baseSession.barlines,
+        noteheads: baseSession.noteheads,
+        ledgerLines: baseSession.ledgerLines,
+        beamSpans: baseSession.beamSpans,
+        beams: baseSession.beams ?? [],
+        rests: baseSession.rests ?? [],
+        arcs: baseSession.arcs ?? [],
+        clefs: baseSession.clefs,
+        keyFifths: baseSession.keyFifths,
+        keyBoxes: baseSession.keyBoxes,
+        timeSignature: baseSession.timeSignature,
+        timeSignatures: baseSession.timeSignatures,
       });
-      const patch = await res.json();
-      if (!res.ok) {
-        throw new Error(patch?.error || `HTTP ${res.status}`);
-      }
 
       const mergedSession: GuidedOmrSessionState = {
         ...baseSession,
@@ -2834,11 +2825,8 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     targetOmrStep: GuidedStepId,
     signal: AbortSignal
   ): Promise<GuidedOmrSessionState> => {
-    const res = await fetch('/api/omr/guided/step', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal,
-      body: JSON.stringify({
+    const patch = await runGuidedStep(
+      {
         sessionId: baseSession.sessionId,
         fileBase64: sourceBase64,
         mimeType: sourceMimeType,
@@ -2857,12 +2845,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         keyBoxes: baseSession.keyBoxes,
         timeSignature: baseSession.timeSignature,
         timeSignatures: baseSession.timeSignatures,
-      }),
-    });
-    const patch = await res.json();
-    if (!res.ok) {
-      throw new Error(patch?.error || `HTTP ${res.status}`);
-    }
+      },
+      { signal }
+    );
     return {
       ...baseSession,
       sessionId: patch.sessionId ?? baseSession.sessionId,
@@ -3124,11 +3109,8 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         currentStepId = 12;
         updateAutoDetectStepStatus(12, 'running');
         try {
-          const resp = await fetch('/api/omr/guided/harmonies', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: abortController.signal,
-            body: JSON.stringify({
+          const data = await detectHarmonies(
+            {
               sessionId: currentSession.sessionId,
               fileBase64: sourceBase64 ?? undefined,
               mimeType: sourceMimeType ?? undefined,
@@ -3141,16 +3123,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
               noteheads: currentSession.noteheads,
               rests: currentSession.rests ?? [],
               notationMode: currentSession.chordNotationMode ?? 'auto',
-            }),
-          });
-          const data = (await resp.json()) as {
-            harmonies?: GuidedHarmonyItem[];
-            resolvedSearchBands?: Record<string, ChordSearchBand>;
-            error?: string;
-          };
-          if (!resp.ok) {
-            throw new Error(data.error || `HTTP ${resp.status}`);
-          }
+            },
+            { signal: abortController.signal }
+          );
           currentSession = {
             ...currentSession,
             harmonies: Array.isArray(data.harmonies) ? data.harmonies : [],
@@ -3188,11 +3163,8 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         currentStepId = 14;
         updateAutoDetectStepStatus(14, 'running');
         try {
-          const resp = await fetch('/api/omr/guided/lyrics', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: abortController.signal,
-            body: JSON.stringify({
+          const data = await detectLyrics(
+            {
               sessionId: currentSession.sessionId,
               fileBase64: sourceBase64 ?? undefined,
               mimeType: sourceMimeType ?? undefined,
@@ -3211,16 +3183,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
               chordSearchBands: currentSession.harmonySearchBands,
               searchBands: currentSession.lyricSearchBands,
               language: currentSession.lyricOcrLanguage ?? 'deu+eng',
-            }),
-          });
-          const data = (await resp.json()) as {
-            lyrics?: GuidedLyricItem[];
-            resolvedSearchBands?: Record<string, LyricSearchBand>;
-            error?: string;
-          };
-          if (!resp.ok) {
-            throw new Error(data.error || `HTTP ${resp.status}`);
-          }
+            },
+            { signal: abortController.signal }
+          );
           const resolved = data.resolvedSearchBands;
           currentSession = {
             ...currentSession,
@@ -3932,25 +3897,16 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     setInstrumentOcrHint(null);
     setStepError(null);
     try {
-      const res = await fetch('/api/omr/guided/detect-instruments', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sessionId: session.sessionId,
-          fileBase64: sourceBase64,
-          mimeType: sourceMimeType,
-          filename: session.filename,
-          systems: session.systems,
-          overwriteExisting: true,
-        }),
+      const data = await detectInstruments({
+        sessionId: session.sessionId,
+        fileBase64: sourceBase64,
+        mimeType: sourceMimeType,
+        filename: session.filename,
+        systems: session.systems,
+        overwriteExisting: true,
       });
-      const data = (await res.json()) as {
-        systems?: GuidedStaffSystem[];
-        detectedCount?: number;
-        error?: string;
-      };
-      if (!res.ok || !Array.isArray(data.systems)) {
-        throw new Error(data?.error || `HTTP ${res.status}`);
+      if (!Array.isArray(data.systems)) {
+        throw new Error(data?.error || 'Instrumentennamen konnten nicht erkannt werden.');
       }
       commitDiscreteMutation();
       setSession((prev) => (prev ? { ...prev, systems: data.systems! } : prev));
@@ -6473,32 +6429,24 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         : b;
     }
     try {
-      const resp = await fetch('/api/omr/guided/lyric-bands', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sessionId: cur.sessionId,
-          fileBase64: sourceBase64 ?? undefined,
-          mimeType: sourceMimeType ?? undefined,
-          filename: cur.filename,
-          systems: reqSystems,
-          clefs: cur.clefs,
-          keyBoxes: cur.keyBoxes,
-          timeSignature: cur.timeSignature,
-          timeSignatures: cur.timeSignatures,
-          barlines: cur.barlines,
-          beams: cur.beams ?? [],
-          arcs: cur.arcs ?? [],
-          noteheads: cur.noteheads,
-          harmonies: cur.harmonies ?? [],
-          chordSearchBands: cur.harmonySearchBands,
-          searchBands: Object.keys(reqBands).length > 0 ? reqBands : undefined,
-        }),
+      const data = await detectLyricBands({
+        sessionId: cur.sessionId,
+        fileBase64: sourceBase64 ?? undefined,
+        mimeType: sourceMimeType ?? undefined,
+        filename: cur.filename,
+        systems: reqSystems,
+        clefs: cur.clefs,
+        keyBoxes: cur.keyBoxes,
+        timeSignature: cur.timeSignature,
+        timeSignatures: cur.timeSignatures,
+        barlines: cur.barlines,
+        beams: cur.beams ?? [],
+        arcs: cur.arcs ?? [],
+        noteheads: cur.noteheads,
+        harmonies: cur.harmonies ?? [],
+        chordSearchBands: cur.harmonySearchBands,
+        searchBands: Object.keys(reqBands).length > 0 ? reqBands : undefined,
       });
-      if (!resp.ok) return;
-      const data = (await resp.json()) as {
-        resolvedSearchBands?: Record<string, LyricSearchBand>;
-      };
       if (!data.resolvedSearchBands) return;
       setSession((prev) => {
         if (!prev) return prev;
@@ -7511,10 +7459,8 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
       setHarmonyError(null);
       setHarmonyStatusMessage(null);
       try {
-        const resp = await fetch('/api/omr/guided/harmonies', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+        const data = await detectHarmonies(
+          {
             sessionId: session.sessionId,
             fileBase64: sourceBase64 ?? undefined,
             mimeType: sourceMimeType ?? undefined,
@@ -7528,20 +7474,11 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
             rests: session.rests ?? [],
             notationMode: currentMode,
             searchBands: payloadBands,
-          }),
-        });
-        const data = (await resp.json()) as {
-          harmonies?: GuidedHarmonyItem[];
-          detectedNotation?: 'de' | 'en';
-          scannedClusters?: number;
-          resolvedSearchBands?: Record<string, ChordSearchBand>;
-          error?: string;
-        };
-        if (!resp.ok) {
-          throw new Error(
-            data.error || (isEn ? 'Chord detection failed.' : 'Akkorderkennung fehlgeschlagen.')
-          );
-        }
+          },
+          {
+            fallbackError: isEn ? 'Chord detection failed.' : 'Akkorderkennung fehlgeschlagen.',
+          }
+        );
         const found = Array.isArray(data.harmonies) ? data.harmonies : [];
         commitDiscreteMutation();
         setSession((prev) =>
@@ -9110,32 +9047,24 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                     : b;
                 }
                 try {
-                  const resp = await fetch('/api/omr/guided/lyric-bands', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                      sessionId: cur.sessionId,
-                      fileBase64: sourceBase64 ?? undefined,
-                      mimeType: sourceMimeType ?? undefined,
-                      filename: cur.filename,
-                      systems: cur.systems,
-                      clefs: cur.clefs,
-                      keyBoxes: cur.keyBoxes,
-                      timeSignature: cur.timeSignature,
-                      timeSignatures: cur.timeSignatures,
-                      barlines: cur.barlines,
-                      beams: cur.beams ?? [],
-                      arcs: cur.arcs ?? [],
-                      noteheads: cur.noteheads,
-                      harmonies: cur.harmonies ?? [],
-                      chordSearchBands: cur.harmonySearchBands,
-                      searchBands: reqBands,
-                    }),
+                  const data = await detectLyricBands({
+                    sessionId: cur.sessionId,
+                    fileBase64: sourceBase64 ?? undefined,
+                    mimeType: sourceMimeType ?? undefined,
+                    filename: cur.filename,
+                    systems: cur.systems,
+                    clefs: cur.clefs,
+                    keyBoxes: cur.keyBoxes,
+                    timeSignature: cur.timeSignature,
+                    timeSignatures: cur.timeSignatures,
+                    barlines: cur.barlines,
+                    beams: cur.beams ?? [],
+                    arcs: cur.arcs ?? [],
+                    noteheads: cur.noteheads,
+                    harmonies: cur.harmonies ?? [],
+                    chordSearchBands: cur.harmonySearchBands,
+                    searchBands: reqBands,
                   });
-                  if (!resp.ok) return;
-                  const data = (await resp.json()) as {
-                    resolvedSearchBands?: Record<string, LyricSearchBand>;
-                  };
                   if (!data.resolvedSearchBands) return;
                   setSession((prev) => {
                     if (!prev) return prev;
@@ -11337,10 +11266,8 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 setIsLyricsOcrLoading(true);
                 setLyricError(null);
                 try {
-                  const resp = await fetch('/api/omr/guided/lyric-bands', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
+                  const data = await detectLyricBands(
+                    {
                       sessionId: session.sessionId,
                       fileBase64: sourceBase64 ?? undefined,
                       mimeType: sourceMimeType ?? undefined,
@@ -11357,20 +11284,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                       harmonies: session.harmonies ?? [],
                       chordSearchBands: session.harmonySearchBands,
                       searchBands: overrideBands,
-                    }),
-                  });
-                  const data = (await resp.json()) as {
-                    resolvedSearchBands?: Record<string, LyricSearchBand>;
-                    error?: string;
-                  };
-                  if (!resp.ok) {
-                    throw new Error(
-                      data.error ||
-                        (uiLanguage === 'en'
+                    },
+                    {
+                      fallbackError:
+                        uiLanguage === 'en'
                           ? 'Search band detection failed.'
-                          : 'Suchbereich-Erkennung fehlgeschlagen.')
-                    );
-                  }
+                          : 'Suchbereich-Erkennung fehlgeschlagen.',
+                    }
+                  );
                   if (data.resolvedSearchBands) {
                     const resolved = data.resolvedSearchBands;
                     setSession((prev) => {
@@ -11408,10 +11329,8 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 setLyricsStatusMessage(null);
                 setEditingLyricCell(null);
                 try {
-                  const resp = await fetch('/api/omr/guided/lyrics', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
+                  const data = await detectLyrics(
+                    {
                       sessionId: session.sessionId,
                       fileBase64: sourceBase64 ?? undefined,
                       mimeType: sourceMimeType ?? undefined,
@@ -11430,23 +11349,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                       chordSearchBands: session.harmonySearchBands,
                       searchBands: payloadBands,
                       language: session.lyricOcrLanguage ?? 'deu+eng',
-                    }),
-                  });
-                  const data = (await resp.json()) as {
-                    lyrics?: GuidedLyricItem[];
-                    verseCount?: number;
-                    scannedClusters?: number;
-                    resolvedSearchBands?: Record<string, LyricSearchBand>;
-                    error?: string;
-                  };
-                  if (!resp.ok) {
-                    throw new Error(
-                      data.error ||
-                        (uiLanguage === 'en'
+                    },
+                    {
+                      fallbackError:
+                        uiLanguage === 'en'
                           ? 'Lyric recognition failed.'
-                          : 'Liedtexterkennung fehlgeschlagen.')
-                    );
-                  }
+                          : 'Liedtexterkennung fehlgeschlagen.',
+                    }
+                  );
                   const found = Array.isArray(data.lyrics) ? data.lyrics : [];
                   commitDiscreteMutation();
                   setSession((prev) => {
