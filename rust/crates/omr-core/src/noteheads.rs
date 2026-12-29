@@ -7,7 +7,7 @@ use crate::geometry::{
 use crate::header::{mask_confirmed_header_regions, resolve_guided_content_start_x};
 use crate::preprocess::js_round;
 use crate::types::{
-    ClefType, GuidedBarline, GuidedBeamSpan, GuidedClefItem, GuidedKeySignatureBox,
+    BarlineKind, ClefType, GuidedBarline, GuidedBeamSpan, GuidedClefItem, GuidedKeySignatureBox,
     GuidedLedgerLine, GuidedNotehead, GuidedStaffSystem, GuidedTimeSignature, LocalAccidental,
     NoteType, NoteheadFill, StemDirection,
 };
@@ -1135,6 +1135,106 @@ pub fn detect_guided_step3_noteheads_with_ledger_lines(
     };
     mask_thin_ledger_lines_in_place(&mut no_beam_no_staff, width, height, systems, &ledger_lines);
 
+    // Build a barline-masked copy for both notehead matching and stem verification so
+    // thick repeat/final/double barlines never trigger stacked noteheads or impersonate stems
+    // next to repeat dots.
+    let mut barline_free_no_staff = no_staff.clone();
+    let mut bar_zones_by_sys: HashMap<&str, Vec<(f64, f64)>> = HashMap::new();
+    for sys in systems {
+        let mut sys_bars: Vec<&GuidedBarline> =
+            barlines.iter().filter(|b| b.system_id == sys.id).collect();
+        sys_bars.sort_by(|a, b| a.x.total_cmp(&b.x));
+        let mut zones: Vec<(f64, f64)> = Vec::new();
+        for bar in sys_bars {
+            let geom = get_system_geometry_at_x(sys, bar.x);
+            let g = geom.line_gap.max(6.0);
+            let is_repeat = matches!(bar.kind, BarlineKind::RepeatStart | BarlineKind::RepeatEnd);
+            let search_l = match bar.kind {
+                BarlineKind::Single => (5i32).max((g * 0.55).ceil() as i32),
+                BarlineKind::Final => (8i32).max((g * 0.85).ceil() as i32),
+                _ if is_repeat => (11i32).max((g * 1.25).ceil() as i32),
+                _ => (8i32).max((g * 0.9).ceil() as i32),
+            };
+            let search_r = match bar.kind {
+                BarlineKind::Single => (5i32).max((g * 0.55).ceil() as i32),
+                BarlineKind::Final => (10i32).max((g * 1.15).ceil() as i32),
+                _ if is_repeat => (11i32).max((g * 1.25).ceil() as i32),
+                _ => (8i32).max((g * 0.9).ceil() as i32),
+            };
+
+            let x_lo = (js_round(bar.x) as i32 - search_l).max(0);
+            let x_hi = (js_round(bar.x) as i32 + search_r).min(w - 1);
+            let y_top = ((geom.top_y - g * 0.45).floor() as i32).max(0);
+            let y_bot = ((geom.bottom_y + g * 0.45).ceil() as i32).min(h - 1);
+            let pad = (js_round(g * 0.14) as i32).max(1);
+
+            let mut det_min_x = f64::INFINITY;
+            let mut det_max_x = f64::NEG_INFINITY;
+            for x in x_lo..=x_hi {
+                let mut min_space_ratio = 1.0f64;
+                let mut sum_space_ratio = 0.0f64;
+                for si in 0..4 {
+                    let ya = (js_round(geom.lines[si] + pad as f64) as i32).max(0);
+                    let yb = (js_round(geom.lines[si + 1] - pad as f64) as i32).min(h - 1);
+                    let mut rows = 0usize;
+                    let mut ink_rows = 0usize;
+                    for y in ya..=yb {
+                        rows += 1;
+                        if no_staff[(y as usize) * wu + x as usize] == 1 {
+                            ink_rows += 1;
+                        }
+                    }
+                    let r = if rows > 0 {
+                        ink_rows as f64 / rows as f64
+                    } else {
+                        0.0
+                    };
+                    if r < min_space_ratio {
+                        min_space_ratio = r;
+                    }
+                    sum_space_ratio += r;
+                }
+                if min_space_ratio >= 0.5 && sum_space_ratio / 4.0 >= 0.72 {
+                    let xf = x as f64;
+                    if xf < det_min_x {
+                        det_min_x = xf;
+                    }
+                    if xf > det_max_x {
+                        det_max_x = xf;
+                    }
+                    for y in y_top..=y_bot {
+                        let idx = (y as usize) * wu + x as usize;
+                        no_beam_no_staff[idx] = 0;
+                        barline_free_no_staff[idx] = 0;
+                    }
+                }
+            }
+
+            let base_l = match bar.kind {
+                BarlineKind::Single => 3.0,
+                BarlineKind::RepeatStart => g * 0.6,
+                _ => g * 0.45,
+            };
+            let base_r = match bar.kind {
+                BarlineKind::Single => 3.0,
+                BarlineKind::Final | BarlineKind::RepeatEnd => g * 0.6,
+                _ => g * 0.45,
+            };
+            let min_x = if det_min_x.is_finite() {
+                (bar.x - base_l).min(det_min_x - 1.5)
+            } else {
+                bar.x - base_l
+            };
+            let max_x = if det_max_x.is_finite() {
+                (bar.x + base_r).max(det_max_x + 1.5)
+            } else {
+                bar.x + base_r
+            };
+            zones.push((min_x, max_x));
+        }
+        bar_zones_by_sys.insert(sys.id.as_str(), zones);
+    }
+
     let mut ledger_lines_by_sys: HashMap<&str, Vec<&GuidedLedgerLine>> = HashMap::new();
     for ll in &ledger_lines {
         ledger_lines_by_sys
@@ -1176,28 +1276,51 @@ pub fn detect_guided_step3_noteheads_with_ledger_lines(
             time_signatures,
         );
 
-        let mut boundaries: Vec<f64> = sys_bars
+        let sys_bar_zones = bar_zones_by_sys
+            .get(sys.id.as_str())
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        let mut boundaries: Vec<(f64, Option<&GuidedBarline>)> = sys_bars
             .iter()
-            .map(|b| b.x)
-            .filter(|&bx| bx > content_start_x + 12.0)
+            .filter(|b| b.x > content_start_x + 12.0)
+            .map(|&b| (b.x, Some(b)))
             .collect();
-        if boundaries.is_empty() || boundaries[boundaries.len() - 1] < sys.right_x - 18.0 {
-            boundaries.push(sys.right_x);
+        if boundaries.is_empty() || boundaries[boundaries.len() - 1].0 < sys.right_x - 18.0 {
+            boundaries.push((sys.right_x, None));
         }
 
         let mut prev_x = content_start_x;
-        for end_x in boundaries {
+        let mut prev_bar: Option<&GuidedBarline> = None;
+        for (end_x, end_bar) in boundaries {
             let mid_geom = get_system_geometry_at_x(sys, (prev_x + end_x) / 2.0);
             let line_gap = mid_geom.line_gap;
             if end_x - prev_x < line_gap * 1.4 {
                 prev_x = end_x;
+                prev_bar = end_bar;
                 continue;
             }
 
+            let left_clear = match prev_bar.map(|b| b.kind) {
+                None | Some(BarlineKind::Single) => 3.0,
+                Some(BarlineKind::Final) | Some(BarlineKind::RepeatEnd) => {
+                    (7.0f64).max((line_gap * 0.65).ceil())
+                }
+                Some(BarlineKind::RepeatStart) => (7.0f64).max((line_gap * 0.6).ceil()),
+                Some(BarlineKind::Double) => (5.0f64).max((line_gap * 0.48).ceil()),
+            };
+            let right_clear = match end_bar.map(|b| b.kind) {
+                None | Some(BarlineKind::Single) => 4.0,
+                Some(BarlineKind::RepeatStart) => (7.0f64).max((line_gap * 0.65).ceil()),
+                Some(BarlineKind::RepeatEnd) => (7.0f64).max((line_gap * 0.6).ceil()),
+                Some(BarlineKind::Double) | Some(BarlineKind::Final) => {
+                    (5.0f64).max((line_gap * 0.48).ceil())
+                }
+            };
+
             let rx = (3.2f64).max(line_gap * 0.52);
             let ry = (2.5f64).max(line_gap * 0.39);
-            let x_start = ((rx.ceil() as i32) + 2).max((prev_x + 3.0).floor() as i32);
-            let x_end = (w - (rx.ceil() as i32) - 2).min((end_x - 4.0).ceil() as i32);
+            let x_start = ((rx.ceil() as i32) + 2).max((prev_x + left_clear).floor() as i32);
+            let x_end = (w - (rx.ceil() as i32) - 2).min((end_x - right_clear).ceil() as i32);
             let step = if line_gap >= 18.0 { 2i32 } else { 1i32 };
 
             let mut raw: Vec<RawCand> = Vec::new();
@@ -1644,7 +1767,20 @@ pub fn detect_guided_step3_noteheads_with_ledger_lines(
                     }
                 }
 
-                let stem = has_vertical_stem(&no_staff, width, height, cand.cx, cand.cy, geom.line_gap);
+                if sys_bar_zones
+                    .iter()
+                    .any(|&(min_x, max_x)| cand.cx >= min_x && cand.cx <= max_x)
+                {
+                    continue;
+                }
+                let stem = has_vertical_stem(
+                    &barline_free_no_staff,
+                    width,
+                    height,
+                    cand.cx,
+                    cand.cy,
+                    geom.line_gap,
+                );
                 if cand.fill == NoteheadFill::Filled && stem.direction == StemDirection::None {
                     continue;
                 }
@@ -1701,6 +1837,7 @@ pub fn detect_guided_step3_noteheads_with_ledger_lines(
             }
 
             prev_x = end_x;
+            prev_bar = end_bar;
         }
     }
 

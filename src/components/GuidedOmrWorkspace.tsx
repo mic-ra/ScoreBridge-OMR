@@ -16,6 +16,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import { BarlineSymbolIcon } from './BarlineSymbolIcon.tsx';
 import {
   detectHarmonies,
   detectInstruments,
@@ -10448,24 +10449,38 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                     <span className="block font-semibold text-violet-950">
                       {uiLanguage === 'en' ? '+ Input tool' : '+ Eingabe-Werkzeug'}
                     </span>
-                    <div className="space-y-1">
-                      <label htmlFor="bar-kind-preset" className="block text-violet-900/80">
+                    <div className="space-y-1.5">
+                      <span className="block text-violet-900/80">
                         {uiLanguage === 'en'
                           ? 'Barline type (stays active):'
                           : 'Taktstrich-Typ (bleibt aktiv):'}
-                      </label>
-                      <select
-                        id="bar-kind-preset"
-                        value={barlineInputPreset}
-                        onChange={(e) => setBarlineInputPreset(e.target.value as BarlineKind)}
-                        className="w-full bg-white border border-violet-200 rounded-md px-2.5 py-1.5 text-slate-800"
+                      </span>
+                      <div
+                        role="group"
+                        aria-label={uiLanguage === 'en' ? 'Barline type' : 'Taktstrich-Typ'}
+                        className="w-full grid grid-cols-5 gap-0.5 rounded-md border border-violet-300 bg-white p-0.5"
                       >
-                        {(Object.keys(BARLINE_LABELS) as BarlineKind[]).map((k) => (
-                          <option key={k} value={k}>
-                            {BARLINE_LABELS[k]}
-                          </option>
-                        ))}
-                      </select>
+                        {(['single', 'double', 'final', 'repeat-start', 'repeat-end'] as BarlineKind[]).map((k) => {
+                          const active = barlineInputPreset === k;
+                          return (
+                            <button
+                              key={k}
+                              type="button"
+                              aria-pressed={active}
+                              aria-label={BARLINE_LABELS[k]}
+                              title={BARLINE_LABELS[k]}
+                              onClick={() => setBarlineInputPreset(k)}
+                              className={`inline-flex items-center justify-center rounded px-1 py-1.5 transition-colors cursor-pointer ${
+                                active
+                                  ? 'bg-violet-700 text-white shadow-xs'
+                                  : 'text-slate-700 hover:bg-violet-50 hover:text-slate-900'
+                              }`}
+                            >
+                              <BarlineSymbolIcon kind={k} className="w-7 h-5" />
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
                 )}
@@ -10509,43 +10524,50 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         </button>
                       );
                     })()}
-                    <div className="space-y-1">
-                      <label htmlFor="bar-kind" className="block text-slate-600">
-                        {selectedBarlines.length > 1
-                          ? uiLanguage === 'en'
-                            ? 'Barline type (for all)'
-                            : 'Taktstrich-Typ (für alle)'
-                          : uiLanguage === 'en'
-                            ? 'Barline type'
-                            : 'Taktstrich-Typ'}
-                      </label>
-                      <select
-                        id="bar-kind"
-                        disabled={isCurrentLocked}
-                        value={
-                          selectedBarlines.every((b) => b.kind === selectedBarlines[0].kind)
-                            ? selectedBarlines[0].kind
-                            : ''
-                        }
-                        onChange={(e) => {
-                          if (!e.target.value) return;
-                          updateSelectedBarlinesKind(e.target.value as BarlineKind);
-                        }}
-                        className="w-full bg-white border border-slate-300 rounded-md px-2.5 py-1.5 text-slate-800"
-                      >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="block text-slate-600">
+                          {selectedBarlines.length > 1
+                            ? uiLanguage === 'en'
+                              ? 'Barline type (for all)'
+                              : 'Taktstrich-Typ (für alle)'
+                            : uiLanguage === 'en'
+                              ? 'Barline type'
+                              : 'Taktstrich-Typ'}
+                        </span>
                         {!selectedBarlines.every((b) => b.kind === selectedBarlines[0].kind) && (
-                          <option value="">
-                            {uiLanguage === 'en'
-                              ? 'Mixed types — choose…'
-                              : 'Gemischte Typen — wählen…'}
-                          </option>
+                          <span className="text-[11px] text-amber-700 font-medium">
+                            {uiLanguage === 'en' ? 'Mixed' : 'Gemischt'}
+                          </span>
                         )}
-                        {(Object.keys(BARLINE_LABELS) as BarlineKind[]).map((k) => (
-                          <option key={k} value={k}>
-                            {BARLINE_LABELS[k]}
-                          </option>
-                        ))}
-                      </select>
+                      </div>
+                      <div
+                        role="group"
+                        aria-label={uiLanguage === 'en' ? 'Barline type' : 'Taktstrich-Typ'}
+                        className="w-full grid grid-cols-5 gap-0.5 rounded-md border border-slate-300 bg-white p-0.5"
+                      >
+                        {(['single', 'double', 'final', 'repeat-start', 'repeat-end'] as BarlineKind[]).map((k) => {
+                          const allSame = selectedBarlines.every((b) => b.kind === k);
+                          return (
+                            <button
+                              key={k}
+                              type="button"
+                              disabled={isCurrentLocked}
+                              aria-pressed={allSame}
+                              aria-label={BARLINE_LABELS[k]}
+                              title={BARLINE_LABELS[k]}
+                              onClick={() => updateSelectedBarlinesKind(k)}
+                              className={`inline-flex items-center justify-center rounded px-1 py-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
+                                allSame
+                                  ? 'bg-blue-700 text-white shadow-xs'
+                                  : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                              }`}
+                            >
+                              <BarlineSymbolIcon kind={k} className="w-7 h-5" />
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
                 ) : toolMode !== 'add' ? (

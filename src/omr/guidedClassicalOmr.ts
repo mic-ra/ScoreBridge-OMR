@@ -881,40 +881,173 @@ function findHeaderClusters(
   return clusters;
 }
 
-function hasRepeatDots(
+interface RepeatDotScore {
+  valid: boolean;
+  relaxedValid: boolean;
+  score: number;
+}
+
+function measureBandInkAndCentroidX(
+  noStaff: Uint8Array,
+  width: number,
+  height: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number
+): { ink: number; total: number; ratio: number; centroidX: number } {
+  const ix0 = Math.max(0, Math.floor(x0));
+  const ix1 = Math.min(width - 1, Math.ceil(x1));
+  const iy0 = Math.max(0, Math.floor(y0));
+  const iy1 = Math.min(height - 1, Math.ceil(y1));
+  let ink = 0;
+  let total = 0;
+  let sumX = 0;
+  for (let y = iy0; y <= iy1; y++) {
+    const off = y * width;
+    for (let x = ix0; x <= ix1; x++) {
+      total++;
+      if (noStaff[off + x] === 1) {
+        ink++;
+        sumX += x;
+      }
+    }
+  }
+  return {
+    ink,
+    total,
+    ratio: total > 0 ? ink / total : 0,
+    centroidX: ink > 0 ? sumX / ink : (ix0 + ix1) / 2,
+  };
+}
+
+function scoreRepeatDots(
   noStaff: Uint8Array,
   width: number,
   height: number,
   sys: GuidedStaffSystem,
-  barX: number,
+  edgeX: number,
   side: 'left' | 'right'
-): boolean {
-  const geom = getSystemGeometryAtX(sys, barX);
+): RepeatDotScore {
+  const geom = getSystemGeometryAtX(sys, edgeX);
   const g = geom.lineGap;
-  const x0 = side === 'right' ? barX + g * 0.25 : barX - g * 1.1;
-  const x1 = side === 'right' ? barX + g * 1.1 : barX - g * 0.25;
-  // Repeat dots sit in space 2 (between line 1 & 2) and space 3 (between line 2 & 3)
-  const dot1 = countRegionInk(
+  const innerPad = Math.max(1.5, g * 0.16);
+  const outerSpan = g * 1.15;
+  const x0 = side === 'right' ? edgeX + innerPad : edgeX - outerSpan;
+  const x1 = side === 'right' ? edgeX + outerSpan : edgeX - innerPad;
+
+  // Repeat dots sit strictly in space 2 (lines 1..2) and space 3 (lines 2..3),
+  // while space 1 (lines 0..1) and space 4 (lines 3..4) remain mostly clear.
+  const dot1 = measureBandInkAndCentroidX(
     noStaff,
     width,
     height,
     x0,
-    geom.lines[1] + g * 0.2,
+    geom.lines[1] + g * 0.18,
     x1,
-    geom.lines[2] - g * 0.2
+    geom.lines[2] - g * 0.18
   );
-  const dot2 = countRegionInk(
+  const dot2 = measureBandInkAndCentroidX(
     noStaff,
     width,
     height,
     x0,
-    geom.lines[2] + g * 0.2,
+    geom.lines[2] + g * 0.18,
     x1,
-    geom.lines[3] - g * 0.2
+    geom.lines[3] - g * 0.18
   );
-  const r1 = dot1.total > 0 ? dot1.ink / dot1.total : 0;
-  const r2 = dot2.total > 0 ? dot2.ink / dot2.total : 0;
-  return r1 >= 0.14 && dot1.ink >= 4 && r2 >= 0.14 && dot2.ink >= 4;
+  const outerTop = countRegionInk(
+    noStaff,
+    width,
+    height,
+    x0,
+    geom.lines[0] + g * 0.18,
+    x1,
+    geom.lines[1] - g * 0.18
+  );
+  const outerBot = countRegionInk(
+    noStaff,
+    width,
+    height,
+    x0,
+    geom.lines[3] + g * 0.18,
+    x1,
+    geom.lines[4] - g * 0.18
+  );
+
+  const topR = outerTop.total > 0 ? outerTop.ink / outerTop.total : 0;
+  const botR = outerBot.total > 0 ? outerBot.ink / outerBot.total : 0;
+  const xDiff = dot1.ink > 0 && dot2.ink > 0 ? Math.abs(dot1.centroidX - dot2.centroidX) : g;
+
+  // Guard against multi-measure full-bar rests (vertical end-cap serif connected across
+  // middle staff line 2 to a thick horizontal H-bar extending further into the measure).
+  const bridgePad = Math.max(2, Math.round(g * 0.28));
+  const midY0 = Math.max(0, Math.round(geom.lines[2] - bridgePad));
+  const midY1 = Math.min(height - 1, Math.round(geom.lines[2] + bridgePad));
+  const roiX0 = Math.max(0, Math.floor(x0));
+  const roiX1 = Math.min(width - 1, Math.ceil(x1));
+  let hasVerticalBridge = false;
+  for (let x = roiX0; x <= roiX1; x++) {
+    let bridgeInk = 0;
+    let bridgeTotal = 0;
+    for (let y = midY0; y <= midY1; y++) {
+      bridgeTotal++;
+      if (noStaff[y * width + x] === 1) bridgeInk++;
+    }
+    if (bridgeTotal > 0 && bridgeInk / bridgeTotal >= 0.85) {
+      hasVerticalBridge = true;
+      break;
+    }
+  }
+
+  // Also check if a solid thick horizontal bar runs along line 2 right through the outer
+  // edge of the dot ROI and continues into the measure (even if the vertical serif is thin).
+  const contX0 = Math.max(0, Math.floor(side === 'right' ? edgeX + g * 0.85 : edgeX - g * 2.1));
+  const contX1 = Math.min(width - 1, Math.ceil(side === 'right' ? edgeX + g * 2.1 : edgeX - g * 0.85));
+  const barY0 = Math.max(0, Math.round(geom.lines[2] - g * 0.34));
+  const barY1 = Math.min(height - 1, Math.round(geom.lines[2] + g * 0.34));
+  let contCols = 0;
+  let contBarCols = 0;
+  for (let x = contX0; x <= contX1; x++) {
+    contCols++;
+    let hit = false;
+    for (let y = barY0; y <= barY1; y++) {
+      if (noStaff[y * width + x] === 1) {
+        hit = true;
+        break;
+      }
+    }
+    if (hit) contBarCols++;
+  }
+  const hasHorizontalRestBar =
+    contCols >= 4 && contBarCols / contCols >= 0.8 && topR < 0.2 && botR < 0.2;
+
+  const isMultiMeasureRest = hasVerticalBridge || hasHorizontalRestBar;
+  const valid =
+    !isMultiMeasureRest &&
+    dot1.ratio >= 0.12 &&
+    dot1.ink >= 4 &&
+    dot2.ratio >= 0.12 &&
+    dot2.ink >= 4 &&
+    topR < 0.28 &&
+    botR < 0.28 &&
+    xDiff <= g * 0.45;
+  const relaxedValid =
+    !isMultiMeasureRest &&
+    dot1.ratio >= 0.08 &&
+    dot1.ink >= 3 &&
+    dot2.ratio >= 0.08 &&
+    dot2.ink >= 3 &&
+    topR < 0.35 &&
+    botR < 0.35 &&
+    xDiff <= g * 0.55;
+  const score =
+    Math.min(dot1.ratio, dot2.ratio) * 1.4 +
+    (dot1.ratio + dot2.ratio) * 0.5 -
+    (topR + botR) * 1.2 -
+    Math.min(0.5, xDiff / Math.max(1, g));
+
+  return { valid, relaxedValid, score };
 }
 
 interface BarRunCandidate {
@@ -1309,12 +1442,20 @@ export function detectGuidedStep2Barlines(
 
       if (next && next.centerX - first.centerX <= Math.max(12, localGap * 1.45)) {
         const midX = Math.round((first.centerX + next.centerX) / 2);
-        const dotsRight = hasRepeatDots(noStaff, width, height, sys, next.centerX, 'right');
-        const dotsLeft = hasRepeatDots(noStaff, width, height, sys, first.centerX, 'left');
+        const rightDots = scoreRepeatDots(noStaff, width, height, sys, next.ex + 1, 'right');
+        const leftDots = scoreRepeatDots(noStaff, width, height, sys, first.sx - 1, 'left');
+        const thickLeft = first.width >= next.width * 1.35;
+        const thickRight = next.width >= first.width * 1.35;
         let kind: BarlineKind = 'double';
-        if (dotsRight) kind = 'repeat-start';
-        else if (dotsLeft) kind = 'repeat-end';
-        else if (next.width >= first.width * 1.65 || midX > sys.rightX - localGap * 2.5) {
+        if (leftDots.valid && rightDots.valid) {
+          const startScore = rightDots.score + (thickLeft ? 0.55 : thickRight ? -0.55 : 0);
+          const endScore = leftDots.score + (thickRight ? 0.55 : thickLeft ? -0.55 : 0);
+          kind = startScore >= endScore ? 'repeat-start' : 'repeat-end';
+        } else if (leftDots.valid) {
+          kind = thickLeft && rightDots.relaxedValid ? 'repeat-start' : 'repeat-end';
+        } else if (rightDots.valid) {
+          kind = thickRight && leftDots.relaxedValid ? 'repeat-end' : 'repeat-start';
+        } else if (next.width >= first.width * 1.65 || midX > sys.rightX - localGap * 2.5) {
           kind = 'final';
         }
         allBars.push({
@@ -1325,12 +1466,18 @@ export function detectGuidedStep2Barlines(
         });
         rIdx += 2;
       } else {
-        const dotsRight = hasRepeatDots(noStaff, width, height, sys, first.centerX, 'right');
-        const dotsLeft = hasRepeatDots(noStaff, width, height, sys, first.centerX, 'left');
+        const rightDots = scoreRepeatDots(noStaff, width, height, sys, first.ex + 1, 'right');
+        const leftDots = scoreRepeatDots(noStaff, width, height, sys, first.sx - 1, 'left');
         let kind: BarlineKind = 'single';
-        if (dotsRight) kind = 'repeat-start';
-        else if (dotsLeft) kind = 'repeat-end';
-        else if (first.centerX > sys.rightX - localGap * 1.5 && first.width >= 4) kind = 'final';
+        if (leftDots.valid && rightDots.valid) {
+          kind = rightDots.score >= leftDots.score ? 'repeat-start' : 'repeat-end';
+        } else if (leftDots.valid) {
+          kind = 'repeat-end';
+        } else if (rightDots.valid) {
+          kind = 'repeat-start';
+        } else if (first.centerX > sys.rightX - localGap * 1.5 && first.width >= 4) {
+          kind = 'final';
+        }
 
         if (!nearStart || kind === 'repeat-start') {
           allBars.push({
@@ -2374,6 +2521,105 @@ export function detectGuidedStep3NoteheadsWithLedgerLines(
         );
   maskThinLedgerLinesInPlace(noBeamNoStaff, width, height, systems, ledgerLines);
 
+  // Build a barline-masked copy for both notehead matching and stem verification so
+  // thick repeat/final/double barlines never trigger stacked noteheads or impersonate stems
+  // next to repeat dots.
+  const barlineFreeNoStaff = new Uint8Array(noStaff);
+  interface BarlineExclusionZone {
+    minX: number;
+    maxX: number;
+  }
+  const barZonesBySysId = new Map<string, BarlineExclusionZone[]>();
+
+  for (const sys of systems) {
+    const sysBars = barlines
+      .filter((b) => b.systemId === sys.id)
+      .sort((a, b) => a.x - b.x);
+    const zones: BarlineExclusionZone[] = [];
+
+    for (const bar of sysBars) {
+      const geom = getSystemGeometryAtX(sys, bar.x);
+      const g = Math.max(6, geom.lineGap);
+      const isRepeat = bar.kind === 'repeat-start' || bar.kind === 'repeat-end';
+      const searchL =
+        bar.kind === 'single'
+          ? Math.max(5, Math.ceil(g * 0.55))
+          : bar.kind === 'final'
+            ? Math.max(8, Math.ceil(g * 0.85))
+            : isRepeat
+              ? Math.max(11, Math.ceil(g * 1.25))
+              : Math.max(8, Math.ceil(g * 0.9));
+      const searchR =
+        bar.kind === 'single'
+          ? Math.max(5, Math.ceil(g * 0.55))
+          : bar.kind === 'final'
+            ? Math.max(10, Math.ceil(g * 1.15))
+            : isRepeat
+              ? Math.max(11, Math.ceil(g * 1.25))
+              : Math.max(8, Math.ceil(g * 0.9));
+
+      const xLo = Math.max(0, Math.round(bar.x) - searchL);
+      const xHi = Math.min(width - 1, Math.round(bar.x) + searchR);
+      const yTop = Math.max(0, Math.floor(geom.topY - g * 0.45));
+      const yBot = Math.min(height - 1, Math.ceil(geom.bottomY + g * 0.45));
+      const pad = Math.max(1, Math.round(g * 0.14));
+
+      const barCols: number[] = [];
+      for (let x = xLo; x <= xHi; x++) {
+        let minSpaceRatio = 1;
+        let sumSpaceRatio = 0;
+        for (let si = 0; si < 4; si++) {
+          const ya = Math.max(0, Math.round(geom.lines[si] + pad));
+          const yb = Math.min(height - 1, Math.round(geom.lines[si + 1] - pad));
+          let rows = 0;
+          let inkRows = 0;
+          for (let y = ya; y <= yb; y++) {
+            rows++;
+            if (noStaff[y * width + x] === 1) inkRows++;
+          }
+          const r = rows > 0 ? inkRows / rows : 0;
+          if (r < minSpaceRatio) minSpaceRatio = r;
+          sumSpaceRatio += r;
+        }
+        if (minSpaceRatio >= 0.5 && sumSpaceRatio / 4 >= 0.72) {
+          barCols.push(x);
+        }
+      }
+
+      // Erase detected vertical barline stroke columns from both working buffers
+      let detMinX = Infinity;
+      let detMaxX = -Infinity;
+      for (const x of barCols) {
+        if (x < detMinX) detMinX = x;
+        if (x > detMaxX) detMaxX = x;
+        for (let y = yTop; y <= yBot; y++) {
+          const idx = y * width + x;
+          noBeamNoStaff[idx] = 0;
+          barlineFreeNoStaff[idx] = 0;
+        }
+      }
+
+      const baseL =
+        bar.kind === 'single'
+          ? 3
+          : bar.kind === 'repeat-start'
+            ? g * 0.6
+            : g * 0.45;
+      const baseR =
+        bar.kind === 'single'
+          ? 3
+          : bar.kind === 'final' || bar.kind === 'repeat-end'
+            ? g * 0.6
+            : g * 0.45;
+      zones.push({
+        minX: Number.isFinite(detMinX) ? Math.min(bar.x - baseL, detMinX - 1.5) : bar.x - baseL,
+        maxX: Number.isFinite(detMaxX) ? Math.max(bar.x + baseR, detMaxX + 1.5) : bar.x + baseR,
+      });
+    }
+
+    barZonesBySysId.set(sys.id, zones);
+  }
+
   const ledgerLinesBySysId = new Map<string, GuidedLedgerLine[]>();
   for (const ll of ledgerLines) {
     const list = ledgerLinesBySysId.get(ll.systemId) ?? [];
@@ -2406,26 +2652,52 @@ export function detectGuidedStep3NoteheadsWithLedgerLines(
       timeSignatures
     );
 
-    const boundaries = sysBars
-      .map((b) => b.x)
-      .filter((bx) => bx > contentStartX + 12);
-    if (boundaries.length === 0 || boundaries[boundaries.length - 1] < sys.rightX - 18) {
-      boundaries.push(sys.rightX);
+    const sysBarZones = barZonesBySysId.get(sys.id) ?? [];
+    const barBoundaries = sysBars.filter((b) => b.x > contentStartX + 12);
+    const boundaries: Array<{ x: number; bar?: GuidedBarline }> = barBoundaries.map((b) => ({
+      x: b.x,
+      bar: b,
+    }));
+    if (boundaries.length === 0 || boundaries[boundaries.length - 1].x < sys.rightX - 18) {
+      boundaries.push({ x: sys.rightX });
     }
 
     let prevX = contentStartX;
-    for (const endX of boundaries) {
+    let prevBar: GuidedBarline | undefined;
+    for (const boundary of boundaries) {
+      const endX = boundary.x;
+      const endBar = boundary.bar;
       const midGeom = getSystemGeometryAtX(sys, (prevX + endX) / 2);
       const lineGap = midGeom.lineGap;
       if (endX - prevX < lineGap * 1.4) {
         prevX = endX;
+        prevBar = endBar;
         continue;
       }
 
+      const leftClear = !prevBar
+        ? 3
+        : prevBar.kind === 'single'
+          ? 3
+          : prevBar.kind === 'final' || prevBar.kind === 'repeat-end'
+            ? Math.max(7, Math.ceil(lineGap * 0.65))
+            : prevBar.kind === 'repeat-start'
+              ? Math.max(7, Math.ceil(lineGap * 0.6))
+              : Math.max(5, Math.ceil(lineGap * 0.48));
+      const rightClear = !endBar
+        ? 4
+        : endBar.kind === 'single'
+          ? 4
+          : endBar.kind === 'repeat-start'
+            ? Math.max(7, Math.ceil(lineGap * 0.65))
+            : endBar.kind === 'repeat-end'
+              ? Math.max(7, Math.ceil(lineGap * 0.6))
+              : Math.max(5, Math.ceil(lineGap * 0.48));
+
       const rx = Math.max(3.2, lineGap * 0.52);
       const ry = Math.max(2.5, lineGap * 0.39);
-      const xStart = Math.max(Math.ceil(rx) + 2, Math.floor(prevX + 3));
-      const xEnd = Math.min(width - Math.ceil(rx) - 2, Math.ceil(endX - 4));
+      const xStart = Math.max(Math.ceil(rx) + 2, Math.floor(prevX + leftClear));
+      const xEnd = Math.min(width - Math.ceil(rx) - 2, Math.ceil(endX - rightClear));
       const step = lineGap >= 18 ? 2 : 1;
 
       interface RawCand {
@@ -2670,7 +2942,8 @@ export function detectGuidedStep3NoteheadsWithLedgerLines(
           if (sharesColumnWithFilled && !nearLedger) continue;
         }
 
-        const stem = hasVerticalStem(noStaff, width, height, cand.cx, cand.cy, geom.lineGap);
+        if (sysBarZones.some((z) => cand.cx >= z.minX && cand.cx <= z.maxX)) continue;
+        const stem = hasVerticalStem(barlineFreeNoStaff, width, height, cand.cx, cand.cy, geom.lineGap);
         if (cand.fill === 'filled' && stem.direction === 'none') continue;
         if (
           cand.fill === 'hollow' &&
@@ -2720,6 +2993,7 @@ export function detectGuidedStep3NoteheadsWithLedgerLines(
       }
 
       prevX = endX;
+      prevBar = endBar;
     }
   }
 

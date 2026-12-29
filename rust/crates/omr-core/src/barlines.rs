@@ -18,49 +18,204 @@ struct BarRunCandidate {
     width: i32,
 }
 
-fn has_repeat_dots(
+struct RepeatDotScore {
+    valid: bool,
+    relaxed_valid: bool,
+    score: f64,
+}
+
+fn measure_band_ink_and_centroid_x(
+    no_staff: &[u8],
+    width: u32,
+    height: u32,
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+) -> (usize, usize, f64, f64) {
+    let w = width as i32;
+    let h = height as i32;
+    let wu = width as usize;
+    let ix0 = (x0.floor() as i32).max(0);
+    let ix1 = (x1.ceil() as i32).min(w - 1);
+    let iy0 = (y0.floor() as i32).max(0);
+    let iy1 = (y1.ceil() as i32).min(h - 1);
+    let mut ink = 0usize;
+    let mut total = 0usize;
+    let mut sum_x = 0.0f64;
+    for y in iy0..=iy1 {
+        let off = (y as usize) * wu;
+        for x in ix0..=ix1 {
+            total += 1;
+            if no_staff[off + x as usize] == 1 {
+                ink += 1;
+                sum_x += x as f64;
+            }
+        }
+    }
+    let ratio = if total > 0 {
+        ink as f64 / total as f64
+    } else {
+        0.0
+    };
+    let centroid_x = if ink > 0 {
+        sum_x / ink as f64
+    } else {
+        (ix0 + ix1) as f64 / 2.0
+    };
+    (ink, total, ratio, centroid_x)
+}
+
+fn score_repeat_dots(
     no_staff: &[u8],
     width: u32,
     height: u32,
     sys: &GuidedStaffSystem,
-    bar_x: f64,
+    edge_x: f64,
     side: RepeatSide,
-) -> bool {
-    let geom = get_system_geometry_at_x(sys, bar_x);
+) -> RepeatDotScore {
+    let geom = get_system_geometry_at_x(sys, edge_x);
     let g = geom.line_gap;
+    let inner_pad = (1.5f64).max(g * 0.16);
+    let outer_span = g * 1.15;
     let (x0, x1) = match side {
-        RepeatSide::Right => (bar_x + g * 0.25, bar_x + g * 1.1),
-        RepeatSide::Left => (bar_x - g * 1.1, bar_x - g * 0.25),
+        RepeatSide::Right => (edge_x + inner_pad, edge_x + outer_span),
+        RepeatSide::Left => (edge_x - outer_span, edge_x - inner_pad),
     };
-    let dot1 = count_region_ink(
+    let (ink1, _, r1, cx1) = measure_band_ink_and_centroid_x(
         no_staff,
         width,
         height,
         x0,
-        geom.lines[1] + g * 0.2,
+        geom.lines[1] + g * 0.18,
         x1,
-        geom.lines[2] - g * 0.2,
+        geom.lines[2] - g * 0.18,
     );
-    let dot2 = count_region_ink(
+    let (ink2, _, r2, cx2) = measure_band_ink_and_centroid_x(
         no_staff,
         width,
         height,
         x0,
-        geom.lines[2] + g * 0.2,
+        geom.lines[2] + g * 0.18,
         x1,
-        geom.lines[3] - g * 0.2,
+        geom.lines[3] - g * 0.18,
     );
-    let r1 = if dot1.total > 0 {
-        dot1.ink as f64 / dot1.total as f64
+    let outer_top = count_region_ink(
+        no_staff,
+        width,
+        height,
+        x0,
+        geom.lines[0] + g * 0.18,
+        x1,
+        geom.lines[1] - g * 0.18,
+    );
+    let outer_bot = count_region_ink(
+        no_staff,
+        width,
+        height,
+        x0,
+        geom.lines[3] + g * 0.18,
+        x1,
+        geom.lines[4] - g * 0.18,
+    );
+    let top_r = if outer_top.total > 0 {
+        outer_top.ink as f64 / outer_top.total as f64
     } else {
         0.0
     };
-    let r2 = if dot2.total > 0 {
-        dot2.ink as f64 / dot2.total as f64
+    let bot_r = if outer_bot.total > 0 {
+        outer_bot.ink as f64 / outer_bot.total as f64
     } else {
         0.0
     };
-    r1 >= 0.14 && dot1.ink >= 4 && r2 >= 0.14 && dot2.ink >= 4
+    let x_diff = if ink1 > 0 && ink2 > 0 {
+        (cx1 - cx2).abs()
+    } else {
+        g
+    };
+
+    // Guard against multi-measure full-bar rests (vertical end-cap serif connected across
+    // middle staff line 2 to a thick horizontal H-bar extending further into the measure).
+    let w = width as i32;
+    let h = height as i32;
+    let wu = width as usize;
+    let bridge_pad = (2i32).max(js_round(g * 0.28) as i32);
+    let mid_y0 = (js_round(geom.lines[2]) as i32 - bridge_pad).max(0);
+    let mid_y1 = (js_round(geom.lines[2]) as i32 + bridge_pad).min(h - 1);
+    let roi_x0 = (x0.floor() as i32).max(0);
+    let roi_x1 = (x1.ceil() as i32).min(w - 1);
+    let mut has_vertical_bridge = false;
+    for x in roi_x0..=roi_x1 {
+        let mut bridge_ink = 0usize;
+        let mut bridge_total = 0usize;
+        for y in mid_y0..=mid_y1 {
+            bridge_total += 1;
+            if no_staff[(y as usize) * wu + x as usize] == 1 {
+                bridge_ink += 1;
+            }
+        }
+        if bridge_total > 0 && (bridge_ink as f64) / (bridge_total as f64) >= 0.85 {
+            has_vertical_bridge = true;
+            break;
+        }
+    }
+
+    let (cont_x0, cont_x1) = match side {
+        RepeatSide::Right => (
+            ((edge_x + g * 0.85).floor() as i32).max(0),
+            ((edge_x + g * 2.1).ceil() as i32).min(w - 1),
+        ),
+        RepeatSide::Left => (
+            ((edge_x - g * 2.1).floor() as i32).max(0),
+            ((edge_x - g * 0.85).ceil() as i32).min(w - 1),
+        ),
+    };
+    let bar_y0 = ((geom.lines[2] - g * 0.34).round() as i32).max(0);
+    let bar_y1 = ((geom.lines[2] + g * 0.34).round() as i32).min(h - 1);
+    let mut cont_cols = 0usize;
+    let mut cont_bar_cols = 0usize;
+    for x in cont_x0..=cont_x1 {
+        cont_cols += 1;
+        let mut hit = false;
+        for y in bar_y0..=bar_y1 {
+            if no_staff[(y as usize) * wu + x as usize] == 1 {
+                hit = true;
+                break;
+            }
+        }
+        if hit {
+            cont_bar_cols += 1;
+        }
+    }
+    let has_horizontal_rest_bar =
+        cont_cols >= 4 && (cont_bar_cols as f64) / (cont_cols as f64) >= 0.8 && top_r < 0.2 && bot_r < 0.2;
+    let is_multi_measure_rest = has_vertical_bridge || has_horizontal_rest_bar;
+
+    let valid = !is_multi_measure_rest
+        && r1 >= 0.12
+        && ink1 >= 4
+        && r2 >= 0.12
+        && ink2 >= 4
+        && top_r < 0.28
+        && bot_r < 0.28
+        && x_diff <= g * 0.45;
+    let relaxed_valid = !is_multi_measure_rest
+        && r1 >= 0.08
+        && ink1 >= 3
+        && r2 >= 0.08
+        && ink2 >= 3
+        && top_r < 0.35
+        && bot_r < 0.35
+        && x_diff <= g * 0.55;
+    let score = r1.min(r2) * 1.4
+        + (r1 + r2) * 0.5
+        - (top_r + bot_r) * 1.2
+        - (0.5f64).min(x_diff / g.max(1.0));
+    RepeatDotScore {
+        valid,
+        relaxed_valid,
+        score,
+    }
 }
 
 fn has_full_staff_span_on_no_staff(
@@ -598,26 +753,58 @@ pub fn detect_guided_step2_barlines(
             if let Some(nxt) = next {
                 if ((nxt.center_x - first.center_x) as f64) <= (12.0f64).max(local_gap * 1.45) {
                     let mid_x = js_round(((first.center_x + nxt.center_x) as f64) / 2.0);
-                    let dots_right = has_repeat_dots(
+                    let right_dots = score_repeat_dots(
                         &no_staff,
                         width,
                         height,
                         sys,
-                        nxt.center_x as f64,
+                        (nxt.ex + 1) as f64,
                         RepeatSide::Right,
                     );
-                    let dots_left = has_repeat_dots(
+                    let left_dots = score_repeat_dots(
                         &no_staff,
                         width,
                         height,
                         sys,
-                        first.center_x as f64,
+                        (first.sx - 1) as f64,
                         RepeatSide::Left,
                     );
-                    let kind = if dots_right {
-                        BarlineKind::RepeatStart
-                    } else if dots_left {
-                        BarlineKind::RepeatEnd
+                    let thick_left = (first.width as f64) >= (nxt.width as f64) * 1.35;
+                    let thick_right = (nxt.width as f64) >= (first.width as f64) * 1.35;
+                    let kind = if left_dots.valid && right_dots.valid {
+                        let start_score = right_dots.score
+                            + if thick_left {
+                                0.55
+                            } else if thick_right {
+                                -0.55
+                            } else {
+                                0.0
+                            };
+                        let end_score = left_dots.score
+                            + if thick_right {
+                                0.55
+                            } else if thick_left {
+                                -0.55
+                            } else {
+                                0.0
+                            };
+                        if start_score >= end_score {
+                            BarlineKind::RepeatStart
+                        } else {
+                            BarlineKind::RepeatEnd
+                        }
+                    } else if left_dots.valid {
+                        if thick_left && right_dots.relaxed_valid {
+                            BarlineKind::RepeatStart
+                        } else {
+                            BarlineKind::RepeatEnd
+                        }
+                    } else if right_dots.valid {
+                        if thick_right && left_dots.relaxed_valid {
+                            BarlineKind::RepeatEnd
+                        } else {
+                            BarlineKind::RepeatStart
+                        }
                     } else if (nxt.width as f64) >= (first.width as f64) * 1.65
                         || mid_x > sys.right_x - local_gap * 2.5
                     {
@@ -637,26 +824,32 @@ pub fn detect_guided_step2_barlines(
                 }
             }
 
-            let dots_right = has_repeat_dots(
+            let right_dots = score_repeat_dots(
                 &no_staff,
                 width,
                 height,
                 sys,
-                first.center_x as f64,
+                (first.ex + 1) as f64,
                 RepeatSide::Right,
             );
-            let dots_left = has_repeat_dots(
+            let left_dots = score_repeat_dots(
                 &no_staff,
                 width,
                 height,
                 sys,
-                first.center_x as f64,
+                (first.sx - 1) as f64,
                 RepeatSide::Left,
             );
-            let kind = if dots_right {
-                BarlineKind::RepeatStart
-            } else if dots_left {
+            let kind = if left_dots.valid && right_dots.valid {
+                if right_dots.score >= left_dots.score {
+                    BarlineKind::RepeatStart
+                } else {
+                    BarlineKind::RepeatEnd
+                }
+            } else if left_dots.valid {
                 BarlineKind::RepeatEnd
+            } else if right_dots.valid {
+                BarlineKind::RepeatStart
             } else if (first.center_x as f64) > sys.right_x - local_gap * 1.5 && first.width >= 4 {
                 BarlineKind::Final
             } else {
@@ -738,5 +931,53 @@ mod tests {
         assert_eq!(bars[1].kind, BarlineKind::Single);
         assert!((bars[1].x - 420.5).abs() <= 1.0);
         assert_eq!(bars[2].kind, BarlineKind::Final);
+    }
+
+    #[test]
+    fn detects_repeat_end_even_with_stray_right_ink() {
+        let width = 800usize;
+        let height = 220usize;
+        let mut bin = vec![0u8; width * height];
+        draw_staff(&mut bin, width, 50, 750, 60, 12); // top=60, bot=108
+
+        // Repeat end: dots left at 408..411, thin at 418..419, thick at 424..429
+        draw_vline(&mut bin, width, 408, 411, 76, 80);
+        draw_vline(&mut bin, width, 408, 411, 88, 92);
+        draw_vline(&mut bin, width, 418, 419, 60, 108);
+        draw_vline(&mut bin, width, 424, 429, 60, 108);
+
+        // Stray smudges on right side of thick barline that previously flipped repeat-end -> repeat-start
+        draw_vline(&mut bin, width, 434, 436, 76, 80);
+        draw_vline(&mut bin, width, 434, 436, 88, 92);
+
+        let systems = detect_initial_staff_systems(&bin, width as u32, height as u32);
+        assert_eq!(systems.len(), 1);
+
+        let bars = detect_guided_step2_barlines(&bin, width as u32, height as u32, &systems);
+        assert_eq!(bars.len(), 1);
+        assert_eq!(bars[0].kind, BarlineKind::RepeatEnd);
+    }
+
+    #[test]
+    fn keeps_single_barlines_around_multi_measure_rest() {
+        let width = 800usize;
+        let height = 220usize;
+        let mut bin = vec![0u8; width * height];
+        draw_staff(&mut bin, width, 50, 750, 60, 12); // top=60, mid=84, bot=108
+
+        // Left & right single barlines enclosing a multi-measure H-bar rest
+        draw_vline(&mut bin, width, 240, 241, 60, 108);
+        draw_vline(&mut bin, width, 250, 251, 72, 96); // left serif spanning lines 1..3
+        draw_vline(&mut bin, width, 250, 400, 81, 87); // thick horizontal rest bar on line 2
+        draw_vline(&mut bin, width, 399, 400, 72, 96); // right serif spanning lines 1..3
+        draw_vline(&mut bin, width, 410, 411, 60, 108);
+
+        let systems = detect_initial_staff_systems(&bin, width as u32, height as u32);
+        assert_eq!(systems.len(), 1);
+
+        let bars = detect_guided_step2_barlines(&bin, width as u32, height as u32, &systems);
+        assert_eq!(bars.len(), 2);
+        assert_eq!(bars[0].kind, BarlineKind::Single);
+        assert_eq!(bars[1].kind, BarlineKind::Single);
     }
 }

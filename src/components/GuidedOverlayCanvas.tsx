@@ -4288,31 +4288,98 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                         pointerEvents="all"
                       />
                     )}
-                    <line x1={bar.x} y1={y0} x2={bar.x} y2={y1} stroke={color} strokeWidth={2.5} />
-                    {(bar.kind === 'double' || bar.kind === 'final') && (
-                      <line
-                        x1={bar.x + 5}
-                        y1={y0}
-                        x2={bar.x + 5}
-                        y2={y1}
-                        stroke={color}
-                        strokeWidth={bar.kind === 'final' ? 4.5 : 2.2}
-                      />
-                    )}
-                    {bar.kind === 'repeat-start' && (
-                      <>
-                        <line x1={bar.x + 5} y1={y0} x2={bar.x + 5} y2={y1} stroke={color} strokeWidth={1.8} />
-                        <circle cx={bar.x + 11} cy={(geom.lines[1] + geom.lines[2]) / 2} r={2.8} fill={color} />
-                        <circle cx={bar.x + 11} cy={(geom.lines[2] + geom.lines[3]) / 2} r={2.8} fill={color} />
-                      </>
-                    )}
-                    {bar.kind === 'repeat-end' && (
-                      <>
-                        <line x1={bar.x - 5} y1={y0} x2={bar.x - 5} y2={y1} stroke={color} strokeWidth={1.8} />
-                        <circle cx={bar.x - 11} cy={(geom.lines[1] + geom.lines[2]) / 2} r={2.8} fill={color} />
-                        <circle cx={bar.x - 11} cy={(geom.lines[2] + geom.lines[3]) / 2} r={2.8} fill={color} />
-                      </>
-                    )}
+                    {(() => {
+                      const g = Math.max(6, geom.lineGap);
+                      const thinW = Math.min(3.0, Math.max(1.4, g * 0.16));
+                      const thickW = Math.min(9.5, Math.max(4.0, g * 0.5));
+                      const gapW = Math.min(7.5, Math.max(3.0, g * 0.36));
+                      const dotR = Math.min(4.2, Math.max(2.1, g * 0.2));
+                      const dotGap = Math.max(2.4, g * 0.26);
+                      const barH = y1 - y0;
+                      const dotY1 = (geom.lines[1] + geom.lines[2]) / 2;
+                      const dotY2 = (geom.lines[2] + geom.lines[3]) / 2;
+
+                      if (bar.kind === 'single') {
+                        return (
+                          <rect
+                            x={bar.x - thinW / 2}
+                            y={y0}
+                            width={thinW}
+                            height={barH}
+                            fill={color}
+                          />
+                        );
+                      }
+                      if (bar.kind === 'double') {
+                        const totalW = thinW + gapW + thinW;
+                        const leftEdge = bar.x - totalW / 2;
+                        return (
+                          <>
+                            <rect x={leftEdge} y={y0} width={thinW} height={barH} fill={color} />
+                            <rect
+                              x={leftEdge + thinW + gapW}
+                              y={y0}
+                              width={thinW}
+                              height={barH}
+                              fill={color}
+                            />
+                          </>
+                        );
+                      }
+                      if (bar.kind === 'final') {
+                        const totalW = thinW + gapW + thickW;
+                        const leftEdge = bar.x - totalW / 2;
+                        return (
+                          <>
+                            <rect x={leftEdge} y={y0} width={thinW} height={barH} fill={color} />
+                            <rect
+                              x={leftEdge + thinW + gapW}
+                              y={y0}
+                              width={thickW}
+                              height={barH}
+                              fill={color}
+                            />
+                          </>
+                        );
+                      }
+                      if (bar.kind === 'repeat-start') {
+                        const totalW = thickW + gapW + thinW;
+                        const leftEdge = bar.x - totalW / 2;
+                        const dotCx = leftEdge + totalW + dotGap + dotR;
+                        return (
+                          <>
+                            <rect x={leftEdge} y={y0} width={thickW} height={barH} fill={color} />
+                            <rect
+                              x={leftEdge + thickW + gapW}
+                              y={y0}
+                              width={thinW}
+                              height={barH}
+                              fill={color}
+                            />
+                            <circle cx={dotCx} cy={dotY1} r={dotR} fill={color} />
+                            <circle cx={dotCx} cy={dotY2} r={dotR} fill={color} />
+                          </>
+                        );
+                      }
+                      // repeat-end
+                      const totalW = thinW + gapW + thickW;
+                      const leftEdge = bar.x - totalW / 2;
+                      const dotCx = leftEdge - dotGap - dotR;
+                      return (
+                        <>
+                          <circle cx={dotCx} cy={dotY1} r={dotR} fill={color} />
+                          <circle cx={dotCx} cy={dotY2} r={dotR} fill={color} />
+                          <rect x={leftEdge} y={y0} width={thinW} height={barH} fill={color} />
+                          <rect
+                            x={leftEdge + thinW + gapW}
+                            y={y0}
+                            width={thickW}
+                            height={barH}
+                            fill={color}
+                          />
+                        </>
+                      );
+                    })()}
                     {isStep2Active && (
                       <>
                         {interactiveBar && (
@@ -6653,28 +6720,49 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
               if (activeStep === 2) {
                 const cx = Math.round(Math.max(sys.leftX + 4, Math.min(sys.rightX - 4, hoverPt.x)));
                 const geom = getSystemGeometryAtX(sys, cx);
-                const isDouble = barlineInputPreset !== 'single';
+                const g = Math.max(6, geom.lineGap);
+                const thinW = Math.min(3.0, Math.max(1.4, g * 0.16));
+                const thickW = Math.min(9.5, Math.max(4.0, g * 0.5));
+                const gapW = Math.min(7.5, Math.max(3.0, g * 0.36));
+                const dotR = Math.min(4.2, Math.max(2.1, g * 0.2));
+                const dotGap = Math.max(2.4, g * 0.26);
+                const y0 = geom.topY - 8;
+                const y1 = geom.bottomY + 8;
+                const dotY1 = (geom.lines[1] + geom.lines[2]) / 2;
+                const dotY2 = (geom.lines[2] + geom.lines[3]) / 2;
+                const barH = y1 - y0;
                 return (
-                  <g pointerEvents="none" opacity={0.88}>
-                    <line
-                      x1={cx}
-                      y1={geom.topY - 8}
-                      x2={cx}
-                      y2={geom.bottomY + 8}
-                      stroke="#7c3aed"
-                      strokeWidth={barlineInputPreset === 'final' || barlineInputPreset === 'repeat-end' ? 3.8 : 2.6}
-                      strokeDasharray="4 2"
-                    />
-                    {isDouble && (
-                      <line
-                        x1={barlineInputPreset === 'repeat-start' ? cx + 4 : cx - 4}
-                        y1={geom.topY - 8}
-                        x2={barlineInputPreset === 'repeat-start' ? cx + 4 : cx - 4}
-                        y2={geom.bottomY + 8}
-                        stroke="#7c3aed"
-                        strokeWidth={1.8}
-                        strokeDasharray="4 2"
-                      />
+                  <g pointerEvents="none" opacity={0.85}>
+                    {barlineInputPreset === 'single' && (
+                      <rect x={cx - thinW / 2} y={y0} width={thinW} height={barH} fill="#7c3aed" />
+                    )}
+                    {barlineInputPreset === 'double' && (
+                      <>
+                        <rect x={cx - (thinW + gapW + thinW) / 2} y={y0} width={thinW} height={barH} fill="#7c3aed" />
+                        <rect x={cx + gapW / 2} y={y0} width={thinW} height={barH} fill="#7c3aed" />
+                      </>
+                    )}
+                    {barlineInputPreset === 'final' && (
+                      <>
+                        <rect x={cx - (thinW + gapW + thickW) / 2} y={y0} width={thinW} height={barH} fill="#7c3aed" />
+                        <rect x={cx - (thinW + gapW + thickW) / 2 + thinW + gapW} y={y0} width={thickW} height={barH} fill="#7c3aed" />
+                      </>
+                    )}
+                    {barlineInputPreset === 'repeat-start' && (
+                      <>
+                        <rect x={cx - (thickW + gapW + thinW) / 2} y={y0} width={thickW} height={barH} fill="#7c3aed" />
+                        <rect x={cx - (thickW + gapW + thinW) / 2 + thickW + gapW} y={y0} width={thinW} height={barH} fill="#7c3aed" />
+                        <circle cx={cx + (thickW + gapW + thinW) / 2 + dotGap + dotR} cy={dotY1} r={dotR} fill="#7c3aed" />
+                        <circle cx={cx + (thickW + gapW + thinW) / 2 + dotGap + dotR} cy={dotY2} r={dotR} fill="#7c3aed" />
+                      </>
+                    )}
+                    {barlineInputPreset === 'repeat-end' && (
+                      <>
+                        <circle cx={cx - (thinW + gapW + thickW) / 2 - dotGap - dotR} cy={dotY1} r={dotR} fill="#7c3aed" />
+                        <circle cx={cx - (thinW + gapW + thickW) / 2 - dotGap - dotR} cy={dotY2} r={dotR} fill="#7c3aed" />
+                        <rect x={cx - (thinW + gapW + thickW) / 2} y={y0} width={thinW} height={barH} fill="#7c3aed" />
+                        <rect x={cx - (thinW + gapW + thickW) / 2 + thinW + gapW} y={y0} width={thickW} height={barH} fill="#7c3aed" />
+                      </>
                     )}
                     <circle
                       cx={cx}
