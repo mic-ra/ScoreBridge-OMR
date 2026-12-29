@@ -21,6 +21,11 @@ import type {
   UiLanguage,
 } from '../types/omr.ts';
 import type { GitHubUpdateCheckResult } from '../utils/githubUpdateChecker.ts';
+import {
+  detectHarmoniesInTauri,
+  detectInstrumentsInTauri,
+  detectLyricsInTauri,
+} from './tauriOcrEngine.ts';
 
 interface TauriInternals {
   invoke: <T = unknown>(command: string, args?: Record<string, unknown>) => Promise<T>;
@@ -396,7 +401,8 @@ export async function detectInstruments(
   options?: RequestOptions
 ): Promise<DetectInstrumentsResponse> {
   if (isTauriRuntime()) {
-    return invokeTauri<DetectInstrumentsResponse>('omr_detect_instruments', { payload }, options);
+    const invoke = window.__TAURI_INTERNALS__!.invoke;
+    return withAbortSignal(detectInstrumentsInTauri(invoke, payload), options?.signal);
   }
   return fetchJson<DetectInstrumentsResponse>(
     '/api/omr/guided/detect-instruments',
@@ -414,7 +420,8 @@ export async function detectHarmonies(
   options?: RequestOptions
 ): Promise<DetectHarmoniesResponse> {
   if (isTauriRuntime()) {
-    return invokeTauri<DetectHarmoniesResponse>('omr_detect_harmonies', { payload }, options);
+    const invoke = window.__TAURI_INTERNALS__!.invoke;
+    return withAbortSignal(detectHarmoniesInTauri(invoke, payload), options?.signal);
   }
   return fetchJson<DetectHarmoniesResponse>(
     '/api/omr/guided/harmonies',
@@ -450,7 +457,8 @@ export async function detectLyrics(
   options?: RequestOptions
 ): Promise<DetectLyricsResponse> {
   if (isTauriRuntime()) {
-    return invokeTauri<DetectLyricsResponse>('omr_detect_lyrics', { payload }, options);
+    const invoke = window.__TAURI_INTERNALS__!.invoke;
+    return withAbortSignal(detectLyricsInTauri(invoke, payload), options?.signal);
   }
   return fetchJson<DetectLyricsResponse>(
     '/api/omr/guided/lyrics',

@@ -1,32 +1,52 @@
 pub mod check;
+pub mod commands;
 pub mod config;
 pub mod paths;
 pub mod splash;
 pub mod url_guard;
 
-use config::{load_runtime_config, normalize_ui_language, sanitize_optional_path, write_runtime_config, RuntimeDesktopConfig};
+use commands::musescore::{
+    is_safe_musescore_executable, open_in_musescore_impl, resolve_musescore_target,
+    OpenInMuseScoreResponse,
+};
+use commands::omr::{
+    detect_lyric_bands_impl, extract_instrument_crops_impl, get_session_raster_impl,
+    guided_init_impl, guided_step_impl, read_tessdata_file_impl, DetectLyricBandsPayload,
+    DetectLyricBandsResponse, ExtractInstrumentCropsPayload, ExtractInstrumentCropsResponse,
+    GuidedInitPayload, GuidedStepPayload, GuidedStepResult, SessionRasterPayload,
+    SessionRasterResponse, TessdataFileResponse,
+};
+use commands::updater::{check_github_updates, GitHubUpdateCheckResult, FIXED_GITHUB_REPO};
+use config::{
+    load_runtime_config, normalize_ui_language, sanitize_optional_path, write_runtime_config,
+    RuntimeDesktopConfig,
+};
+use omr_core::SessionCache;
 use paths::{resolve_app_paths, AppPaths};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use splash::{build_splash_html, percent_encode_data_url, SPLASH_STAGES};
 use std::env;
+use std::fs;
+use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tauri::http::{header, Response, StatusCode};
 use tauri::{Manager, State, WebviewUrl, WebviewWindowBuilder};
 use url::Url;
 use url_guard::sanitize_allowed_github_url;
 
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const FIXED_GITHUB_REPO: &str = "mic-ra/ScoreBridge-OMR";
-const INCREMENT_7_PENDING: &str =
-    "Not yet implemented in Increment 6 (scheduled for Increment 7).";
+const OCR_WEBVIEW_BRIDGE_MSG: &str =
+    "Offline Tesseract OCR runs in the Tauri WebView worker bridge via omr_get_session_raster / omr_extract_instrument_crops / omr_read_tessdata_file.";
 
 pub struct AppState {
     pub paths: AppPaths,
     pub config: Mutex<RuntimeDesktopConfig>,
+    pub omr_cache: Arc<Mutex<SessionCache>>,
     pub version: String,
     pub last_heartbeat_ms: AtomicU64,
 }
@@ -70,6 +90,14 @@ pub struct DesktopSettingsResponse {
     pub auto_check_updates: bool,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenInMuseScorePayload {
+    #[serde(default)]
+    pub title: String,
+    pub music_xml: String,
+}
+
 fn current_unix_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -77,13 +105,18 @@ fn current_unix_ms() -> u64 {
         .unwrap_or(0)
 }
 
-fn build_status_response(paths: &AppPaths, cfg: &RuntimeDesktopConfig, version: &str) -> DesktopStatusResponse {
+fn build_status_response(
+    paths: &AppPaths,
+    cfg: &RuntimeDesktopConfig,
+    version: &str,
+) -> DesktopStatusResponse {
+    let detected = resolve_musescore_target(cfg.musescore_path.as_deref());
     DesktopStatusResponse {
         standalone: true,
         is_portable: paths.is_portable,
         app_version: version.to_string(),
         ui_language: cfg.ui_language.clone(),
-        musescore_detected_path: None,
+        musescore_detected_path: detected,
         configured_musescore_path: cfg.musescore_path.clone().unwrap_or_default(),
         auto_check_updates: cfg.auto_check_updates,
         github_repo: FIXED_GITHUB_REPO.to_string(),
@@ -112,6 +145,57 @@ fn open_url_safely(safe_url: &str) -> Result<(), String> {
     status
         .map(|_| ())
         .map_err(|e| format!("Failed to open external browser: {e}"))
+}
+
+fn serve_tessdata_request(paths: &AppPaths, cfg_tessdata_dir: Option<&str>, raw_path: &str) -> Response<Vec<u8>> {
+    let cleaned = raw_path.trim_start_matches('/').trim();
+    let allowed = matches!(
+        cleaned,
+        "deu.traineddata.gz" | "eng.traineddata.gz" | "deu.traineddata" | "eng.traineddata"
+    );
+    if !allowed {
+        return Response::builder()
+            .status(StatusCode::NOT_FOUND)
+            .header(header::CONTENT_TYPE, "text/plain")
+            .body(b"Not found".to_vec())
+            .unwrap();
+    }
+
+    let base_dir = cfg_tessdata_dir
+        .map(Path::new)
+        .filter(|p| p.is_dir())
+        .unwrap_or(&paths.tessdata_dir);
+
+    for sub in ["", "4.0.0_best_int", "4.0.0"] {
+        let candidate = if sub.is_empty() {
+            base_dir.join(cleaned)
+        } else {
+            base_dir.join(sub).join(cleaned)
+        };
+        if let Ok(meta) = fs::symlink_metadata(&candidate) {
+            if !meta.file_type().is_symlink() && meta.is_file() && meta.len() > 0 {
+                if let Ok(bytes) = fs::read(&candidate) {
+                    let content_type = if cleaned.ends_with(".gz") {
+                        "application/gzip"
+                    } else {
+                        "application/octet-stream"
+                    };
+                    return Response::builder()
+                        .status(StatusCode::OK)
+                        .header(header::CONTENT_TYPE, content_type)
+                        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+                        .body(bytes)
+                        .unwrap();
+                }
+            }
+        }
+    }
+
+    Response::builder()
+        .status(StatusCode::NOT_FOUND)
+        .header(header::CONTENT_TYPE, "text/plain")
+        .body(b"Tessdata language file not found".to_vec())
+        .unwrap()
 }
 
 #[tauri::command]
@@ -144,17 +228,27 @@ fn update_desktop_settings(
         cfg.ui_language = normalize_ui_language(Some(lang));
     }
     if let Some(ref path_opt) = payload.musescore_path {
-        cfg.musescore_path = sanitize_optional_path(path_opt.as_deref());
+        let sanitized = sanitize_optional_path(path_opt.as_deref());
+        if let Some(ref candidate) = sanitized {
+            if !is_safe_musescore_executable(candidate) {
+                return Err(
+                    "Invalid MuseScore path. Provide an absolute path to a MuseScore executable (outside Downloads/Temp)."
+                        .to_string(),
+                );
+            }
+        }
+        cfg.musescore_path = sanitized;
     }
     if let Some(auto_check) = payload.auto_check_updates {
         cfg.auto_check_updates = auto_check;
     }
 
     write_runtime_config(&state.paths.runtime_config_path, &cfg)?;
+    let detected = resolve_musescore_target(cfg.musescore_path.as_deref());
 
     Ok(DesktopSettingsResponse {
         ui_language: cfg.ui_language.clone(),
-        musescore_detected_path: None,
+        musescore_detected_path: detected,
         configured_musescore_path: cfg.musescore_path.clone().unwrap_or_default(),
         auto_check_updates: cfg.auto_check_updates,
     })
@@ -163,49 +257,126 @@ fn update_desktop_settings(
 #[tauri::command]
 fn open_external_url(url: String) -> Result<(), String> {
     let Some(safe_url) = sanitize_allowed_github_url(&url) else {
-        return Err("Blocked external URL: only allowed HTTPS GitHub links may be opened.".to_string());
+        return Err(
+            "Blocked external URL: only allowed HTTPS GitHub links may be opened.".to_string(),
+        );
     };
     open_url_safely(&safe_url)
 }
 
 #[tauri::command]
-fn check_desktop_updates() -> Result<Value, String> {
-    Err(INCREMENT_7_PENDING.to_string())
+async fn check_desktop_updates(
+    state: State<'_, AppState>,
+) -> Result<GitHubUpdateCheckResult, String> {
+    check_github_updates(&state.version).await
 }
 
 #[tauri::command]
-fn open_in_musescore(_payload: Value) -> Result<Value, String> {
-    Err(INCREMENT_7_PENDING.to_string())
+fn open_in_musescore(
+    payload: OpenInMuseScorePayload,
+    state: State<'_, AppState>,
+) -> Result<OpenInMuseScoreResponse, String> {
+    let configured = state
+        .config
+        .lock()
+        .map_err(|_| "Runtime config state lock poisoned.".to_string())?
+        .musescore_path
+        .clone();
+    open_in_musescore_impl(
+        &state.paths,
+        configured.as_deref(),
+        &payload.title,
+        &payload.music_xml,
+    )
 }
 
 #[tauri::command]
-fn omr_guided_init(_payload: Value) -> Result<Value, String> {
-    Err(INCREMENT_7_PENDING.to_string())
+async fn omr_guided_init(
+    payload: GuidedInitPayload,
+    state: State<'_, AppState>,
+) -> Result<Value, String> {
+    let cache = Arc::clone(&state.omr_cache);
+    tauri::async_runtime::spawn_blocking(move || guided_init_impl(&cache, payload))
+        .await
+        .map_err(|e| format!("OMR worker join error: {e}"))?
 }
 
 #[tauri::command]
-fn omr_guided_step(_payload: Value) -> Result<Value, String> {
-    Err(INCREMENT_7_PENDING.to_string())
+async fn omr_guided_step(
+    payload: GuidedStepPayload,
+    state: State<'_, AppState>,
+) -> Result<GuidedStepResult, String> {
+    let cache = Arc::clone(&state.omr_cache);
+    tauri::async_runtime::spawn_blocking(move || guided_step_impl(&cache, payload))
+        .await
+        .map_err(|e| format!("OMR worker join error: {e}"))?
+}
+
+#[tauri::command]
+async fn omr_detect_lyric_bands(
+    payload: DetectLyricBandsPayload,
+    state: State<'_, AppState>,
+) -> Result<DetectLyricBandsResponse, String> {
+    let cache = Arc::clone(&state.omr_cache);
+    tauri::async_runtime::spawn_blocking(move || detect_lyric_bands_impl(&cache, payload))
+        .await
+        .map_err(|e| format!("OMR worker join error: {e}"))?
+}
+
+#[tauri::command]
+async fn omr_get_session_raster(
+    payload: SessionRasterPayload,
+    state: State<'_, AppState>,
+) -> Result<SessionRasterResponse, String> {
+    let cache = Arc::clone(&state.omr_cache);
+    tauri::async_runtime::spawn_blocking(move || get_session_raster_impl(&cache, payload))
+        .await
+        .map_err(|e| format!("OMR worker join error: {e}"))?
+}
+
+#[tauri::command]
+async fn omr_extract_instrument_crops(
+    payload: ExtractInstrumentCropsPayload,
+    state: State<'_, AppState>,
+) -> Result<ExtractInstrumentCropsResponse, String> {
+    let cache = Arc::clone(&state.omr_cache);
+    tauri::async_runtime::spawn_blocking(move || extract_instrument_crops_impl(&cache, payload))
+        .await
+        .map_err(|e| format!("OMR worker join error: {e}"))?
+}
+
+#[tauri::command]
+async fn omr_read_tessdata_file(
+    lang: String,
+    state: State<'_, AppState>,
+) -> Result<TessdataFileResponse, String> {
+    let paths = state.paths.clone();
+    let custom_dir = state
+        .config
+        .lock()
+        .map_err(|_| "Runtime config state lock poisoned.".to_string())?
+        .tessdata_dir
+        .clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        read_tessdata_file_impl(&paths, custom_dir.as_deref(), &lang)
+    })
+    .await
+    .map_err(|e| format!("OCR tessdata worker join error: {e}"))?
 }
 
 #[tauri::command]
 fn omr_detect_instruments(_payload: Value) -> Result<Value, String> {
-    Err(INCREMENT_7_PENDING.to_string())
+    Err(OCR_WEBVIEW_BRIDGE_MSG.to_string())
 }
 
 #[tauri::command]
 fn omr_detect_harmonies(_payload: Value) -> Result<Value, String> {
-    Err(INCREMENT_7_PENDING.to_string())
-}
-
-#[tauri::command]
-fn omr_detect_lyric_bands(_payload: Value) -> Result<Value, String> {
-    Err(INCREMENT_7_PENDING.to_string())
+    Err(OCR_WEBVIEW_BRIDGE_MSG.to_string())
 }
 
 #[tauri::command]
 fn omr_detect_lyrics(_payload: Value) -> Result<Value, String> {
-    Err(INCREMENT_7_PENDING.to_string())
+    Err(OCR_WEBVIEW_BRIDGE_MSG.to_string())
 }
 
 pub fn run() {
@@ -217,6 +388,7 @@ pub fn run() {
     let state = AppState {
         paths,
         config: Mutex::new(initial_cfg),
+        omr_cache: Arc::new(Mutex::new(SessionCache::default())),
         version: APP_VERSION.to_string(),
         last_heartbeat_ms: AtomicU64::new(current_unix_ms()),
     };
@@ -229,6 +401,15 @@ pub fn run() {
                 let _ = main_win.set_focus();
             }
         }))
+        .register_uri_scheme_protocol("tessdata", |ctx, req| {
+            let state = ctx.app_handle().state::<AppState>();
+            let custom_dir = state
+                .config
+                .lock()
+                .ok()
+                .and_then(|c| c.tessdata_dir.clone());
+            serve_tessdata_request(&state.paths, custom_dir.as_deref(), req.uri().path())
+        })
         .manage(state)
         .setup(move |app| {
             let splash_html = build_splash_html(APP_VERSION, is_portable, hold_preview);
@@ -282,6 +463,9 @@ pub fn run() {
             omr_detect_harmonies,
             omr_detect_lyric_bands,
             omr_detect_lyrics,
+            omr_get_session_raster,
+            omr_extract_instrument_crops,
+            omr_read_tessdata_file,
             open_external_url,
         ])
         .run(tauri::generate_context!())
@@ -314,35 +498,18 @@ mod tests {
     }
 
     #[test]
-    fn increment_7_stubs_return_clear_pending_message() {
-        assert_eq!(check_desktop_updates().unwrap_err(), INCREMENT_7_PENDING);
-        assert_eq!(
-            open_in_musescore(serde_json::json!({})).unwrap_err(),
-            INCREMENT_7_PENDING
-        );
-        assert_eq!(
-            omr_guided_init(serde_json::json!({})).unwrap_err(),
-            INCREMENT_7_PENDING
-        );
-        assert_eq!(
-            omr_guided_step(serde_json::json!({})).unwrap_err(),
-            INCREMENT_7_PENDING
-        );
-        assert_eq!(
-            omr_detect_instruments(serde_json::json!({})).unwrap_err(),
-            INCREMENT_7_PENDING
-        );
-        assert_eq!(
-            omr_detect_harmonies(serde_json::json!({})).unwrap_err(),
-            INCREMENT_7_PENDING
-        );
-        assert_eq!(
-            omr_detect_lyric_bands(serde_json::json!({})).unwrap_err(),
-            INCREMENT_7_PENDING
-        );
-        assert_eq!(
-            omr_detect_lyrics(serde_json::json!({})).unwrap_err(),
-            INCREMENT_7_PENDING
-        );
+    fn tessdata_protocol_blocks_traversal_and_unknown_files() {
+        let paths = AppPaths {
+            app_dir: std::path::PathBuf::from("/tmp/app"),
+            data_dir: std::path::PathBuf::from("/tmp/data"),
+            exports_dir: std::path::PathBuf::from("/tmp/data/exports"),
+            runtime_config_path: std::path::PathBuf::from("/tmp/data/runtime-config.json"),
+            tessdata_dir: std::path::PathBuf::from("/tmp/app/tessdata"),
+            is_portable: false,
+        };
+        let res = serve_tessdata_request(&paths, None, "/../runtime-config.json");
+        assert_eq!(res.status(), StatusCode::NOT_FOUND);
+        let res2 = serve_tessdata_request(&paths, None, "/fra.traineddata.gz");
+        assert_eq!(res2.status(), StatusCode::NOT_FOUND);
     }
 }
