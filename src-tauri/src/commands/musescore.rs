@@ -340,7 +340,6 @@ pub fn open_in_musescore_impl(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::env;
 
     #[test]
     fn validates_music_xml_and_blocks_xxe() {
@@ -377,11 +376,37 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn rejects_symlink_executable_and_writes_export_atomically() {
+        use std::env;
+
+        struct DirCleanupGuard(PathBuf);
+        impl Drop for DirCleanupGuard {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let root = env::temp_dir().join(format!("scorebridge-ms-{}-{nanos}", std::process::id()));
+        // `is_safe_musescore_executable` intentionally rejects `tmp`, `temp`, and `downloads`
+        // segments, so avoid `env::temp_dir()` (`/tmp` on Linux) for the synthetic valid path.
+        let base_dir = env::var_os("HOME")
+            .map(PathBuf::from)
+            .filter(|p| {
+                if !p.is_absolute() {
+                    return false;
+                }
+                let s = p.to_string_lossy().replace('\\', "/").to_ascii_lowercase();
+                !s.split('/').any(|seg| matches!(seg, "downloads" | "temp" | "tmp"))
+            })
+            .unwrap_or_else(|| env::current_dir().unwrap());
+        let root = base_dir.join(format!(
+            ".scorebridge-ms-test-{}-{nanos}",
+            std::process::id()
+        ));
+        let _cleanup = DirCleanupGuard(root.clone());
+
         let bin_dir = root.join("bin");
         let exports_dir = root.join("exports");
         fs::create_dir_all(&bin_dir).unwrap();
@@ -408,7 +433,5 @@ mod tests {
         assert!(res.ok);
         assert!(Path::new(&res.file_path).is_file());
         assert!(Path::new(&res.file_path).starts_with(&exports_dir));
-
-        let _ = fs::remove_dir_all(&root);
     }
 }
