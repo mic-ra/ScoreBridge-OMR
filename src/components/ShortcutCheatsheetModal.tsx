@@ -24,6 +24,7 @@ const GROUPS_BY_LANG: Record<UiLanguage, ShortcutGroup[]> = {
       title: 'View & Navigation',
       items: [
         { keys: 'Shift + F', description: 'Toggle fullscreen (entire app)' },
+        { keys: '^', description: 'Toggle side panel' },
         { keys: 'Ctrl + 0', description: 'Fit whole page' },
         { keys: 'Ctrl + 1', description: 'Fit to width' },
         { keys: 'Ctrl + 2', description: 'Fit to height' },
@@ -55,7 +56,7 @@ const GROUPS_BY_LANG: Record<UiLanguage, ShortcutGroup[]> = {
         {
           keys: 'Alt + ↑ / Alt + ↓',
           description:
-            'Increase / Decrease: Step 3 Barline type · Step 4 Clef type · Step 5 Key accidentals · Step 7 Note pitch · Step 8 Note value · Step 10 Rest value',
+            'Increase / Decrease: Step 3 Barline type · Step 4 Clef type · Step 5 Key accidentals · Step 6 Time numerator · Step 7 Note pitch · Step 8 Note value · Step 10 Rest value',
         },
         {
           keys: '# / B',
@@ -78,7 +79,7 @@ const GROUPS_BY_LANG: Record<UiLanguage, ShortcutGroup[]> = {
         { keys: 'Ctrl + Enter', description: 'Apply edited verse text onto note slots (Step 14)' },
         {
           keys: '← / → / Home',
-          description: 'Resize or reset right step panel when divider is focused',
+          description: 'Resize or reset right side panel when divider is focused',
         },
       ],
     },
@@ -88,6 +89,7 @@ const GROUPS_BY_LANG: Record<UiLanguage, ShortcutGroup[]> = {
       title: 'Ansicht & Navigation',
       items: [
         { keys: 'Umschalt + F', description: 'Vollbild umschalten (gesamte App)' },
+        { keys: '^', description: 'Seitenleiste ein-/ausklappen' },
         { keys: 'Strg + 0', description: 'Ganze Seite einpassen' },
         { keys: 'Strg + 1', description: 'Auf Seitenbreite anpassen' },
         { keys: 'Strg + 2', description: 'Auf Seitenhöhe anpassen' },
@@ -119,7 +121,7 @@ const GROUPS_BY_LANG: Record<UiLanguage, ShortcutGroup[]> = {
         {
           keys: 'Alt + ↑ / Alt + ↓',
           description:
-            'Erhöhen / Verringern: Schritt 3 Taktstrich-Typ · Schritt 4 Schlüssel · Schritt 5 Tonart-Vorzeichen · Schritt 7 Tonhöhe · Schritt 8 Notenwert · Schritt 10 Pausenwert',
+            'Erhöhen / Verringern: Schritt 3 Taktstrich-Typ · Schritt 4 Schlüssel · Schritt 5 Tonart-Vorzeichen · Schritt 6 Taktzähler · Schritt 7 Tonhöhe · Schritt 8 Notenwert · Schritt 10 Pausenwert',
         },
         {
           keys: '# / B',
@@ -143,7 +145,7 @@ const GROUPS_BY_LANG: Record<UiLanguage, ShortcutGroup[]> = {
         { keys: 'Strg + Enter', description: 'Strophentext 1:1 auf Noten-Slots anwenden (Schritt 14)' },
         {
           keys: '← / → / Pos1',
-          description: 'Breite des rechten Panels anpassen oder zurücksetzen (Fokus auf Trennlinie)',
+          description: 'Breite der rechten Seitenleiste anpassen oder zurücksetzen (Fokus auf Trennlinie)',
         },
       ],
     },

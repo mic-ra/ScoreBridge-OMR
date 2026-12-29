@@ -37,7 +37,7 @@ You can always export `.musicxml` directly in Step 15 and open it manually in Mu
 
 ## Right Side Panel Became Too Wide or Narrow
 
-Double-click the vertical drag separator on the left edge of the right step panel (or focus it and press `Home`) to reset it to the default **`360 px`**.
+Double-click the vertical drag separator on the left edge of the right side panel (or focus it and press `Home`) to reset it to the default **`360 px`**.
 
 ## Running the Desktop Runtime Self-Check (`--check`)
 

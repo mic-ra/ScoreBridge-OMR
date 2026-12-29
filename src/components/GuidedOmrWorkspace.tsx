@@ -765,6 +765,75 @@ const AllowedNumberSpinbutton: React.FC<AllowedNumberSpinbuttonProps> = ({
   );
 };
 
+interface CompactSpinInputProps {
+  id?: string;
+  ariaLabel: string;
+  decreaseTitle: string;
+  increaseTitle: string;
+  min: number;
+  max: number;
+  value: number;
+  isMixed?: boolean;
+  disabled?: boolean;
+  onChange: (nextVal: number) => void;
+}
+
+const CompactSpinInput: React.FC<CompactSpinInputProps> = ({
+  id,
+  ariaLabel,
+  decreaseTitle,
+  increaseTitle,
+  min,
+  max,
+  value,
+  isMixed = false,
+  disabled = false,
+  onChange,
+}) => {
+  const clampVal = (raw: number) => Math.max(min, Math.min(max, Math.round(raw)));
+  return (
+    <div className="flex w-full items-center rounded border border-slate-300 bg-white overflow-hidden">
+      <button
+        type="button"
+        disabled={disabled || (!isMixed && value <= min)}
+        onClick={() => onChange(clampVal(value - 1))}
+        title={decreaseTitle}
+        aria-label={decreaseTitle}
+        className="px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:text-slate-300 disabled:hover:bg-white cursor-pointer disabled:cursor-not-allowed border-r border-slate-200 shrink-0"
+      >
+        −
+      </button>
+      <input
+        id={id}
+        type="number"
+        min={min}
+        max={max}
+        step={1}
+        disabled={disabled}
+        value={isMixed ? '' : value}
+        placeholder={isMixed ? '—' : undefined}
+        onChange={(e) => {
+          if (e.target.value === '') return;
+          const val = Number(e.target.value);
+          if (Number.isFinite(val)) onChange(clampVal(val));
+        }}
+        aria-label={ariaLabel}
+        className="w-full min-w-0 flex-1 py-1 text-center text-xs font-medium text-slate-800 tabular-nums focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+      />
+      <button
+        type="button"
+        disabled={disabled || (!isMixed && value >= max)}
+        onClick={() => onChange(clampVal(value + 1))}
+        title={increaseTitle}
+        aria-label={increaseTitle}
+        className="px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:text-slate-300 disabled:hover:bg-white cursor-pointer disabled:cursor-not-allowed border-l border-slate-200 shrink-0"
+      >
+        +
+      </button>
+    </div>
+  );
+};
+
 const NoteValueModeIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
   <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
     <path d="M7.5 14.5V4.8L16 3.2V13" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
@@ -1012,6 +1081,10 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
   const [voiceFilter, setVoiceFilter] = useState<'all' | VoiceNumber>('all');
   const [voiceDisplayMode, setVoiceDisplayMode] = useState<'filter' | 'highlight'>('filter');
   const [barlineInputPreset, setBarlineInputPreset] = useState<BarlineKind>('single');
+  const [timeSignatureInputPreset, setTimeSignatureInputPreset] = useState<{
+    beats: number;
+    beatType: number;
+  }>({ beats: 4, beatType: 4 });
   const [coupleAccoladeBarlines, setCoupleAccoladeBarlines] = useState(true);
   const [showLedgerLines, setShowLedgerLines] = useState(false);
   const [showBeamSpans, setShowBeamSpans] = useState(false);
@@ -6264,6 +6337,84 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     });
   };
 
+  const handleAddTimeSignatureForSystem = (systemId: string, x?: number) => {
+    const cur = sessionRef.current;
+    if (!cur || isCurrentLocked) return;
+    const sys = cur.systems.find((s) => s.id === systemId);
+    if (!sys) return;
+    commitDiscreteMutation();
+    setSession((prev) => {
+      if (!prev) return prev;
+      const existingBySys = new Map<string, GuidedTimeSignature>();
+      if (prev.timeSignatures && prev.timeSignatures.length > 0) {
+        prev.timeSignatures.forEach((ts, idx) => {
+          const sId = ts.systemId ?? prev.systems[idx]?.id ?? prev.systems[0]?.id;
+          if (sId) existingBySys.set(sId, ts);
+        });
+      } else if (prev.systems[0]) {
+        existingBySys.set(prev.systems[0].id, {
+          ...prev.timeSignature,
+          systemId: prev.systems[0].id,
+        });
+      }
+      const existing = existingBySys.get(systemId);
+      if (existing && !existing.cleared && existing.detectedBy !== 'inherited') {
+        return prev;
+      }
+      const g = getSystemGeometryAtX(sys, x ?? sys.leftX);
+      const kb = prev.keyBoxes.find((k) => k.systemId === systemId);
+      const clef = prev.clefs.find((c) => c.systemId === systemId);
+      const fallbackX = Math.round(
+        kb
+          ? kb.endX + g.lineGap * 1.4
+          : clef
+            ? clef.x + g.lineGap * 2.6
+            : sys.leftX + g.lineGap * 3.4
+      );
+      const targetX = Math.round(
+        Math.max(sys.leftX + 6, Math.min(sys.rightX - 6, x ?? existing?.x ?? fallbackX))
+      );
+      const xg = getSystemGeometryAtX(sys, targetX);
+      const newEntry: GuidedTimeSignature = {
+        systemId,
+        beats: timeSignatureInputPreset.beats,
+        beatType: timeSignatureInputPreset.beatType,
+        x: targetX,
+        yTop: Math.round(xg.topY - xg.lineGap * 0.35),
+        yBottom: Math.round(xg.bottomY + xg.lineGap * 0.35),
+        detectedBy: 'manual',
+        cleared: false,
+      };
+      const nextList: GuidedTimeSignature[] = prev.systems.map((s) => {
+        if (s.id === systemId) return newEntry;
+        const raw = existingBySys.get(s.id);
+        return raw ? { ...raw, systemId: s.id } : { ...prev.timeSignature, systemId: s.id };
+      });
+      const resolvedMap = resolveEffectiveTimeSignaturesBySystem(
+        prev.systems,
+        prev.timeSignature,
+        nextList
+      );
+      const syncedList = nextList.map((item) => {
+        if (item.detectedBy === 'inherited' && item.systemId) {
+          const r = resolvedMap.get(item.systemId);
+          return r ? { ...item, beats: r.beats, beatType: r.beatType } : item;
+        }
+        return item;
+      });
+      const firstActive =
+        syncedList.find((item) => !item.cleared && item.detectedBy !== 'inherited') ??
+        newEntry;
+      return {
+        ...prev,
+        timeSignature: firstActive,
+        timeSignatures: syncedList,
+      };
+    });
+    setSelectedTimeSignatureSystemIds([systemId]);
+    setAnchorTimeSignatureSystemId(systemId);
+  };
+
   const measureAnalysis = useMemo(() => {
     if (!session) {
       return {
@@ -6868,6 +7019,44 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
             </div>
           )}
         </div>
+        {!isCurrentLocked && toolMode === 'add' && (
+          <div className="bg-violet-50/80 border border-violet-200 rounded-lg p-3 space-y-2">
+            <span className="block font-semibold text-violet-950">
+              {uiLanguage === 'en' ? '+ Add time signature' : '+ Taktangabe hinzufügen'}
+            </span>
+            <p className="text-[11px] text-violet-900/90">
+              {uiLanguage === 'en'
+                ? 'Click on a staff without an active time signature to place one.'
+                : 'Klicke auf eine Notenzeile ohne aktive Taktangabe, um eine einzufügen.'}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label htmlFor="ts-add-beats" className="block text-violet-900/80 mb-1">
+                  {uiLanguage === 'en' ? 'Numerator' : 'Zähler'}
+                </label>
+                <AllowedNumberSpinbutton
+                  id="ts-add-beats"
+                  ariaLabel={uiLanguage === 'en' ? 'New numerator' : 'Neuer Zähler'}
+                  allowedValues={ALLOWED_TIME_BEATS}
+                  value={timeSignatureInputPreset.beats}
+                  onChange={(beats) => setTimeSignatureInputPreset((p) => ({ ...p, beats }))}
+                />
+              </div>
+              <div>
+                <label htmlFor="ts-add-type" className="block text-violet-900/80 mb-1">
+                  {uiLanguage === 'en' ? 'Denominator' : 'Nenner'}
+                </label>
+                <AllowedNumberSpinbutton
+                  id="ts-add-type"
+                  ariaLabel={uiLanguage === 'en' ? 'New denominator' : 'Neuer Nenner'}
+                  allowedValues={ALLOWED_TIME_BEAT_TYPES}
+                  value={timeSignatureInputPreset.beatType}
+                  onChange={(beatType) => setTimeSignatureInputPreset((p) => ({ ...p, beatType }))}
+                />
+              </div>
+            </div>
+          </div>
+        )}
         <div className="bg-violet-50/70 border border-violet-200 rounded-lg p-3 space-y-2.5">
           <span className="block font-semibold text-violet-950">
             {hasTsSelection
@@ -6887,7 +7076,13 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                     : `Erkannte Taktangabe (${tsSourceLabel(session.timeSignature)})`}
           </span>
           <div className="grid grid-cols-2 gap-2">
-            <div>
+            <div
+              title={
+                uiLanguage === 'en'
+                  ? 'Numerator (Alt+↑ / Alt+↓)'
+                  : 'Zähler (Alt+↑ / Alt+↓)'
+              }
+            >
               <label htmlFor="ts-beats" className="block text-slate-600 mb-1">
                 {uiLanguage === 'en' ? 'Numerator' : 'Zähler'}
               </label>
@@ -8258,6 +8453,19 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
       return;
     }
 
+    // ^ -> Toggle side panel (EN Shift+6 '^' and DE QWERTZ top-left dead key '^')
+    if (
+      !mod &&
+      !e.altKey &&
+      (e.key === '^' || (e.code === 'Backquote' && e.key === 'Dead' && !e.shiftKey))
+    ) {
+      if (activeStep >= 2) {
+        e.preventDefault();
+        setIsFullscreenPanelOpen((prev) => !prev);
+      }
+      return;
+    }
+
     if (activeStep < 2 || activeStep > 14 || omrStep === null || !session) {
       return;
     }
@@ -8350,6 +8558,31 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
           updateKeyFifths(nextFifths, targetIds);
           return;
         }
+        if (
+          (omrStep === 5 || (omrStep === 12 && !isLyricsStep && controlInputMode === 'time')) &&
+          session.systems.length > 0
+        ) {
+          const targetIds =
+            selectedTimeSignatureSystemIds.length > 0 ? selectedTimeSignatureSystemIds : undefined;
+          const effMap = resolveEffectiveTimeSignaturesBySystem(
+            session.systems,
+            session.timeSignature,
+            session.timeSignatures
+          );
+          const firstSysId = targetIds ? targetIds[0] : session.systems[0]?.id;
+          const curBeats =
+            (firstSysId ? effMap.get(firstSysId)?.beats : undefined) ?? session.timeSignature.beats;
+          const curIdx = ALLOWED_TIME_BEATS.indexOf(
+            curBeats as (typeof ALLOWED_TIME_BEATS)[number]
+          );
+          const nextIdx = Math.max(
+            0,
+            Math.min(ALLOWED_TIME_BEATS.length - 1, (curIdx >= 0 ? curIdx : 2) + delta)
+          );
+          e.preventDefault();
+          updateTimeSignatures({ beats: ALLOWED_TIME_BEATS[nextIdx] }, targetIds);
+          return;
+        }
         if (omrStep === 6 && selectedNoteheadIds.length > 0) {
           e.preventDefault();
           updateSelectedNoteheads((nh) => ({
@@ -8417,12 +8650,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         !isCurrentLocked &&
         (!isLyricsStep || showLyricsSearchBands) &&
         omrStep !== 3 &&
-        omrStep !== 5 &&
-        !(
-          omrStep === 12 &&
-          !isLyricsStep &&
-          (controlInputMode === 'clef' || controlInputMode === 'time')
-        );
+        !(omrStep === 12 && !isLyricsStep && controlInputMode === 'clef');
       if (canAdd) {
         e.preventDefault();
         setEraseTargetOverlay('none');
@@ -9358,6 +9586,8 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
               onAddHarmonyBandForSystem={handleAddHarmonyBandForSystem}
               onDeleteHarmonyBand={handleDeleteHarmonyBand}
               onAddKeyBoxForSystem={handleAddKeyBoxForSystem}
+              onAddTimeSignatureForSystem={handleAddTimeSignatureForSystem}
+              timeSignatureInputPreset={timeSignatureInputPreset}
               onAddLyricBandForSystem={handleAddLyricBandForSystem}
               onDeleteLyricBand={handleDeleteLyricBand}
               onResizeLyricBandEnd={async (affectedSystemIds) => {
@@ -9726,7 +9956,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsFullscreenPanelOpen(false)}
-                  title={wt.collapsePanel}
+                  title={`${wt.collapsePanel} (^)`}
                   aria-label={wt.collapsePanel}
                   className="p-1 rounded text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 cursor-pointer transition-colors"
                 >
@@ -9873,23 +10103,30 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                     {!isCurrentLocked &&
                       (() => {
                         const isMultiSystem = selectedSystems.length > 1;
-                        const distinctAccolades = new Set(
-                          selectedSystems.map(
-                            (s) =>
-                              s.accoladeIndex ??
-                              session.systems.findIndex((x) => x.id === s.id) + 1
-                          )
+                        const accoladeValues = selectedSystems.map(
+                          (s) =>
+                            s.accoladeIndex ??
+                            session.systems.findIndex((x) => x.id === s.id) + 1
                         );
+                        const distinctAccolades = new Set(accoladeValues);
                         const isMixedAccolade = distinctAccolades.size > 1;
-                        const sharedAccolade = isMixedAccolade
-                          ? ''
-                          : ([...distinctAccolades][0] ?? 1);
+                        const currentAccolade = isMixedAccolade
+                          ? Math.max(...accoladeValues)
+                          : (accoladeValues[0] ?? 1);
 
-                        const distinctTracks = new Set(
-                          selectedSystems.map((s) => s.trackIndex ?? 1)
-                        );
+                        const trackValues = selectedSystems.map((s) => s.trackIndex ?? 1);
+                        const distinctTracks = new Set(trackValues);
                         const isMixedTrack = distinctTracks.size > 1;
-                        const sharedTrack = isMixedTrack ? '' : ([...distinctTracks][0] ?? 1);
+                        const currentTrack = isMixedTrack
+                          ? Math.max(...trackValues)
+                          : (trackValues[0] ?? 1);
+
+                        const voiceCounts = selectedSystems.map((s) => getSystemVoiceCount(s));
+                        const distinctVoiceCounts = new Set(voiceCounts);
+                        const isMixedVoices = distinctVoiceCounts.size > 1;
+                        const currentVc: VoiceNumber = isMixedVoices
+                          ? (Math.max(...voiceCounts) as VoiceNumber)
+                          : (voiceCounts[0] ?? 1);
 
                         const distinctPartNames = new Set(
                           selectedSystems.map((s) => (s.partName ?? '').trim())
@@ -9924,237 +10161,272 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                           : ([...distinctGroupTypes][0] ?? 'single');
 
                         return (
-                          <div className="pt-2 border-t border-slate-200 space-y-2.5">
-                            <div className="flex items-center justify-between gap-2">
+                          <>
+                            <div className="pt-2 border-t border-slate-200 space-y-2.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="block font-semibold text-slate-800">
+                                  Instrument
+                                </span>
+                                {isMultiSystem && (
+                                  <span className="text-[10px] text-slate-500">
+                                    {uiLanguage === 'en'
+                                      ? `Applies to ${selectedSystems.length} staves`
+                                      : `Gilt für ${selectedSystems.length} Zeilen`}
+                                  </span>
+                                )}
+                              </div>
+
+                              {/* 1. Instrument */}
+                              <div>
+                                <div className="flex items-center justify-between gap-2 mb-0.5">
+                                  <label
+                                    htmlFor="sys-partname-input"
+                                    className="block text-[11px] text-slate-600"
+                                  >
+                                    {uiLanguage === 'en'
+                                      ? 'Instrument (optional):'
+                                      : 'Instrument (optional):'}
+                                  </label>
+                                  {!isCurrentLocked && (
+                                    <button
+                                      type="button"
+                                      disabled={isDetectingInstruments}
+                                      onClick={detectInstrumentsFromScore}
+                                      title={
+                                        uiLanguage === 'en'
+                                          ? 'Detect instrument names to the left of staves offline'
+                                          : 'Instrumentennamen links neben den Zeilen offline erkennen'
+                                      }
+                                      className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:text-blue-900 disabled:text-slate-400 cursor-pointer disabled:cursor-not-allowed shrink-0"
+                                    >
+                                      {isDetectingInstruments ? (
+                                        <Loader2
+                                          className="w-3 h-3 animate-spin"
+                                          aria-hidden="true"
+                                        />
+                                      ) : (
+                                        <ScanText className="w-3 h-3" aria-hidden="true" />
+                                      )}
+                                      <span>
+                                        {isDetectingInstruments
+                                          ? uiLanguage === 'en'
+                                            ? 'Detecting…'
+                                            : 'Erkenne…'
+                                          : uiLanguage === 'en'
+                                            ? 'Detect OCR'
+                                            : 'OCR erkennen'}
+                                      </span>
+                                    </button>
+                                  )}
+                                </div>
+                                <InstrumentCombobox
+                                  id="sys-partname-input"
+                                  disabled={isCurrentLocked}
+                                  placeholder={
+                                    isMixedPartName
+                                      ? uiLanguage === 'en'
+                                        ? 'Mixed values… (overwrites all)'
+                                        : 'Mehrere Werte… (überschreibt alle)'
+                                      : uiLanguage === 'en'
+                                        ? 'e.g., Violin, Piano'
+                                        : 'z. B. Violine, Klavier'
+                                  }
+                                  value={sharedPartName}
+                                  onChange={(val) => {
+                                    setInstrumentOcrHint(null);
+                                    updateSelectedSystemsInstrumentName(val);
+                                  }}
+                                />
+                              </div>
+
+                              {/* 2. Abbreviation */}
+                              <div>
+                                <label
+                                  htmlFor="sys-partabbr-input"
+                                  className="block text-[11px] text-slate-600 mb-1"
+                                  title={
+                                    uiLanguage === 'en'
+                                      ? 'Used for subsequent staff matching and <part-abbreviation> in MusicXML export'
+                                      : 'Wird für Folgezeilen-Zuordnung und <part-abbreviation> im MusicXML-Export genutzt'
+                                  }
+                                >
+                                  {uiLanguage === 'en'
+                                    ? 'Abbreviation (MusicXML)'
+                                    : 'Abkürzung (MusicXML)'}
+                                </label>
+                                <InstrumentCombobox
+                                  id="sys-partabbr-input"
+                                  mode="abbreviation"
+                                  maxLength={24}
+                                  disabled={isCurrentLocked}
+                                  placeholder={
+                                    isMixedPartAbbr
+                                      ? uiLanguage === 'en'
+                                        ? 'Mixed values… (overwrites all)'
+                                        : 'Mehrere Werte… (überschreibt alle)'
+                                      : uiLanguage === 'en'
+                                        ? 'e.g., Fl., Pno., Vl.'
+                                        : 'z. B. Fl., Pno., Vl.'
+                                  }
+                                  value={sharedPartAbbr}
+                                  onChange={(val) => {
+                                    setInstrumentOcrHint(null);
+                                    updateSelectedSystemsGrouping({
+                                      partAbbreviation: val,
+                                    });
+                                  }}
+                                />
+                              </div>
+
+                              {/* 3. Transposition */}
+                              <div>
+                                <label
+                                  htmlFor="sys-transpose-select"
+                                  className="block text-[11px] text-slate-600 mb-1"
+                                  title={
+                                    uiLanguage === 'en'
+                                      ? 'Exports <transpose> in MusicXML and transposes audio preview to concert pitch'
+                                      : 'Exportiert <transpose> im MusicXML und transponiert die Audio-Vorschau in Konzertstimmung'
+                                  }
+                                >
+                                  {uiLanguage === 'en'
+                                    ? 'Transposition (sounding)'
+                                    : 'Transposition (Klang)'}
+                                </label>
+                                <select
+                                  id="sys-transpose-select"
+                                  disabled={isCurrentLocked}
+                                  value={sharedTransposeKey}
+                                  onChange={(e) => {
+                                    if (e.target.value === '__mixed__') return;
+                                    const nextT = parseTransposePresetKey(e.target.value);
+                                    updateSelectedSystemsGrouping({
+                                      transpose: nextT ?? null,
+                                    });
+                                  }}
+                                  className="w-full px-2 py-1 text-xs rounded border border-slate-300 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-slate-100 disabled:text-slate-400"
+                                >
+                                  {isMixedTranspose && (
+                                    <option value="__mixed__" disabled>
+                                      {uiLanguage === 'en' ? 'Mixed values…' : 'Mehrere Werte…'}
+                                    </option>
+                                  )}
+                                  {TRANSPOSE_PRESETS.map((preset) => (
+                                    <option key={preset.key} value={preset.key}>
+                                      {preset.label}
+                                    </option>
+                                  ))}
+                                </select>
+                                {instrumentOcrHint && (
+                                  <p className="text-[11px] text-slate-500 mt-1">
+                                    {instrumentOcrHint}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="pt-2 border-t border-slate-200 space-y-2.5">
                               <span className="block font-semibold text-slate-800">
                                 {uiLanguage === 'en' ? 'Accolade & Track' : 'Akkolade & Spur'}
                               </span>
-                              {isMultiSystem && (
-                                <span className="text-[10px] text-slate-500">
-                                  {uiLanguage === 'en'
-                                    ? `Applies to ${selectedSystems.length} staves`
-                                    : `Gilt für ${selectedSystems.length} Zeilen`}
-                                </span>
-                              )}
-                            </div>
 
-                            <div className="grid grid-cols-2 gap-2">
-                              <div>
-                                <label
-                                  htmlFor="sys-accolade-input"
-                                  className="block text-[11px] text-slate-600 mb-0.5"
-                                >
-                                  {uiLanguage === 'en' ? 'Accolade:' : 'Akkolade:'}
-                                </label>
-                                <input
-                                  id="sys-accolade-input"
-                                  type="number"
-                                  min={1}
-                                  max={32}
-                                  placeholder={
-                                    isMixedAccolade
-                                      ? uiLanguage === 'en'
-                                        ? 'Mixed…'
-                                        : 'Mehrere…'
-                                      : undefined
-                                  }
-                                  value={sharedAccolade}
-                                  onChange={(e) => {
-                                    if (e.target.value === '') return;
-                                    const val = Math.max(
-                                      1,
-                                      Math.min(32, Number(e.target.value) || 1)
-                                    );
-                                    updateSelectedSystemsGrouping({ accoladeIndex: val });
-                                  }}
-                                  className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono tabular-nums text-slate-900 placeholder:font-sans placeholder:text-slate-400"
-                                />
-                              </div>
-
-                              <div>
-                                <label
-                                  htmlFor="sys-track-input"
-                                  className="block text-[11px] text-slate-600 mb-0.5"
-                                >
-                                  {uiLanguage === 'en' ? 'Track / Part:' : 'Spur / Stimme:'}
-                                </label>
-                                <input
-                                  id="sys-track-input"
-                                  type="number"
-                                  min={1}
-                                  max={16}
-                                  placeholder={
-                                    isMixedTrack
-                                      ? uiLanguage === 'en'
-                                        ? 'Mixed…'
-                                        : 'Mehrere…'
-                                      : undefined
-                                  }
-                                  value={sharedTrack}
-                                  onChange={(e) => {
-                                    if (e.target.value === '') return;
-                                    const val = Math.max(
-                                      1,
-                                      Math.min(16, Number(e.target.value) || 1)
-                                    );
-                                    updateSelectedSystemsGrouping({ trackIndex: val });
-                                  }}
-                                  className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono tabular-nums text-slate-900 placeholder:font-sans placeholder:text-slate-400"
-                                />
-                              </div>
-                            </div>
-
-                            <div>
-                              <div className="flex items-center justify-between gap-2 mb-0.5">
-                                <label
-                                  htmlFor="sys-partname-input"
-                                  className="block text-[11px] text-slate-600"
-                                >
-                                  {uiLanguage === 'en'
-                                    ? 'Instrument / Name (optional):'
-                                    : 'Instrument / Name (optional):'}
-                                </label>
-                                {!isCurrentLocked && (
-                                  <button
-                                    type="button"
-                                    disabled={isDetectingInstruments}
-                                    onClick={detectInstrumentsFromScore}
-                                    title={
-                                      uiLanguage === 'en'
-                                        ? 'Detect instrument names to the left of staves offline'
-                                        : 'Instrumentennamen links neben den Zeilen offline erkennen'
-                                    }
-                                    className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:text-blue-900 disabled:text-slate-400 cursor-pointer disabled:cursor-not-allowed shrink-0"
-                                  >
-                                    {isDetectingInstruments ? (
-                                      <Loader2
-                                        className="w-3 h-3 animate-spin"
-                                        aria-hidden="true"
-                                      />
-                                    ) : (
-                                      <ScanText className="w-3 h-3" aria-hidden="true" />
-                                    )}
-                                    <span>
-                                      {isDetectingInstruments
-                                        ? uiLanguage === 'en'
-                                          ? 'Detecting…'
-                                          : 'Erkenne…'
-                                        : uiLanguage === 'en'
-                                          ? 'Detect OCR'
-                                          : 'OCR erkennen'}
-                                    </span>
-                                  </button>
-                                )}
-                              </div>
-                              <InstrumentCombobox
-                                id="sys-partname-input"
-                                disabled={isCurrentLocked}
-                                placeholder={
-                                  isMixedPartName
-                                    ? uiLanguage === 'en'
-                                      ? 'Mixed values… (overwrites all)'
-                                      : 'Mehrere Werte… (überschreibt alle)'
-                                    : uiLanguage === 'en'
-                                      ? 'e.g., Violin, Piano'
-                                      : 'z. B. Violine, Klavier'
-                                }
-                                value={sharedPartName}
-                                onChange={(val) => {
-                                  setInstrumentOcrHint(null);
-                                  updateSelectedSystemsInstrumentName(val);
-                                }}
-                              />
-                              <div className="mt-2 grid grid-cols-1 gap-2">
-                                <div>
+                              {/* 1. Accolade / Track / Voices (single row) */}
+                              <div className="grid grid-cols-3 gap-1.5 items-end">
+                                <div className="min-w-0 flex flex-col justify-end">
                                   <label
-                                    htmlFor="sys-partabbr-input"
-                                    className="block text-[11px] text-slate-600 mb-1"
-                                    title={
-                                      uiLanguage === 'en'
-                                        ? 'Used for subsequent staff matching and <part-abbreviation> in MusicXML export'
-                                        : 'Wird für Folgezeilen-Zuordnung und <part-abbreviation> im MusicXML-Export genutzt'
-                                    }
+                                    htmlFor="sys-accolade-input"
+                                    className="block text-[11px] leading-tight text-slate-600 mb-1"
                                   >
-                                    {uiLanguage === 'en'
-                                      ? 'Abbreviation (MusicXML)'
-                                      : 'Abkürzung (MusicXML)'}
+                                    {uiLanguage === 'en' ? 'Accolade:' : 'Akkolade:'}
                                   </label>
-                                  <InstrumentCombobox
-                                    id="sys-partabbr-input"
-                                    mode="abbreviation"
-                                    maxLength={24}
-                                    disabled={isCurrentLocked}
-                                    placeholder={
-                                      isMixedPartAbbr
-                                        ? uiLanguage === 'en'
-                                          ? 'Mixed values… (overwrites all)'
-                                          : 'Mehrere Werte… (überschreibt alle)'
-                                        : uiLanguage === 'en'
-                                          ? 'e.g., Fl., Pno., Vl.'
-                                          : 'z. B. Fl., Pno., Vl.'
+                                  <CompactSpinInput
+                                    id="sys-accolade-input"
+                                    ariaLabel={uiLanguage === 'en' ? 'Accolade' : 'Akkolade'}
+                                    decreaseTitle={
+                                      uiLanguage === 'en' ? 'Decrease accolade' : 'Akkolade verringern'
                                     }
-                                    value={sharedPartAbbr}
-                                    onChange={(val) => {
-                                      setInstrumentOcrHint(null);
-                                      updateSelectedSystemsGrouping({
-                                        partAbbreviation: val,
-                                      });
-                                    }}
+                                    increaseTitle={
+                                      uiLanguage === 'en' ? 'Increase accolade' : 'Akkolade erhöhen'
+                                    }
+                                    min={1}
+                                    max={32}
+                                    value={currentAccolade}
+                                    isMixed={isMixedAccolade}
+                                    disabled={isCurrentLocked}
+                                    onChange={(val) =>
+                                      updateSelectedSystemsGrouping({ accoladeIndex: val })
+                                    }
                                   />
                                 </div>
-                                <div>
+
+                                <div className="min-w-0 flex flex-col justify-end">
                                   <label
-                                    htmlFor="sys-transpose-select"
-                                    className="block text-[11px] text-slate-600 mb-1"
-                                    title={
-                                      uiLanguage === 'en'
-                                        ? 'Exports <transpose> in MusicXML and transposes audio preview to concert pitch'
-                                        : 'Exportiert <transpose> in MusicXML und transponiert die Audio-Vorschau in Konzertstimmung'
-                                    }
+                                    htmlFor="sys-track-input"
+                                    title={uiLanguage === 'en' ? 'Track / Part' : 'Spur / Stimme'}
+                                    className="block text-[11px] leading-tight text-slate-600 mb-1"
                                   >
-                                    {uiLanguage === 'en'
-                                      ? 'Transposition (sounding)'
-                                      : 'Transposition (Klang)'}
+                                    {uiLanguage === 'en' ? 'Track:' : 'Spur:'}
                                   </label>
-                                  <select
-                                    id="sys-transpose-select"
+                                  <CompactSpinInput
+                                    id="sys-track-input"
+                                    ariaLabel={uiLanguage === 'en' ? 'Track / Part' : 'Spur / Stimme'}
+                                    decreaseTitle={
+                                      uiLanguage === 'en' ? 'Decrease track' : 'Spur verringern'
+                                    }
+                                    increaseTitle={
+                                      uiLanguage === 'en' ? 'Increase track' : 'Spur erhöhen'
+                                    }
+                                    min={1}
+                                    max={16}
+                                    value={currentTrack}
+                                    isMixed={isMixedTrack}
                                     disabled={isCurrentLocked}
-                                    value={sharedTransposeKey}
-                                    onChange={(e) => {
-                                      if (e.target.value === '__mixed__') return;
-                                      const nextT = parseTransposePresetKey(e.target.value);
-                                      updateSelectedSystemsGrouping({
-                                        transpose: nextT ?? null,
-                                      });
-                                    }}
-                                    className="w-full px-2 py-1 text-xs rounded border border-slate-300 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-slate-100 disabled:text-slate-400"
+                                    onChange={(val) =>
+                                      updateSelectedSystemsGrouping({ trackIndex: val })
+                                    }
+                                  />
+                                </div>
+
+                                <div className="min-w-0 flex flex-col justify-end">
+                                  <label
+                                    htmlFor="sys-voices-input"
+                                    title={uiLanguage === 'en' ? 'Voices per staff' : 'Stimmen pro Notenzeile'}
+                                    className="block text-[11px] leading-tight text-slate-600 mb-1"
                                   >
-                                    {isMixedTranspose && (
-                                      <option value="__mixed__" disabled>
-                                        {uiLanguage === 'en' ? 'Mixed values…' : 'Mehrere Werte…'}
-                                      </option>
-                                    )}
-                                    {TRANSPOSE_PRESETS.map((preset) => (
-                                      <option key={preset.key} value={preset.key}>
-                                        {preset.label}
-                                      </option>
-                                    ))}
-                                  </select>
+                                    {uiLanguage === 'en' ? 'Voices:' : 'Stimmen:'}
+                                  </label>
+                                  <CompactSpinInput
+                                    id="sys-voices-input"
+                                    ariaLabel={
+                                      uiLanguage === 'en' ? 'Voices per staff' : 'Stimmen pro Notenzeile'
+                                    }
+                                    decreaseTitle={
+                                      uiLanguage === 'en' ? 'Decrease voices' : 'Stimmen verringern'
+                                    }
+                                    increaseTitle={
+                                      uiLanguage === 'en' ? 'Increase voices' : 'Stimmen erhöhen'
+                                    }
+                                    min={1}
+                                    max={4}
+                                    value={currentVc}
+                                    isMixed={isMixedVoices}
+                                    disabled={isCurrentLocked}
+                                    onChange={(val) =>
+                                      updateSelectedSystemsGrouping({
+                                        voiceCount: val as VoiceNumber,
+                                      })
+                                    }
+                                  />
                                 </div>
                               </div>
-                              {instrumentOcrHint && (
-                                <p className="text-[11px] text-slate-500 mt-1">
-                                  {instrumentOcrHint}
-                                </p>
-                              )}
-                            </div>
 
-                            <div>
-                              <span className="block text-[11px] text-slate-600 mb-1">
-                                {uiLanguage === 'en' ? 'Systems:' : 'Akkoladen:'}
-                              </span>
-                              <div className="grid grid-cols-2 gap-1">
-                                {(
+                              {/* 2. Systems */}
+                              <div>
+                                <span className="block text-[11px] text-slate-600 mb-1">
+                                  {uiLanguage === 'en' ? 'Systems:' : 'Akkoladen:'}
+                                </span>
+                                <div className="grid grid-cols-2 gap-1">
+                                  {(
                                   [
                                     { id: 'single', label: uiLanguage === 'en' ? 'Single' : 'Einzeln' },
                                     { id: 'system', label: uiLanguage === 'en' ? '| System' : '| Akkolade' },
@@ -10190,94 +10462,40 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                               </div>
                             </div>
 
-                            <div>
-                              <span className="block text-[11px] text-slate-600 mb-1">
-                                {uiLanguage === 'en' ? 'Voices per staff:' : 'Stimmen pro Notenzeile:'}
-                              </span>
-                              {(() => {
-                                const counts = selectedSystems.map((s) => getSystemVoiceCount(s));
-                                const uniqueCounts = new Set(counts);
-                                const isMixed = uniqueCounts.size > 1;
-                                const currentVc: VoiceNumber = isMixed ? (Math.max(...counts) as VoiceNumber) : (counts[0] ?? 1);
-                                const applyVc = (next: number) => {
-                                  const clamped = Math.max(1, Math.min(4, Math.round(next))) as VoiceNumber;
-                                  updateSelectedSystemsGrouping({ voiceCount: clamped });
-                                };
-                                return (
-                                  <div className="inline-flex items-center rounded border border-slate-300 bg-white overflow-hidden">
-                                    <button
-                                      type="button"
-                                      disabled={isCurrentLocked || (!isMixed && currentVc <= 1)}
-                                      onClick={() => applyVc(currentVc - 1)}
-                                      title={uiLanguage === 'en' ? 'Decrease voices' : 'Stimmen verringern'}
-                                      aria-label={uiLanguage === 'en' ? 'Decrease voices' : 'Stimmen verringern'}
-                                      className="px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:text-slate-300 disabled:hover:bg-white cursor-pointer disabled:cursor-not-allowed border-r border-slate-200"
-                                    >
-                                      −
-                                    </button>
-                                    <input
-                                      type="number"
-                                      min={1}
-                                      max={4}
-                                      step={1}
-                                      disabled={isCurrentLocked}
-                                      value={isMixed ? '' : currentVc}
-                                      placeholder={isMixed ? '—' : undefined}
-                                      onChange={(e) => {
-                                        const val = Number(e.target.value);
-                                        if (Number.isFinite(val)) applyVc(val);
-                                      }}
-                                      aria-label={uiLanguage === 'en' ? 'Voices per staff' : 'Stimmen pro Notenzeile'}
-                                      className="w-12 py-1 text-center text-xs font-medium text-slate-800 tabular-nums focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                                    />
-                                    <button
-                                      type="button"
-                                      disabled={isCurrentLocked || (!isMixed && currentVc >= 4)}
-                                      onClick={() => applyVc(currentVc + 1)}
-                                      title={uiLanguage === 'en' ? 'Increase voices' : 'Stimmen erhöhen'}
-                                      aria-label={uiLanguage === 'en' ? 'Increase voices' : 'Stimmen erhöhen'}
-                                      className="px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:text-slate-300 disabled:hover:bg-white cursor-pointer disabled:cursor-not-allowed border-l border-slate-200"
-                                    >
-                                      +
-                                    </button>
-                                  </div>
-                                );
-                              })()}
-                            </div>
-
-                        {selectedSystems.length >= 2 && (
-                          <div className="flex flex-col gap-1.5 pt-1">
-                            <button
-                              type="button"
-                              title={
-                                uiLanguage === 'en'
-                                  ? 'Group selected staves with a square bracket'
-                                  : 'Ausgewählte Zeilen mit eckiger Akkoladenklammer gruppieren'
-                              }
-                              onClick={() => groupSelectedSystemsAsAccolade(false)}
-                              className="w-full px-2.5 py-1.5 rounded bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 font-medium cursor-pointer"
-                            >
-                              {uiLanguage === 'en'
-                                ? `[ Group selection (${selectedSystems.length}) with bracket`
-                                : `[ Auswahl (${selectedSystems.length}) als Akkolade gruppieren`}
-                            </button>
-                            <button
-                              type="button"
-                              title={
-                                uiLanguage === 'en'
-                                  ? 'Group selected staves as piano grand staff brace'
-                                  : 'Ausgewählte Zeilen als Klavier-Doppelsystem (Grand Staff) koppeln'
-                              }
-                              onClick={() => groupSelectedSystemsAsAccolade(true)}
-                              className="w-full px-2.5 py-1.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 font-medium cursor-pointer"
-                            >
-                              {uiLanguage === 'en'
-                                ? '{ Group as piano grand staff'
-                                : '{ Als Klavier-Doppelsystem (Grand Staff) koppeln'}
-                            </button>
-                            </div>
-                          )}
-                        </div>
+                            {selectedSystems.length >= 2 && (
+                              <div className="flex flex-col gap-1.5 pt-1">
+                                <button
+                                  type="button"
+                                  title={
+                                    uiLanguage === 'en'
+                                      ? 'Group selected staves with a square bracket'
+                                      : 'Ausgewählte Zeilen mit eckiger Akkoladenklammer gruppieren'
+                                  }
+                                  onClick={() => groupSelectedSystemsAsAccolade(false)}
+                                  className="w-full px-2.5 py-1.5 rounded bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 font-medium cursor-pointer"
+                                >
+                                  {uiLanguage === 'en'
+                                    ? `[ Group selection (${selectedSystems.length}) with bracket`
+                                    : `[ Auswahl (${selectedSystems.length}) als Akkolade gruppieren`}
+                                </button>
+                                <button
+                                  type="button"
+                                  title={
+                                    uiLanguage === 'en'
+                                      ? 'Group selected staves as piano grand staff brace'
+                                      : 'Ausgewählte Zeilen als Klavier-Doppelsystem (Grand Staff) koppeln'
+                                  }
+                                  onClick={() => groupSelectedSystemsAsAccolade(true)}
+                                  className="w-full px-2.5 py-1.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 font-medium cursor-pointer"
+                                >
+                                  {uiLanguage === 'en'
+                                    ? '{ Group as piano grand staff'
+                                    : '{ Als Klavier-Doppelsystem (Grand Staff) koppeln'}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </>
                         );
                       })()}
                   </div>
@@ -14302,6 +14520,10 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 )}
                 {controlInputMode === 'harmony' && renderHarmoniesPanel(true)}
               </div>
+            )}
+
+            {(omrStep === 7 || omrStep === 9) && (
+              <div className="text-xs">{renderCompactMeasureChecklist()}</div>
             )}
 
             {omrStep >= 6 && (

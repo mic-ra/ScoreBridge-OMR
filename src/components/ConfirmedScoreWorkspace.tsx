@@ -411,7 +411,7 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
                   type="button"
                   onClick={onToggleFullscreenPanel}
                   aria-pressed={false}
-                  title={wt.expandPanel}
+                  title={`${wt.expandPanel} (^)`}
                   aria-label={wt.expandPanel}
                   className="p-1.5 border rounded-lg cursor-pointer transition-colors bg-white border-slate-300 text-slate-700 hover:bg-slate-100"
                 >
@@ -606,7 +606,7 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
             <button
               type="button"
               onClick={onToggleFullscreenPanel}
-              title={wt.collapsePanel}
+              title={`${wt.collapsePanel} (^)`}
               aria-label={wt.collapsePanel}
               className="p-1 rounded text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 cursor-pointer transition-colors"
             >

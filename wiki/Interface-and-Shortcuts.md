@@ -6,11 +6,11 @@ ScoreBridge OMR uses a **full-viewport layout** so the scanned sheet music gets 
 
 - **Top Breadcrumb Bar:** Spans the full window width with Steps `1` through `15` (auto-scrolls to keep the active step visible), with the app-wide **Fullscreen** toggle (`Shift+F`, works on all Steps `1–15` independent of the overlay editor) directly to the left of the **Settings** button (which also includes the **Shortcut cheatsheet** dialog) docked on the right.
 - **Overlay Canvas (Center/Left):** Takes all remaining width and height beside the right panel. In Step 15 it is replaced by the full-size confirmed score preview. Supports **pinch-to-zoom** via trackpad gestures or 2-finger touchscreen pinch.
-- **Right Step Panel (`<aside>`):** Docked flush to the right edge at full height below the breadcrumb bar. Shows controls for the active step (scroll lists expand dynamically to use available vertical space) plus the **Auto-detection target bar** pinned above **`← Back` / `Next →`** at the bottom.
-  - **Drag-to-Resize:** Drag the vertical separator on the left edge of the right panel to resize it smoothly between **`280 px`** and **`760 px`** (capped at `65%` of window width).
+- **Right Side Panel (`<aside>`):** Docked flush to the right edge at full height below the breadcrumb bar. Shows controls for the active step (scroll lists expand dynamically to use available vertical space) plus the **Auto-detection target bar** pinned above **`← Back` / `Next →`** at the bottom.
+  - **Drag-to-Resize:** Drag the vertical separator on the left edge of the right side panel to resize it smoothly between **`280 px`** and **`760 px`** (capped at `65%` of window width).
   - **Reset Width:** Double-click the separator (or press `Home` while it is focused) to reset to the default **`360 px`**.
   - **Persistence:** Your preferred width is saved locally in `localStorage` (`scorebridge_side_panel_width_v1`).
-  - **Collapse / Expand:** Collapse the panel using the close control in its header for maximum canvas width; when collapsed, the **Expand step panel** button appears in the canvas/score toolbar to reopen it.
+  - **Collapse / Expand:** Collapse the panel using the close control in its header (or press `^`) for maximum canvas width; when collapsed, the **Expand side panel** button appears in the canvas/score toolbar to reopen it.
 
 ## 5-Color Overlay Convention
 
@@ -36,8 +36,8 @@ Every editor step follows the same five colors for fast visual scanning:
   - **Pan view (`M`):** Drag the viewport around when zoomed in.
   - **Zoom area (`Z`):** Drag a blue rectangle to zoom in and center that region; automatically returns to your previous tool right after zooming.
   - **Delete (`Delete` / `Backspace`):** Removes all currently selected items *(separate from **Remove all**, which resets the whole step)*.
-  - **Expand step panel:** Shown only when the right step panel is collapsed.
-- **Complete Tooltips:** Every interactive button across the header, canvas toolbar, step panels, modals, and confirmed score preview includes a descriptive tooltip (with its keyboard shortcut where applicable).
+  - **Expand side panel (`^`):** Shown only when the right side panel is collapsed.
+- **Complete Tooltips:** Every interactive button across the header, canvas toolbar, side panels, modals, and confirmed score preview includes a descriptive tooltip (with its keyboard shortcut where applicable).
 
 ## Keyboard Shortcuts
 
@@ -54,9 +54,10 @@ Every editor step follows the same five colors for fast visual scanning:
 | `D` | **Erase** tool |
 | `M` | **Pan view** tool |
 | `Shift+F` | Toggle **Fullscreen** *(entire app, works on every step `1–15`)* |
+| `^` | Toggle **Side panel** *(Steps `2–15`, works with EN `Shift+6` and DE `^` dead key)* |
 | `#` / `B` *(Steps 11 Accidental & 13 Verify)* | Assign `#` (**sharp**) / `b` (**flat**) accidental to selected note(s) |
 | `.` / `,` *(Steps 8 Duration, 9 Dots, 10 Rests & 13 Verify)* | **Increase** / **Decrease** augmentation dots (`0` ↔ `1` ↔ `2`) on selected note(s) or rest(s) |
-| `Alt+↑` / `Alt+↓` *(contextual step adjustment)* | **Increase** / **Decrease** by step: Step 3 **Barline**: next/previous barline type · Step 4 **Clefs**: next/previous clef type · Step 5 **Key**: +/- accidentals · Step 7 **Noteheads**: pitch Up/Down · Step 8 **Duration**: increase/decrease Note value · Step 10 **Rests**: increase/decrease Rest value *(and corresponding Verify modes)* |
+| `Alt+↑` / `Alt+↓` *(contextual step adjustment)* | **Increase** / **Decrease** by step: Step 3 **Barline**: next/previous barline type · Step 4 **Clefs**: next/previous clef type · Step 5 **Key**: +/- accidentals · Step 6 **Time**: next/previous numerator · Step 7 **Noteheads**: pitch Up/Down · Step 8 **Duration**: increase/decrease Note value · Step 10 **Rests**: increase/decrease Rest value *(and corresponding Verify modes)* |
 | `Ctrl+A` / `Cmd+A` | Select all elements in the active step (respects voice filter in Step 13) |
 | `Delete` / `Backspace` | Delete selected element(s) *(ignored inside text fields, inline editors, or modals)* |
 | `Shift` + Drag | Marquee box selection (`Ctrl+Shift` adds to selection) |

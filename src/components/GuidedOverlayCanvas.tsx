@@ -255,6 +255,8 @@ interface GuidedOverlayCanvasProps {
   onAddHarmonyBandForSystem?: (systemId: string) => void;
   onDeleteHarmonyBand?: (systemId: string) => void;
   onAddKeyBoxForSystem?: (systemId: string) => void;
+  onAddTimeSignatureForSystem?: (systemId: string, x: number) => void;
+  timeSignatureInputPreset?: { beats: number; beatType: number };
   isLyricsMode?: boolean;
   lyrics?: GuidedLyricItem[];
   selectedLyricId?: string | null;
@@ -667,6 +669,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
   onAddHarmonyBandForSystem,
   onDeleteHarmonyBand,
   onAddKeyBoxForSystem,
+  onAddTimeSignatureForSystem,
+  timeSignatureInputPreset = { beats: 4, beatType: 4 },
   isLyricsMode = false,
   lyrics = [],
   selectedLyricId = null,
@@ -1966,6 +1970,13 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
         e.preventDefault();
         onAddKeyBoxForSystem?.(sys.id);
       }
+    } else if (activeStep === 5 || (isControlMode && controlInputMode === 'time')) {
+      const existing = resolvedTimeSignatureEntries.find((entry) => entry.sysId === sys.id)?.ts;
+      if (!existing || existing.cleared || existing.detectedBy === 'inherited') {
+        e.preventDefault();
+        const clampedX = Math.round(Math.max(sys.leftX + 6, Math.min(sys.rightX - 6, pt.x)));
+        onAddTimeSignatureForSystem?.(sys.id, clampedX);
+      }
     } else if (activeStep === 6 || (isControlMode && controlInputMode === 'note')) {
       const clampedX = Math.round(Math.max(sys.leftX + 6, Math.min(sys.rightX - 6, pt.x)));
       const staffPos = yToStaffPos(sys, clampedX, pt.y);
@@ -2962,13 +2973,14 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
     (activeStep === 1 ||
       activeStep === 2 ||
       activeStep === 4 ||
+      activeStep === 5 ||
       activeStep === 6 ||
       activeStep === 7 ||
       activeStep === 8 ||
       activeStep === 9 ||
       activeStep === 10 ||
       activeStep === 11 ||
-      (isControlMode && controlInputMode !== 'clef' && controlInputMode !== 'time') ||
+      (isControlMode && controlInputMode !== 'clef') ||
       isEditingLyricBands ||
       isEditingHarmonyBands);
 
@@ -3540,13 +3552,13 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
             </button>
           )}
 
-          {/* Expand Step Panel Toggle (shown ONLY when panel is collapsed) */}
+          {/* Expand Side Panel Toggle (shown ONLY when panel is collapsed) */}
           {onToggleFullscreenPanel && !isFullscreenPanelOpen && (
             <button
               type="button"
               onClick={onToggleFullscreenPanel}
               aria-pressed={false}
-              title={wt.expandPanel}
+              title={`${wt.expandPanel} (^)`}
               aria-label={wt.expandPanel}
               className="p-1.5 border rounded-md cursor-pointer transition-colors bg-white border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100"
             >
@@ -6931,6 +6943,74 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                     />
                     <text x={startX + 6} y={Math.max(12.5, yTop - 6)} fontSize={9.5} fontWeight={700} fill="#ffffff">
                       {uiLanguage === 'en' ? '+ 0 acc.' : '+ 0 Vz.'}
+                    </text>
+                  </g>
+                );
+              }
+
+              if (activeStep === 5 || (isControlMode && controlInputMode === 'time')) {
+                const existing = resolvedTimeSignatureEntries.find((entry) => entry.sysId === sys.id)?.ts;
+                if (existing && !existing.cleared && existing.detectedBy !== 'inherited') return null;
+                const cx = Math.round(Math.max(sys.leftX + 6, Math.min(sys.rightX - 6, hoverPt.x)));
+                const g = getSystemGeometryAtX(sys, cx);
+                const w = Math.max(18, Math.round(g.lineGap * 1.9));
+                const x0 = Math.round(cx - w / 2);
+                const yTop = Math.round(g.topY - g.lineGap * 0.35);
+                const yBot = Math.round(g.bottomY + g.lineGap * 0.35);
+                const midY = (yTop + yBot) / 2;
+                const fontSize = Math.max(11, Math.round(g.lineGap * 1.55));
+                const labelText = `+ ${timeSignatureInputPreset.beats}/${timeSignatureInputPreset.beatType}`;
+                const badgeW = Math.max(38, labelText.length * 6.5 + 10);
+                return (
+                  <g pointerEvents="none" opacity={0.9}>
+                    <rect
+                      x={x0}
+                      y={yTop}
+                      width={w}
+                      height={Math.max(24, yBot - yTop)}
+                      rx={3}
+                      fill="rgba(124, 58, 237, 0.16)"
+                      stroke="#7c3aed"
+                      strokeWidth={1.8}
+                      strokeDasharray="4 2"
+                    />
+                    <text
+                      x={cx}
+                      y={midY - g.lineGap * 0.35}
+                      textAnchor="middle"
+                      fontSize={fontSize}
+                      fontWeight={700}
+                      fill="#6d28d9"
+                    >
+                      {timeSignatureInputPreset.beats}
+                    </text>
+                    <text
+                      x={cx}
+                      y={midY + g.lineGap * 1.25}
+                      textAnchor="middle"
+                      fontSize={fontSize}
+                      fontWeight={700}
+                      fill="#6d28d9"
+                    >
+                      {timeSignatureInputPreset.beatType}
+                    </text>
+                    <rect
+                      x={Math.round(cx - badgeW / 2)}
+                      y={Math.max(2, yTop - 17)}
+                      width={badgeW}
+                      height={15}
+                      rx={3}
+                      fill="#7c3aed"
+                    />
+                    <text
+                      x={cx}
+                      y={Math.max(12.5, yTop - 6)}
+                      textAnchor="middle"
+                      fontSize={9.5}
+                      fontWeight={700}
+                      fill="#ffffff"
+                    >
+                      {labelText}
                     </text>
                   </g>
                 );

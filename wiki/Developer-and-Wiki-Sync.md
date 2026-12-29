@@ -11,7 +11,7 @@
 | `src/services/desktopBridge.ts` | Unified backend adapter routing calls to Tauri IPC in desktop mode or `/api/*` in dev preview |
 | `src/services/tauriOcrEngine.ts` | Offline Tesseract Web Worker OCR bridge using locally bundled `/tesseract/` worker/LSTM WASM cores (`workerBlobURL: false`), `tessdata://` language files, and Rust-masked crops |
 | `src/App.tsx` | Top-level workbench shell, Settings popover, startup/manual GitHub update checker |
-| `src/components/GuidedOmrWorkspace.tsx` | 15-step workflow orchestration, breadcrumb bar, and right step panel |
+| `src/components/GuidedOmrWorkspace.tsx` | 15-step workflow orchestration, breadcrumb bar, and right side panel |
 | `src/components/GuidedOverlayCanvas.tsx` | Interactive overlay editor (Steps 2–14) with 5-color convention |
 | `src/components/SidePanelResizeHandle.tsx` | Drag-resizable right panel hook and accessible separator |
 | `src/components/ConfirmedScoreWorkspace.tsx` | Step 15 score preview, playback mixer, MusicXML export, MuseScore launch, and PDF page picker |
