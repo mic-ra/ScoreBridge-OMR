@@ -14,7 +14,7 @@ function readPackageVersion(): string {
   } catch {
     // Fallback below
   }
-  return '2.5.1';
+  return '3.0.0';
 }
 
 export default defineConfig(() => {
@@ -54,6 +54,91 @@ export default defineConfig(() => {
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+          }
+        },
+      },
+      // Serve and bundle local tesseract.js Web Worker + LSTM WASM core scripts
+      // under /tesseract/ so offline Tauri WebView OCR works with zero CDN calls.
+      {
+        name: 'bundle-offline-tesseract-assets',
+        configureServer(server) {
+          const allowed = new Map<string, string>([
+            [
+              'worker.min.js',
+              path.resolve(import.meta.dirname, 'node_modules/tesseract.js/dist/worker.min.js'),
+            ],
+            [
+              'tesseract-core-relaxedsimd-lstm.wasm.js',
+              path.resolve(
+                import.meta.dirname,
+                'node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js'
+              ),
+            ],
+            [
+              'tesseract-core-simd-lstm.wasm.js',
+              path.resolve(
+                import.meta.dirname,
+                'node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js'
+              ),
+            ],
+            [
+              'tesseract-core-lstm.wasm.js',
+              path.resolve(
+                import.meta.dirname,
+                'node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js'
+              ),
+            ],
+          ]);
+          server.middlewares.use('/tesseract', (req, res, next) => {
+            const cleanName = String(req.url || '').split('?')[0].replace(/^\/+/, '');
+            const target = allowed.get(cleanName);
+            if (!target || !fs.existsSync(target)) {
+              next();
+              return;
+            }
+            res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+            res.setHeader('X-Content-Type-Options', 'nosniff');
+            fs.createReadStream(target).pipe(res);
+          });
+        },
+        closeBundle(error?: Error): void {
+          if (error) {
+            return;
+          }
+          const distTesseractDir = path.resolve(import.meta.dirname, 'dist/tesseract');
+          const filesToCopy: Array<[string, string]> = [
+            [
+              'worker.min.js',
+              path.resolve(import.meta.dirname, 'node_modules/tesseract.js/dist/worker.min.js'),
+            ],
+            [
+              'tesseract-core-relaxedsimd-lstm.wasm.js',
+              path.resolve(
+                import.meta.dirname,
+                'node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js'
+              ),
+            ],
+            [
+              'tesseract-core-simd-lstm.wasm.js',
+              path.resolve(
+                import.meta.dirname,
+                'node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js'
+              ),
+            ],
+            [
+              'tesseract-core-lstm.wasm.js',
+              path.resolve(
+                import.meta.dirname,
+                'node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js'
+              ),
+            ],
+          ];
+          fs.mkdirSync(distTesseractDir, {recursive: true});
+          for (const [name, srcPath] of filesToCopy) {
+            if (!fs.existsSync(srcPath)) {
+              throw new Error(`Offline Tesseract asset missing: ${srcPath}`);
+            }
+            fs.copyFileSync(srcPath, path.join(distTesseractDir, name));
           }
         },
       },

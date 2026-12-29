@@ -5,8 +5,8 @@ ScoreBridge OMR is designed for **strictly local, offline processing**. No sheet
 ## Desktop Architecture & Isolation
 
 - **Minimal Tauri v2 Capabilities & Strict CSP:** Runs with minimal window permissions (`core:default`, `core:window:default`, `core:window:allow-close`), strict CSP (`'wasm-unsafe-eval'`, `worker-src 'self' blob:`, `object-src 'none'`, `frame-ancestors 'none'`), and single-instance locking.
-- **No Local HTTP Server in Desktop Mode:** All desktop operations run over Tauri IPC (`window.__TAURI_INTERNALS__.invoke`) and a read-only `tessdata://` protocol allowlisted strictly to `deu` and `eng` language files (blocking symlinks and path traversal).
-- **Strict External Link Allowlist:** Only allowlisted `https://github.com/...` / `githubusercontent.com` links can be opened externally.
+- **No Local HTTP Server & Zero CDN Calls:** All desktop operations run over Tauri IPC (`window.__TAURI_INTERNALS__.invoke`), locally bundled same-origin `/tesseract/` worker/LSTM WASM core scripts (`workerBlobURL: false`), and a read-only `tessdata://` protocol allowlisted strictly to `deu` and `eng` language files (blocking symlinks and path traversal).
+- **Strict External Link Allowlist & Bounds:** Only allowlisted `https://github.com/...` / `githubusercontent.com` links can be opened externally (enforced in both Tauri and browser modes); GitHub update JSON responses are capped at `2 MiB` and instrument-crop RGBA buffers use checked integer math capped at `32 MiB`.
 
 ## Safe MuseScore Export & Launch
 

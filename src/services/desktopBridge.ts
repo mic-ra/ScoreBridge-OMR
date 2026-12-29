@@ -20,7 +20,10 @@ import type {
   LyricSearchBand,
   UiLanguage,
 } from '../types/omr.ts';
-import type { GitHubUpdateCheckResult } from '../utils/githubUpdateChecker.ts';
+import {
+  sanitizeGitHubHttpsUrl,
+  type GitHubUpdateCheckResult,
+} from '../utils/githubUpdateChecker.ts';
 import {
   detectHarmoniesInTauri,
   detectInstrumentsInTauri,
@@ -472,9 +475,13 @@ export async function detectLyrics(
 }
 
 export async function openExternalGitHubUrl(url: string): Promise<void> {
+  const safeUrl = sanitizeGitHubHttpsUrl(url);
+  if (!safeUrl) {
+    throw new Error('Blocked external URL: only allowlisted HTTPS GitHub links may be opened.');
+  }
   if (isTauriRuntime()) {
-    await invokeTauri<void>('open_external_url', { url });
+    await invokeTauri<void>('open_external_url', { url: safeUrl });
     return;
   }
-  window.open(url, '_blank', 'noopener,noreferrer');
+  window.open(safeUrl, '_blank', 'noopener,noreferrer');
 }

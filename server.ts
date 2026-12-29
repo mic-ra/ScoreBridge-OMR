@@ -30,7 +30,6 @@ const CLI_ARGS = process.argv.slice(2);
 const IS_CHECK_MODE = CLI_ARGS.includes('--check');
 const IS_DESKTOP_MODE =
   CLI_ARGS.includes('--desktop') || process.env.SCOREBRIDGE_STANDALONE === '1';
-const IS_ELECTRON = process.env.SCOREBRIDGE_ELECTRON === '1';
 const IS_PORTABLE_RUNTIME = process.env.SCOREBRIDGE_PORTABLE === '1';
 const IS_AUTO_EXIT =
   CLI_ARGS.includes('--auto-exit') || process.env.SCOREBRIDGE_AUTO_EXIT === '1';
@@ -72,7 +71,7 @@ function resolveAppBuildVersion(): string {
       // Fallback below
     }
   }
-  return '2.5.1';
+  return '3.0.0';
 }
 
 const APP_BUILD_VERSION = resolveAppBuildVersion();
@@ -443,7 +442,7 @@ async function startServer() {
     const msTarget = resolveMuseScoreTarget();
     res.json({
       standalone: IS_DESKTOP_MODE,
-      runtime: IS_ELECTRON ? 'electron' : IS_DESKTOP_MODE ? 'desktop' : 'web',
+      runtime: IS_DESKTOP_MODE ? 'desktop' : 'web',
       portable: IS_PORTABLE_RUNTIME,
       platform: process.platform,
       appVersion: APP_BUILD_VERSION,

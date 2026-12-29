@@ -85,7 +85,16 @@ async function getBrowserOcrWorker(lang: LyricOcrLanguage): Promise<BrowserOcrWo
   const initPromise = (async (): Promise<BrowserOcrWorker | null> => {
     try {
       const tesseract = await import('tesseract.js');
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      const useLocalOriginAssets = Boolean(origin && /^(?:https?:|tauri:)/i.test(origin));
       const worker = (await tesseract.createWorker(safeLang, tesseract.OEM.LSTM_ONLY, {
+        ...(useLocalOriginAssets
+          ? {
+              workerPath: `${origin}/tesseract/worker.min.js`,
+              corePath: `${origin}/tesseract`,
+              workerBlobURL: false,
+            }
+          : {}),
         langPath: getTauriTessdataBaseUrl(),
         gzip: true,
         cacheMethod: 'none',

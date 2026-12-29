@@ -1121,7 +1121,7 @@ async function main() {
       console.log(`Golden-master verification PASSED across ${allFixtures.length} fixtures (100% deterministic parity).`);
     } else {
       const deterministicManifest = {
-        baselineVersion: String(pkgJson.version || '2.5.1'),
+        baselineVersion: String(pkgJson.version || '3.0.0'),
         nodeVersion: process.version,
         platform: process.platform,
         arch: process.arch,
@@ -1136,7 +1136,7 @@ async function main() {
         })),
       };
       const timingsReport = {
-        baselineVersion: String(pkgJson.version || '2.5.1'),
+        baselineVersion: String(pkgJson.version || '3.0.0'),
         capturedAt: new Date().toISOString(),
         nodeVersion: process.version,
         platform: process.platform,

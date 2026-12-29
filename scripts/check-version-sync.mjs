@@ -23,6 +23,15 @@ if (!cargoMatch) {
 }
 const cargoVersion = normalizeVersion(cargoMatch[1]);
 
+const rustWorkspaceToml = fs.readFileSync(path.join(repoRoot, 'rust', 'Cargo.toml'), 'utf-8');
+const rustWorkspaceMatch = rustWorkspaceToml.match(
+  /^\[workspace\.package\][\s\S]*?^version\s*=\s*"([^"]+)"/m
+);
+if (!rustWorkspaceMatch) {
+  throw new Error('Could not parse [workspace.package] version from rust/Cargo.toml.');
+}
+const rustWorkspaceVersion = normalizeVersion(rustWorkspaceMatch[1]);
+
 const mismatches = [];
 if (!pkgVersion) mismatches.push('package.json version is empty');
 if (tauriVersion !== pkgVersion) {
@@ -30,6 +39,9 @@ if (tauriVersion !== pkgVersion) {
 }
 if (cargoVersion !== pkgVersion) {
   mismatches.push(`src-tauri/Cargo.toml (${cargoVersion}) != package.json (${pkgVersion})`);
+}
+if (rustWorkspaceVersion !== pkgVersion) {
+  mismatches.push(`rust/Cargo.toml (${rustWorkspaceVersion}) != package.json (${pkgVersion})`);
 }
 if (tauriWindowTitle && !tauriWindowTitle.includes(pkgVersion)) {
   mismatches.push(
@@ -57,5 +69,5 @@ if (mismatches.length > 0) {
 }
 
 console.log(
-  `Version consistency verified: v${pkgVersion} (package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json)`
+  `Version consistency verified: v${pkgVersion} (package.json, rust/Cargo.toml, src-tauri/Cargo.toml, src-tauri/tauri.conf.json)`
 );

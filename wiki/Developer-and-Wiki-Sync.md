@@ -9,7 +9,7 @@
 | `rust/crates/omr-wasm/` | WebAssembly wrapper for `omr-core` used by Node/browser parity tests and dev preview |
 | `server.ts` | Local Vite + Express dev preview server (`npm run dev` on port `3000`; not shipped in the Tauri desktop app) |
 | `src/services/desktopBridge.ts` | Unified backend adapter routing calls to Tauri IPC in desktop mode or `/api/*` in dev preview |
-| `src/services/tauriOcrEngine.ts` | Offline Tesseract Web Worker OCR bridge reading `tessdata://` resources and Rust-masked crops |
+| `src/services/tauriOcrEngine.ts` | Offline Tesseract Web Worker OCR bridge using locally bundled `/tesseract/` worker/LSTM WASM cores (`workerBlobURL: false`), `tessdata://` language files, and Rust-masked crops |
 | `src/App.tsx` | Top-level workbench shell, Settings popover, startup/manual GitHub update checker |
 | `src/components/GuidedOmrWorkspace.tsx` | 15-step workflow orchestration, breadcrumb bar, and right step panel |
 | `src/components/GuidedOverlayCanvas.tsx` | Interactive overlay editor (Steps 2–14) with 5-color convention |
@@ -44,7 +44,7 @@
 - `npm run lint` — TypeScript check (`tsc --noEmit`).
 - `npm run build` — Build frontend bundle into `dist/`.
 - `npm run build:wasm` — Build `rust/crates/omr-wasm` to `pkg-omr-wasm/`.
-- `npm run check:version` — Verify `package.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json` match.
+- `npm run check:version` — Verify `package.json`, `rust/Cargo.toml`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json` match.
 - `npm run prepare:tauri-resources` — Stage `deu.traineddata.gz` and `eng.traineddata.gz` into `src-tauri/resources/tessdata/`.
 - `npm run build:desktop` — Check versions, stage Tauri OCR resources, optionally build `omr-wasm`, and build `dist/`.
 - `npm run build:tauri` (alias `npm run build:win`) — Build the native Tauri v2 desktop binary and NSIS Setup installer.
@@ -57,13 +57,13 @@ GitHub Wikis live in a separate git repository (`<repo>.wiki.git`). The workflow
 
 The workflow **`.github/workflows/build-windows-installer.yml`** enforces:
 
-- **Cross-manifest version consistency:** Validates `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, and any `v*` Git tag via `scripts/check-version-sync.mjs`.
+- **Cross-manifest version consistency:** Validates `package.json`, `rust/Cargo.toml`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, and any `v*` Git tag via `scripts/check-version-sync.mjs`.
 - **Single verified Tauri build:** Builds `scorebridge-omr.exe` + per-user NSIS Setup EXE (`English`/`German`) once, runs `ScoreBridgeOMR.exe --check` against the staged portable directory (verifying `ok`, `isPortable`, `distReady`, `runtimeConfigReady`, `tessdata.deu`, `tessdata.eng`, and `version`), and zips it cleanly into `ScoreBridgeOMR-Portable-v<version>-x64.zip`.
 - **Automatic triggers:** Runs on every push to `main`, on `v*` version tags, or via manual `workflow_dispatch`.
 - **Safety & integrity:** Uses least-privilege `contents: read`, SHA-pinned actions (`checkout`, `setup-node`, `upload-artifact`), `persist-credentials: false`, Cargo caching (`Swatinem/rust-cache@v2`), `concurrency`, a 30-minute timeout, verified `.sha256` checksum files for both artifacts, and `if-no-files-found: error`.
 
 ## Release Checklist
 
-1. Bump the version consistently across `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` (including window title), `index.html`, fallback constants (`vite.config.ts`, `src/App.tsx`, `src/utils/githubUpdateChecker.ts`), `README.md`, `PRD.md`, and `wiki/`.
+1. Bump the version consistently across `package.json`, `rust/Cargo.toml`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` (including window title), `index.html`, fallback constants (`vite.config.ts`, `src/App.tsx`, `src/utils/githubUpdateChecker.ts`), `README.md`, `PRD.md`, and `wiki/`.
 2. Verify with `npm run check:version`, `npm run lint`, `npm run build`, and `cargo test --manifest-path src-tauri/Cargo.toml`.
-3. Push to `main` (triggers CI, **Sync GitHub Wiki**, and **Build Windows Installer & Portable**) and create a matching Git tag/release (for example `v2.5.1`) attaching the 4 inner release files (`.zip`, `.zip.sha256`, `.exe`, `.exe.sha256`).
+3. Push to `main` (triggers CI, **Sync GitHub Wiki**, and **Build Windows Installer & Portable**) and create a matching Git tag/release (for example `v3.0.0`) attaching the 4 inner release files (`.zip`, `.zip.sha256`, `.exe`, `.exe.sha256`).

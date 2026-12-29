@@ -839,11 +839,18 @@ fn crop_instrument_band_to_png(
         return None;
     }
 
+    const MAX_CROP_RGBA_BYTES: usize = 32 * 1024 * 1024;
     let scale = 2u32;
     let pad = 12u32;
-    let out_w = box_w * scale + pad * 2;
-    let out_h = box_h * scale + pad * 2;
-    let mut rgba = vec![255u8; (out_w * out_h * 4) as usize];
+    let out_w = box_w.checked_mul(scale)?.checked_add(pad * 2)?;
+    let out_h = box_h.checked_mul(scale)?.checked_add(pad * 2)?;
+    let rgba_len = (out_w as usize)
+        .checked_mul(out_h as usize)?
+        .checked_mul(4)?;
+    if rgba_len > MAX_CROP_RGBA_BYTES {
+        return None;
+    }
+    let mut rgba = vec![255u8; rgba_len];
 
     for y in 0..box_h {
         for x in 0..box_w {

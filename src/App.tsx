@@ -26,13 +26,15 @@ import { LanguageFlagDropdown } from './components/LanguageFlagDropdown.tsx';
 import {
   checkDesktopUpdates,
   getDesktopStatus,
+  isTauriRuntime,
+  openExternalGitHubUrl,
   sendDesktopHeartbeat,
   updateDesktopSettings,
 } from './services/desktopBridge.ts';
 import { OmrScannerView } from './components/OmrScannerView.tsx';
 
 const FALLBACK_APP_VERSION =
-  (import.meta.env.VITE_APP_VERSION || '2.5.1').replace(/^v/i, '');
+  (import.meta.env.VITE_APP_VERSION || '3.0.0').replace(/^v/i, '');
 const STORAGE_AUTO_CHECK_UPDATES_KEY = 'scorebridge_auto_check_updates_v1';
 
 export default function App() {
@@ -251,6 +253,17 @@ export default function App() {
     await runUpdateCheck(false);
   };
 
+  const handleExternalGitHubClick = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    safeUrl: string
+  ) => {
+    if (!isTauriRuntime()) return;
+    e.preventDefault();
+    void openExternalGitHubUrl(safeUrl).catch(() => {
+      // Blocked or failed external browser handoff is ignored silently
+    });
+  };
+
   const settingsControl = (
     <div className="relative shrink-0" ref={settingsRef}>
       <button
@@ -402,6 +415,7 @@ export default function App() {
                 href={FIXED_GITHUB_REPO_URL}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={(e) => handleExternalGitHubClick(e, FIXED_GITHUB_REPO_URL)}
                 className="min-w-0 truncate text-[11px] font-mono text-slate-600 hover:text-blue-700 underline underline-offset-2"
                 title={FIXED_GITHUB_REPO_URL}
               >
@@ -490,6 +504,7 @@ export default function App() {
                           href={safeUrl}
                           target="_blank"
                           rel="noopener noreferrer"
+                          onClick={(e) => handleExternalGitHubClick(e, safeUrl)}
                           className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-blue-700 hover:bg-blue-800 text-white font-medium whitespace-nowrap"
                         >
                           <Download className="w-3 h-3 shrink-0" aria-hidden="true" />
@@ -500,17 +515,22 @@ export default function App() {
                         </a>
                       );
                     })}
-                  {sanitizeGitHubHttpsUrl(updateCheckResult.releaseUrl) && (
-                    <a
-                      href={sanitizeGitHubHttpsUrl(updateCheckResult.releaseUrl)!}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-blue-700 hover:text-blue-900 font-medium underline underline-offset-2 whitespace-nowrap"
-                    >
-                      <span>{t.updatesOpenRelease}</span>
-                      <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
-                    </a>
-                  )}
+                  {(() => {
+                    const safeReleaseUrl = sanitizeGitHubHttpsUrl(updateCheckResult.releaseUrl);
+                    if (!safeReleaseUrl) return null;
+                    return (
+                      <a
+                        href={safeReleaseUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => handleExternalGitHubClick(e, safeReleaseUrl)}
+                        className="inline-flex items-center gap-1 text-blue-700 hover:text-blue-900 font-medium underline underline-offset-2 whitespace-nowrap"
+                      >
+                        <span>{t.updatesOpenRelease}</span>
+                        <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      </a>
+                    );
+                  })()}
                 </div>
               </div>
             )}
@@ -548,6 +568,7 @@ export default function App() {
                   href={safeUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={(e) => handleExternalGitHubClick(e, safeUrl)}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-blue-700 hover:bg-blue-800 text-white font-medium whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -555,17 +576,22 @@ export default function App() {
                 </a>
               );
             })}
-          {sanitizeGitHubHttpsUrl(updateCheckResult.releaseUrl) && (
-            <a
-              href={sanitizeGitHubHttpsUrl(updateCheckResult.releaseUrl)!}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-blue-700 hover:text-blue-900 font-medium underline underline-offset-2 whitespace-nowrap"
-            >
-              <span>{t.updatesOpenRelease}</span>
-              <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            </a>
-          )}
+          {(() => {
+            const safeReleaseUrl = sanitizeGitHubHttpsUrl(updateCheckResult.releaseUrl);
+            if (!safeReleaseUrl) return null;
+            return (
+              <a
+                href={safeReleaseUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => handleExternalGitHubClick(e, safeReleaseUrl)}
+                className="inline-flex items-center gap-1 text-blue-700 hover:text-blue-900 font-medium underline underline-offset-2 whitespace-nowrap"
+              >
+                <span>{t.updatesOpenRelease}</span>
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              </a>
+            );
+          })()}
           <button
             type="button"
             onClick={() => setUpdateBannerDismissed(true)}

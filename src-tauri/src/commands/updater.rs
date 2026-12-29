@@ -5,6 +5,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub const FIXED_GITHUB_REPO: &str = "mic-ra/ScoreBridge-OMR";
 const REQUEST_TIMEOUT_SECS: u64 = 8;
+const MAX_GITHUB_API_BODY_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -248,6 +249,26 @@ fn build_http_client(current_version: &str) -> Result<reqwest::Client, String> {
         .map_err(|e| format!("Failed to initialize HTTPS update client: {e}"))
 }
 
+async fn read_bounded_github_json<T: serde::de::DeserializeOwned>(
+    res: reqwest::Response,
+    label: &str,
+) -> Result<T, String> {
+    if let Some(len) = res.content_length() {
+        if len > MAX_GITHUB_API_BODY_BYTES as u64 {
+            return Err(format!("GitHub {label} response exceeded maximum allowed size."));
+        }
+    }
+    let bytes = res
+        .bytes()
+        .await
+        .map_err(|e| format!("Failed to read GitHub {label} response: {e}"))?;
+    if bytes.len() > MAX_GITHUB_API_BODY_BYTES {
+        return Err(format!("GitHub {label} response exceeded maximum allowed size."));
+    }
+    serde_json::from_slice(&bytes)
+        .map_err(|e| format!("Failed to parse GitHub {label} response: {e}"))
+}
+
 pub async fn check_github_updates(current_version_raw: &str) -> Result<GitHubUpdateCheckResult, String> {
     let trimmed = current_version_raw.trim();
     let current_version = trimmed
@@ -255,7 +276,7 @@ pub async fn check_github_updates(current_version_raw: &str) -> Result<GitHubUpd
         .or_else(|| trimmed.strip_prefix('V'))
         .unwrap_or(trimmed);
     let current_version = if current_version.is_empty() {
-        "2.5.1"
+        "3.0.0"
     } else {
         current_version
     };
@@ -289,10 +310,8 @@ pub async fn check_github_updates(current_version_raw: &str) -> Result<GitHubUpd
     }
 
     if release_res.status().is_success() {
-        let data: GitHubReleaseApiResponse = release_res
-            .json()
-            .await
-            .map_err(|e| format!("Failed to parse GitHub release response: {e}"))?;
+        let data: GitHubReleaseApiResponse =
+            read_bounded_github_json(release_res, "release").await?;
 
         let tag_raw = data.tag_name.unwrap_or_default().trim().to_string();
         let latest_version = {
@@ -392,10 +411,7 @@ pub async fn check_github_updates(current_version_raw: &str) -> Result<GitHubUpd
         return Err(format!("GitHub API responded with status {tags_status}."));
     }
 
-    let tags: Vec<GitHubTagApiItem> = tags_res
-        .json()
-        .await
-        .map_err(|e| format!("Failed to parse GitHub tags response: {e}"))?;
+    let tags: Vec<GitHubTagApiItem> = read_bounded_github_json(tags_res, "tags").await?;
 
     let mut valid_tags: Vec<String> = tags
         .into_iter()
@@ -453,15 +469,15 @@ mod tests {
     #[test]
     fn classifies_release_assets() {
         assert_eq!(
-            classify_release_asset("ScoreBridgeOMR-Portable-v2.5.1-x64.exe"),
+            classify_release_asset("ScoreBridgeOMR-Portable-v3.0.0-x64.zip"),
             "portable"
         );
         assert_eq!(
-            classify_release_asset("ScoreBridgeOMR-Setup-v2.5.1-x64.exe"),
+            classify_release_asset("ScoreBridgeOMR-Setup-v3.0.0-x64.exe"),
             "installer"
         );
         assert_eq!(
-            classify_release_asset("ScoreBridgeOMR-Setup-v2.5.1-x64.exe.sha256"),
+            classify_release_asset("ScoreBridgeOMR-Setup-v3.0.0-x64.exe.sha256"),
             "checksum"
         );
     }

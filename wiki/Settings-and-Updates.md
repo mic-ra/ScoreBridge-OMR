@@ -10,11 +10,11 @@ Click the **Settings** button at the top right of the breadcrumb bar to configur
 | **MuseScore executable path** | Auto-detected | Optional custom path to MuseScore executable (`musescorePath`) | `runtime-config.json` (`musescorePath`) |
 | **Check automatically on startup** | **Enabled (`true`)** | On / Off (`autoCheckUpdates`) | `runtime-config.json` & `localStorage` |
 
-The Settings popover also displays the **installed app version** (for example `Installed v2.5.1`) — this is the single place in the UI showing the version alongside the native window title **`ScoreBridge OMR - 2.5.1`**.
+The Settings popover also displays the **installed app version** (for example `Installed v3.0.0`) — this is the single place in the UI showing the version alongside the native window title **`ScoreBridge OMR - 3.0.0`**.
 
 ## Where `runtime-config.json` Lives
 
-- **Portable EXE:** `<folder-next-to-exe>\ScoreBridgeOMR-data\runtime-config.json` *(fallback: `%LOCALAPPDATA%\ScoreBridgeOMR\data\runtime-config.json` if the portable folder is read-only)*
+- **Portable ZIP:** `<extracted-folder>\data\runtime-config.json` *(enabled by the `.portable` marker beside `ScoreBridgeOMR.exe`; falls back to `%LOCALAPPDATA%\ScoreBridgeOMR\data\runtime-config.json` if the portable folder is read-only)*
 - **Installed Setup EXE:** `%LOCALAPPDATA%\ScoreBridgeOMR\data\runtime-config.json`
 
 ## GitHub Update Check
@@ -22,6 +22,6 @@ The Settings popover also displays the **installed app version** (for example `I
 ScoreBridge OMR checks strictly against the official repository **`mic-ra/ScoreBridge-OMR`** (`https://github.com/mic-ra/ScoreBridge-OMR`). The repository URL is fixed and cannot be redirected to arbitrary hosts.
 
 - **Automatic startup check (`On` by default):** Once per launch, the app silently checks GitHub Releases (`/releases/latest`, with SemVer tag fallback) with an 8-second timeout. Offline errors during silent startup checks are suppressed so working offline stays distraction-free.
-- **When a newer version exists:** A dismissible update banner appears above the workbench with direct HTTPS download links for **Portable (`.exe`)** and **Setup Installer (`.exe`)** assets when published.
+- **When a newer version exists:** A dismissible update banner appears above the workbench with direct HTTPS download links for **Portable (`.zip`)** and **Setup Installer (`.exe`)** assets when published.
 - **Strict zero-network mode:** Turn off **Check automatically on startup** in Settings. With this switch disabled, ScoreBridge OMR makes zero outgoing requests unless you explicitly click **Check for updates**.
 - **Manual check:** Click **Check for updates** inside Settings anytime to see your current version, latest release status, release notes, and verified GitHub download links.
