@@ -8,8 +8,6 @@ import {
   ChevronRight,
   Eraser,
   Loader2,
-  Maximize,
-  Minimize,
   PanelRightClose,
   Plus,
   RefreshCw,
@@ -1069,10 +1067,8 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
   >('sharp');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const editorFullscreenRef = useRef<HTMLDivElement>(null);
   const breadcrumbNavRef = useRef<HTMLElement>(null);
   const breadcrumbBtnRefs = useRef<Partial<Record<WorkflowStepId, HTMLButtonElement | null>>>({});
-  const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
   const [isFullscreenPanelOpen, setIsFullscreenPanelOpen] = useState(true);
   const {
     sidePanelWidth,
@@ -1081,43 +1077,6 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     resetSidePanelWidth,
     handleSidePanelKeyDown,
   } = useSidePanelWidth();
-
-  useEffect(() => {
-    const onFsChange = () => {
-      if (!document.fullscreenElement) {
-        setIsCanvasFullscreen((prev) => (prev ? false : prev));
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isCanvasFullscreen) {
-        setIsCanvasFullscreen(false);
-        if (document.fullscreenElement) {
-          document.exitFullscreen().catch(() => {});
-        }
-      }
-    };
-    document.addEventListener('fullscreenchange', onFsChange);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('fullscreenchange', onFsChange);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [isCanvasFullscreen]);
-
-  const toggleCanvasFullscreen = () => {
-    if (isCanvasFullscreen) {
-      setIsCanvasFullscreen(false);
-      if (document.fullscreenElement) {
-        document.exitFullscreen().catch(() => {});
-      }
-    } else {
-      setIsCanvasFullscreen(true);
-      const el = editorFullscreenRef.current;
-      if (el && el.requestFullscreen) {
-        el.requestFullscreen().catch(() => {});
-      }
-    }
-  };
 
   const currentSourceKey = sourceBase64
     ? `${sourceFilename ?? ''}::${sourceBase64.length}::${sourceBase64.slice(0, 64)}`
@@ -1147,7 +1106,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         behavior: 'smooth',
       });
     }
-  }, [activeStep, isCanvasFullscreen]);
+  }, [activeStep]);
 
   const verseEditorInfo = useMemo(() => {
     if (!session) {
@@ -2357,13 +2316,6 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     setNextPageError(null);
     setStepError(null);
 
-    if (isCanvasFullscreen) {
-      setIsCanvasFullscreen(false);
-      if (document.fullscreenElement) {
-        document.exitFullscreen().catch(() => {});
-      }
-    }
-
     onClearSource?.();
     setActiveStep(1);
   };
@@ -2492,12 +2444,6 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
   const handleGoToPreviousStep = () => {
     if (activeStep <= 1 || isStepLoading) return;
     const prevStep = (activeStep - 1) as WorkflowStepId;
-    if (prevStep === 1 && isCanvasFullscreen) {
-      setIsCanvasFullscreen(false);
-      if (document.fullscreenElement) {
-        document.exitFullscreen().catch(() => {});
-      }
-    }
     setToolMode((prev) => (prev === 'pan' ? 'pan' : 'select'));
     setStepError(null);
     setActiveStep(prevStep);
@@ -3662,12 +3608,6 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     }
     if (stepId >= 2 && !session) return;
     if (stepId === 15 && !combinedScore) return;
-    if (stepId === 1 && isCanvasFullscreen) {
-      setIsCanvasFullscreen(false);
-      if (document.fullscreenElement) {
-        document.exitFullscreen().catch(() => {});
-      }
-    }
     setToolMode((prev) => (prev === 'pan' ? 'pan' : 'select'));
     setStepError(null);
     setActiveStep(stepId);
@@ -6692,7 +6632,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
           <p className="text-[11px] text-slate-500">
             {uiLanguage === 'en'
               ? 'Click a clef on the score (or Shift + drag) to filter the list or move it along the staff lines.'
-              : 'Klicke einen Notenschlüssel im Blatt an (oder Shift + Rahmen), um die Liste zu filtern oder entlang der Notenlinien zu verschieben.'}
+              : 'Klicke einen Notenschlüssel im Blatt an (oder Umschalt + Rahmen), um die Liste zu filtern oder entlang der Notenlinien zu verschieben.'}
           </p>
         )}
       </div>
@@ -6853,7 +6793,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
           <p className="text-[11px] text-slate-500">
             {uiLanguage === 'en'
               ? 'Click a key signature box on the score (or Shift + drag) to filter the list. Use + / Erase to add or remove boxes (removing sets 0 accidentals).'
-              : 'Klicke einen Tonart-Bereich im Blatt an (oder Shift + Rahmen), um die Liste zu filtern. Mit + / Löschen lassen sich Rahmen hinzufügen oder entfernen (0 Vz.).'}
+              : 'Klicke einen Tonart-Bereich im Blatt an (oder Umschalt + Rahmen), um die Liste zu filtern. Mit + / Löschen lassen sich Rahmen hinzufügen oder entfernen (0 Vz.).'}
           </p>
         )}
       </div>
@@ -8254,15 +8194,6 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
       return;
     }
 
-    // Shift+F -> Toggle Fullscreen (Steps 2..15)
-    if (!mod && !e.altKey && e.shiftKey && lowerKey === 'f') {
-      if (activeStep >= 2 && session) {
-        e.preventDefault();
-        toggleCanvasFullscreen();
-      }
-      return;
-    }
-
     // Ctrl/Cmd shortcuts
     if (mod && !e.altKey) {
       if (lowerKey === 'z' && !e.shiftKey) {
@@ -8675,27 +8606,6 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         </ol>
       </nav>
       <div className="shrink-0 h-8 flex items-center gap-2">
-        <button
-          type="button"
-          disabled={activeStep < 2 || !session}
-          onClick={toggleCanvasFullscreen}
-          aria-pressed={isCanvasFullscreen}
-          title={isCanvasFullscreen ? wt.exitFullscreenTitle : wt.enterFullscreenTitle}
-          aria-label={isCanvasFullscreen ? wt.exitFullscreenAria : wt.enterFullscreenAria}
-          className={`h-8 w-8 rounded-lg border inline-flex items-center justify-center transition-colors shrink-0 ${
-            activeStep < 2 || !session
-              ? 'bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed'
-              : isCanvasFullscreen
-                ? 'bg-blue-700 border-blue-700 text-white hover:bg-blue-800 cursor-pointer'
-                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900 cursor-pointer'
-          }`}
-        >
-          {isCanvasFullscreen ? (
-            <Minimize className="w-3.5 h-3.5" aria-hidden="true" />
-          ) : (
-            <Maximize className="w-3.5 h-3.5" aria-hidden="true" />
-          )}
-        </button>
         {headerEndSlot}
       </div>
     </header>
@@ -8703,9 +8613,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
 
   return (
     <div className="flex-1 min-h-0 flex flex-col w-full overflow-hidden">
-      {/* Full-width top Step Breadcrumb Bar + Settings */}
-      {!isCanvasFullscreen && renderBreadcrumbBar()}
-      {!isCanvasFullscreen && topBanner && <div className="shrink-0 w-full">{topBanner}</div>}
+      {/* Full-width top Step Breadcrumb Bar + Fullscreen + Settings */}
+      {renderBreadcrumbBar()}
+      {topBanner && <div className="shrink-0 w-full">{topBanner}</div>}
 
       {/* STEP 1: UPLOAD DIALOG */}
       {activeStep === 1 && (
@@ -8939,16 +8849,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
 
       {/* STEPS 2..14: FULL-SPACE OVERLAY CANVAS + DOCKED RIGHT INSPECTOR / STEP 15: SCORE PREVIEW + MENU */}
       {activeStep >= 2 && session && (
-        <div
-          ref={editorFullscreenRef}
-          className={
-            isCanvasFullscreen
-              ? 'fixed inset-0 z-50 bg-slate-50 flex flex-col min-h-0 overflow-hidden'
-              : 'flex-1 min-h-0 flex flex-col overflow-hidden'
-          }
-        >
-          {isCanvasFullscreen && renderBreadcrumbBar()}
-          {isCanvasFullscreen && topBanner && <div className="shrink-0 w-full">{topBanner}</div>}
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
 
           <div className="flex-1 min-h-0 flex flex-row w-full overflow-hidden">
             {activeStep === 15 && combinedScore ? (
@@ -10383,7 +10284,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   <p className="text-slate-500">
                     {uiLanguage === 'en'
                       ? 'Drag the round white handles on staves, brackets, or braces, or Shift-drag to draw a selection box (Ctrl to toggle single items).'
-                      : 'Ziehe die runden weißen Griffe an Zeilen-, Akkoladen- oder Klavierklammern oder ziehe mit Shift einen Auswahlrahmen auf (Strg für Einzel-Umschaltung).'}
+                      : 'Ziehe die runden weißen Griffe an Zeilen-, Akkoladen- oder Klavierklammern oder ziehe mit Umschalt einen Auswahlrahmen auf (Strg für Einzel-Umschaltung).'}
                   </p>
                 )}
 
@@ -10651,7 +10552,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   <p className="text-slate-500">
                     {uiLanguage === 'en'
                       ? 'Drag a barline along the staff or click to select (Ctrl/Shift for multi-select, Alt detaches link).'
-                      : 'Ziehe einen Taktstrich entlang der Notenzeile oder klicke ihn an (Strg/Shift für Mehrfachauswahl, Alt löst die Kopplung).'}
+                      : 'Ziehe einen Taktstrich entlang der Notenzeile oder klicke ihn an (Strg/Umschalt für Mehrfachauswahl, Alt löst die Kopplung).'}
                   </p>
                 ) : null}
               </div>
@@ -11251,7 +11152,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                             ? ' or use "+" for direct accidental input (♯ / ♭ / ♮).'
                             : ''
                         }`
-                      : `Klicke auf einen Notenkopf in der Vorlage (Strg/Shift für Mehrfachauswahl)${
+                      : `Klicke auf einen Notenkopf in der Vorlage (Strg/Umschalt für Mehrfachauswahl)${
                           omrStep === 7 ? ' oder nutze „+“ für Notenwert.' : ''
                         }${
                           omrStep === 11
@@ -11413,7 +11314,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   <p className="text-slate-500">
                     {uiLanguage === 'en'
                       ? 'Click a notehead on the score (Ctrl/Shift for multi-select) or use "+" for direct click input. Rests and their dots follow in Step 9.'
-                      : 'Klicke auf einen Notenkopf in der Vorlage (Strg/Shift für Mehrfachauswahl) oder nutze „+“ für direkte Klick-Eingabe. Pausen und deren Punktierungen folgen in Schritt 9.'}
+                      : 'Klicke auf einen Notenkopf in der Vorlage (Strg/Umschalt für Mehrfachauswahl) oder nutze „+“ für direkte Klick-Eingabe. Pausen und deren Punktierungen folgen in Schritt 9.'}
                   </p>
                 ) : null}
               </div>
@@ -11751,7 +11652,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   <p className="text-slate-500">
                     {uiLanguage === 'en'
                       ? 'Drag a rest along the staff, click to adjust its value or dots (Ctrl/Shift for multi-select), or use the "+" tool.'
-                      : 'Ziehe eine Pause entlang der Notenzeile, klicke sie zur Korrektur von Notenwert oder Punktierung an (Strg/Shift für Mehrfachauswahl) oder nutze das „+“-Werkzeug.'}
+                      : 'Ziehe eine Pause entlang der Notenzeile, klicke sie zur Korrektur von Notenwert oder Punktierung an (Strg/Umschalt für Mehrfachauswahl) oder nutze das „+“-Werkzeug.'}
                   </p>
                 ) : null}
               </div>
@@ -12563,7 +12464,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                           </strong>{' '}
                           {uiLanguage === 'en'
                             ? 'Click / Ctrl+Click / Shift+Drag / Ctrl+A'
-                            : 'Klick / Strg+Klick / Shift+Ziehen / Strg+A'}
+                            : 'Klick / Strg+Klick / Umschalt+Ziehen / Strg+A'}
                           {selectedLyricBandIds.length > 0 && (
                             <span className="ml-1 font-semibold text-red-700">
                               ({selectedLyricBandIds.length}{' '}
@@ -13908,7 +13809,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                       <p className="text-slate-500">
                         {uiLanguage === 'en'
                           ? 'Click a measure below or a note on the score (Ctrl/Shift for multi-select), or use "+" to add a note.'
-                          : 'Klicke auf einen Takt unten oder auf eine Note im Blatt (Strg/Shift für Mehrfachauswahl) oder nutze „+“, um eine Note zu setzen.'}
+                          : 'Klicke auf einen Takt unten oder auf eine Note im Blatt (Strg/Umschalt für Mehrfachauswahl) oder nutze „+“, um eine Note zu setzen.'}
                       </p>
                     )}
 
@@ -14372,7 +14273,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                       <p className="text-slate-500">
                         {uiLanguage === 'en'
                           ? 'Click a notehead (Ctrl/Shift for multi-select) or use "+" for direct accidental input (♯ / ♭ / ♮).'
-                          : 'Klicke auf einen Notenkopf (Strg/Shift für Mehrfachauswahl) oder nutze „+“ für direkte Vorzeichen-Eingabe (♯ / ♭ / ♮).'}
+                          : 'Klicke auf einen Notenkopf (Strg/Umschalt für Mehrfachauswahl) oder nutze „+“ für direkte Vorzeichen-Eingabe (♯ / ♭ / ♮).'}
                       </p>
                     ) : null}
                   </div>

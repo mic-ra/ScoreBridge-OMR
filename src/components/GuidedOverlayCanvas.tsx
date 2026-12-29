@@ -3002,10 +3002,10 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
               <span className="text-blue-700 font-medium whitespace-nowrap">
                 {isEditingLyricBands
                   ? uiLanguage === 'de'
-                    ? 'Shift + Ziehen: Textbereiche mehrfach auswählen'
+                    ? 'Umschalt + Ziehen: Textbereiche mehrfach auswählen'
                     : 'Shift + Drag: Multi-select lyric bands'
                   : uiLanguage === 'de'
-                    ? 'Shift + Ziehen: Auswahlrahmen'
+                    ? 'Umschalt + Ziehen: Auswahlrahmen'
                     : 'Shift + Drag: Selection box'}
               </span>
             </>
@@ -7667,7 +7667,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                                   : `Textbereich Z${sIdx + 1} entfernen`
                                 : uiLanguage === 'en'
                                   ? `Lyric line ${rIdx + 1} (${rowLabel}) — click to select (Ctrl/Shift for multi-select), drag vertically`
-                                  : `Textzeile ${rIdx + 1} (${rowLabel}) — Klicken zum Auswählen (Strg/Shift für Mehrfachauswahl), vertikal verschiebbar`}
+                                  : `Textzeile ${rIdx + 1} (${rowLabel}) — Klicken zum Auswählen (Strg/Umschalt für Mehrfachauswahl), vertikal verschiebbar`}
                             </title>
                             <rect
                               x={sys.leftX + 2}
@@ -8007,7 +8007,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                                   {interactive
                                     ? uiLanguage === 'en'
                                       ? `Line "${rowLabel}" — Click/Ctrl/Shift to select (verses/repeat in menu), drag vertically`
-                                      : `Zeile „${rowLabel}“ — Klick/Strg/Shift zum Auswählen (Strophen/Wiederholung im Menü), vertikal ziehen`
+                                      : `Zeile „${rowLabel}“ — Klick/Strg/Umschalt zum Auswählen (Strophen/Wiederholung im Menü), vertikal ziehen`
                                     : uiLanguage === 'en'
                                       ? `Verse ${rowLabel}`
                                       : `Strophe ${rowLabel}`}

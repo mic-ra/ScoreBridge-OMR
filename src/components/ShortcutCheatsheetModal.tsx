@@ -23,7 +23,7 @@ const GROUPS_BY_LANG: Record<UiLanguage, ShortcutGroup[]> = {
     {
       title: 'View & Navigation',
       items: [
-        { keys: 'Shift + F', description: 'Toggle fullscreen (Steps 2–15)' },
+        { keys: 'Shift + F', description: 'Toggle fullscreen (entire app)' },
         { keys: 'Ctrl + 0', description: 'Fit whole page' },
         { keys: 'Ctrl + 1', description: 'Fit to width' },
         { keys: 'Ctrl + 2', description: 'Fit to height' },
@@ -87,7 +87,7 @@ const GROUPS_BY_LANG: Record<UiLanguage, ShortcutGroup[]> = {
     {
       title: 'Ansicht & Navigation',
       items: [
-        { keys: 'Shift + F', description: 'Vollbild umschalten (Schritte 2–15)' },
+        { keys: 'Umschalt + F', description: 'Vollbild umschalten (gesamte App)' },
         { keys: 'Strg + 0', description: 'Ganze Seite einpassen' },
         { keys: 'Strg + 1', description: 'Auf Seitenbreite anpassen' },
         { keys: 'Strg + 2', description: 'Auf Seitenhöhe anpassen' },
@@ -109,7 +109,7 @@ const GROUPS_BY_LANG: Record<UiLanguage, ShortcutGroup[]> = {
         { keys: 'Entf / Rücktaste', description: 'Auswahl entfernen (nicht in Textfeldern)' },
         { keys: 'Strg + Z', description: 'Letzte Bearbeitung rückgängig machen' },
         { keys: 'Strg + Y / Strg + Umschalt + Z', description: 'Bearbeitung wiederholen' },
-        { keys: 'Shift + Ziehen', description: 'Rahmen-Auswahl (Strg + Shift ergänzt)' },
+        { keys: 'Umschalt + Ziehen', description: 'Rahmen-Auswahl (Strg + Umschalt ergänzt)' },
         { keys: 'Esc', description: 'Auswahl aufheben, Eingabe abbrechen oder Vollbild beenden' },
       ],
     },

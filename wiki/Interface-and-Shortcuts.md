@@ -4,7 +4,7 @@ ScoreBridge OMR uses a **full-viewport layout** so the scanned sheet music gets 
 
 ## Layout Overview
 
-- **Top Breadcrumb Bar:** Spans the full window width with Steps `1` through `15` (auto-scrolls to keep the active step visible), with the **Fullscreen** toggle (`Shift+F`) directly to the left of the **Settings** button (which also includes the **Shortcut cheatsheet** dialog) docked on the right.
+- **Top Breadcrumb Bar:** Spans the full window width with Steps `1` through `15` (auto-scrolls to keep the active step visible), with the app-wide **Fullscreen** toggle (`Shift+F`, works on all Steps `1–15` independent of the overlay editor) directly to the left of the **Settings** button (which also includes the **Shortcut cheatsheet** dialog) docked on the right.
 - **Overlay Canvas (Center/Left):** Takes all remaining width and height beside the right panel. In Step 15 it is replaced by the full-size confirmed score preview. Supports **pinch-to-zoom** via trackpad gestures or 2-finger touchscreen pinch.
 - **Right Step Panel (`<aside>`):** Docked flush to the right edge at full height below the breadcrumb bar. Shows controls for the active step (scroll lists expand dynamically to use available vertical space) plus the **Auto-detection target bar** pinned above **`← Back` / `Next →`** at the bottom.
   - **Drag-to-Resize:** Drag the vertical separator on the left edge of the right panel to resize it smoothly between **`280 px`** and **`760 px`** (capped at `65%` of window width).
@@ -53,7 +53,7 @@ Every editor step follows the same five colors for fast visual scanning:
 | `+` | **Add** tool *(dedicated single binding)* |
 | `D` | **Erase** tool |
 | `M` | **Pan view** tool |
-| `Shift+F` | Toggle **Fullscreen** *(Steps 2–15)* |
+| `Shift+F` | Toggle **Fullscreen** *(entire app, works on every step `1–15`)* |
 | `#` / `B` *(Steps 11 Accidental & 13 Verify)* | Assign `#` (**sharp**) / `b` (**flat**) accidental to selected note(s) |
 | `.` / `,` *(Steps 8 Duration, 9 Dots, 10 Rests & 13 Verify)* | **Increase** / **Decrease** augmentation dots (`0` ↔ `1` ↔ `2`) on selected note(s) or rest(s) |
 | `Alt+↑` / `Alt+↓` *(contextual step adjustment)* | **Increase** / **Decrease** by step: Step 3 **Barline**: next/previous barline type · Step 4 **Clefs**: next/previous clef type · Step 5 **Key**: +/- accidentals · Step 7 **Noteheads**: pitch Up/Down · Step 8 **Duration**: increase/decrease Note value · Step 10 **Rests**: increase/decrease Rest value *(and corresponding Verify modes)* |

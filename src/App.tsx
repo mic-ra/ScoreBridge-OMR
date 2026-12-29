@@ -6,6 +6,8 @@ import {
   ExternalLink,
   Globe,
   Keyboard,
+  Maximize,
+  Minimize,
   RefreshCw,
   Settings,
   X,
@@ -14,6 +16,7 @@ import type { UiLanguage } from './types/omr.ts';
 import {
   STORAGE_UI_LANG_KEY,
   getAppShellStrings,
+  getWorkbenchStrings,
   normalizeUiLanguage,
 } from './utils/i18n.ts';
 import {
@@ -42,6 +45,9 @@ const STORAGE_AUTO_CHECK_UPDATES_KEY = 'scorebridge_auto_check_updates_v1';
 export default function App() {
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
+  const [isAppFullscreen, setIsAppFullscreen] = useState(() =>
+    typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false
+  );
   const settingsRef = useRef<HTMLDivElement | null>(null);
 
   const [uiLanguage, setUiLanguage] = useState<UiLanguage>(() => {
@@ -52,6 +58,7 @@ export default function App() {
     }
   });
   const t = getAppShellStrings(uiLanguage);
+  const wt = getWorkbenchStrings(uiLanguage);
 
   const [isStandaloneDesktop, setIsStandaloneDesktop] = useState(false);
   const [installedAppVersion, setInstalledAppVersion] = useState(FALLBACK_APP_VERSION);
@@ -103,6 +110,69 @@ export default function App() {
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [settingsMenuOpen]);
+
+  const toggleAppFullscreen = useCallback(() => {
+    if (document.fullscreenElement || isAppFullscreen) {
+      setIsAppFullscreen(false);
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
+      return;
+    }
+    setIsAppFullscreen(true);
+    const rootEl = document.documentElement;
+    if (rootEl && rootEl.requestFullscreen) {
+      rootEl.requestFullscreen().catch(() => {});
+    }
+  }, [isAppFullscreen]);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsAppFullscreen(Boolean(document.fullscreenElement));
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      const isTyping =
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        Boolean(target?.isContentEditable);
+
+      if (
+        !isTyping &&
+        !(e.ctrlKey || e.metaKey) &&
+        !e.altKey &&
+        e.shiftKey &&
+        e.key.toLowerCase() === 'f' &&
+        !shortcutsModalOpen &&
+        !document.querySelector('[role="dialog"]')
+      ) {
+        e.preventDefault();
+        toggleAppFullscreen();
+        return;
+      }
+
+      if (
+        e.key === 'Escape' &&
+        isAppFullscreen &&
+        !settingsMenuOpen &&
+        !shortcutsModalOpen &&
+        !document.querySelector('[role="dialog"]')
+      ) {
+        setIsAppFullscreen(false);
+        if (document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        }
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isAppFullscreen, settingsMenuOpen, shortcutsModalOpen, toggleAppFullscreen]);
 
   const runUpdateCheck = useCallback(async (silent: boolean) => {
     setIsCheckingUpdates(true);
@@ -268,14 +338,34 @@ export default function App() {
   };
 
   const settingsControl = (
-    <div className="relative shrink-0" ref={settingsRef}>
+    <div className="shrink-0 h-8 flex items-center gap-2">
       <button
         type="button"
-        onClick={() => setSettingsMenuOpen((prev) => !prev)}
-        aria-haspopup="menu"
-        aria-expanded={settingsMenuOpen}
-        aria-label={t.settings}
-        title={t.settingsTitle}
+        onClick={toggleAppFullscreen}
+        aria-pressed={isAppFullscreen}
+        title={isAppFullscreen ? wt.exitFullscreenTitle : wt.enterFullscreenTitle}
+        aria-label={isAppFullscreen ? wt.exitFullscreenAria : wt.enterFullscreenAria}
+        className={`h-8 w-8 rounded-lg border inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
+          isAppFullscreen
+            ? 'bg-blue-700 border-blue-700 text-white hover:bg-blue-800'
+            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900'
+        }`}
+      >
+        {isAppFullscreen ? (
+          <Minimize className="w-3.5 h-3.5" aria-hidden="true" />
+        ) : (
+          <Maximize className="w-3.5 h-3.5" aria-hidden="true" />
+        )}
+      </button>
+
+      <div className="relative shrink-0" ref={settingsRef}>
+        <button
+          type="button"
+          onClick={() => setSettingsMenuOpen((prev) => !prev)}
+          aria-haspopup="menu"
+          aria-expanded={settingsMenuOpen}
+          aria-label={t.settings}
+          title={t.settingsTitle}
         className={`h-8 px-3 text-xs font-medium rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
           settingsMenuOpen
             ? 'bg-slate-100 border-slate-300 text-slate-900'
@@ -563,6 +653,7 @@ export default function App() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 
