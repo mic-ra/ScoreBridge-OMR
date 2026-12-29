@@ -1,0 +1,62 @@
+﻿2026-12-29T14:56:36.9532986Z ##[group]Run Swatinem/rust-cache@v2
+2026-12-29T14:56:36.9533284Z with:
+2026-12-29T14:56:36.9533492Z   workspaces: rust
+src-tauri
+
+2026-12-29T14:56:36.9533742Z   prefix-key: v0-rust
+2026-12-29T14:56:36.9533960Z   add-job-id-key: true
+2026-12-29T14:56:36.9534198Z   add-rust-environment-hash-key: true
+2026-12-29T14:56:36.9534462Z   cache-targets: true
+2026-12-29T14:56:36.9534681Z   cache-all-crates: false
+2026-12-29T14:56:36.9534915Z   cache-workspace-crates: false
+2026-12-29T14:56:36.9535151Z   save-if: true
+2026-12-29T14:56:36.9535349Z   cache-provider: github
+2026-12-29T14:56:36.9535565Z   cache-bin: true
+2026-12-29T14:56:36.9535987Z   lookup-only: false
+2026-12-29T14:56:36.9536193Z   cmd-format: {0}
+2026-12-29T14:56:36.9536379Z env:
+2026-12-29T14:56:36.9536576Z   CARGO_HOME: /home/runner/.cargo
+2026-12-29T14:56:36.9536837Z   CARGO_INCREMENTAL: 0
+2026-12-29T14:56:36.9537052Z   CARGO_TERM_COLOR: always
+2026-12-29T14:56:36.9537276Z ##[endgroup]
+2026-12-29T14:56:37.2585808Z ##[group]Cache Configuration
+2026-12-29T14:56:37.2586585Z Cache Provider:
+2026-12-29T14:56:37.2587105Z     github
+2026-12-29T14:56:37.2587387Z Workspaces:
+2026-12-29T14:56:37.2587878Z     /home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/rust
+2026-12-29T14:56:37.2588382Z     /home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/src-tauri
+2026-12-29T14:56:37.2588755Z Cache Paths:
+2026-12-29T14:56:37.2588977Z     /home/runner/.cargo/bin
+2026-12-29T14:56:37.2589281Z     /home/runner/.cargo/.crates.toml
+2026-12-29T14:56:37.2589591Z     /home/runner/.cargo/.crates2.json
+2026-12-29T14:56:37.2590052Z     /home/runner/.cargo/registry
+2026-12-29T14:56:37.2590347Z     /home/runner/.cargo/git
+2026-12-29T14:56:37.2590720Z     /home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/rust/target
+2026-12-29T14:56:37.2591252Z     /home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/src-tauri/target
+2026-12-29T14:56:37.2591653Z Restore Key:
+2026-12-29T14:56:37.2591950Z     v0-rust-rust-omr-wasm-check-Linux-x64-15d7adf4
+2026-12-29T14:56:37.2592277Z Cache Key:
+2026-12-29T14:56:37.2592600Z     v0-rust-rust-omr-wasm-check-Linux-x64-15d7adf4-f2623522
+2026-12-29T14:56:37.2592978Z .. Prefix:
+2026-12-29T14:56:37.2593478Z   - v0-rust-rust-omr-wasm-check-Linux-x64
+2026-12-29T14:56:37.2593919Z .. Environment considered:
+2026-12-29T14:56:37.2594171Z   - Rust Versions:
+2026-12-29T14:56:37.2594573Z     - 1.101.0 x86_64-unknown-linux-gnu 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25
+2026-12-29T14:56:37.2594976Z   - CARGO_HOME
+2026-12-29T14:56:37.2595213Z   - CARGO_INCREMENTAL
+2026-12-29T14:56:37.2595439Z   - CARGO_TERM_COLOR
+2026-12-29T14:56:37.2595875Z .. Lockfiles considered:
+2026-12-29T14:56:37.2596352Z   - /home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/rust/crates/omr-core/Cargo.toml
+2026-12-29T14:56:37.2597002Z   - /home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/rust/crates/omr-wasm/Cargo.toml
+2026-12-29T14:56:37.2597949Z   - /home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/src-tauri/Cargo.toml
+2026-12-29T14:56:37.2598525Z ##[endgroup]
+2026-12-29T14:56:37.2598643Z 
+2026-12-29T14:56:37.2598769Z ... Restoring cache ...
+2026-12-29T14:56:37.3267305Z Cache hit for: v0-rust-rust-omr-wasm-check-Linux-x64-15d7adf4-f2623522
+2026-12-29T14:56:38.3848691Z Received 234881024 of 661366948 (35.5%), 223.1 MBs/sec
+2026-12-29T14:56:39.3877103Z Received 482344960 of 661366948 (72.9%), 229.2 MBs/sec
+2026-12-29T14:56:40.0909213Z Received 661366948 of 661366948 (100.0%), 232.6 MBs/sec
+2026-12-29T14:56:40.0910927Z Cache Size: ~631 MB (661366948 B)
+2026-12-29T14:56:40.0992680Z [command]/usr/bin/tar -xf /home/runner/work/_temp/8dc58f46-9481-461a-982b-e78a0362df25/cache.tzst -P -C /home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR --use-compress-program unzstd
+2026-12-29T14:56:44.7082217Z Cache restored successfully
+2026-12-29T14:56:44.7348802Z Restored from cache key "v0-rust-rust-omr-wasm-check-Linux-x64-15d7adf4-f2623522" full match: true.

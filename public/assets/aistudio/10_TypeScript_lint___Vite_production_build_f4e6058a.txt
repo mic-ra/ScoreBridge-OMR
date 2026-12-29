@@ -1,0 +1,35 @@
+﻿2026-12-29T14:57:25.8829623Z ##[group]Run npm run lint
+2026-12-29T14:57:25.8829939Z [36;1mnpm run lint[0m
+2026-12-29T14:57:25.8830168Z [36;1mnpm run build[0m
+2026-12-29T14:57:25.8866271Z shell: /usr/bin/bash -e {0}
+2026-12-29T14:57:25.8866556Z env:
+2026-12-29T14:57:25.8866758Z   CARGO_HOME: /home/runner/.cargo
+2026-12-29T14:57:25.8867077Z   CARGO_INCREMENTAL: 0
+2026-12-29T14:57:25.8867302Z   CARGO_TERM_COLOR: always
+2026-12-29T14:57:25.8867539Z   CACHE_ON_FAILURE: false
+2026-12-29T14:57:25.8867762Z ##[endgroup]
+2026-12-29T14:57:25.9863920Z 
+2026-12-29T14:57:25.9864486Z > react-example@3.1.0 lint
+2026-12-29T14:57:25.9865085Z > tsc --noEmit
+2026-12-29T14:57:25.9865312Z 
+2026-12-29T14:57:27.4037527Z 
+2026-12-29T14:57:27.4038213Z > react-example@3.1.0 build
+2026-12-29T14:57:27.4038675Z > vite build
+2026-12-29T14:57:27.4038844Z 
+2026-12-29T14:57:27.7522213Z [36mvite v8.4.4 [32mbuilding client environment for production...[36m[39m
+2026-12-29T14:57:27.7647001Z transforming...
+2026-12-29T14:57:28.0528046Z ✓ 1710 modules transformed.
+2026-12-29T14:57:28.1073647Z rendering chunks...
+2026-12-29T14:57:28.2856569Z computing gzip size...
+2026-12-29T14:57:28.3036264Z dist/index.html                              1.11 kB │ gzip:   0.59 kB
+2026-12-29T14:57:28.3037217Z dist/assets/pdf.worker.min-CIqJB0yW.mjs  1,271.91 kB
+2026-12-29T14:57:28.3038161Z dist/assets/index-D1rWy4L4.css              51.54 kB │ gzip:   9.52 kB
+2026-12-29T14:57:28.3039130Z dist/assets/src-Ch4kJBWM.js                 17.24 kB │ gzip:   7.28 kB
+2026-12-29T14:57:28.3039910Z dist/assets/index-HAtNVk-F.js            1,255.63 kB │ gzip: 356.94 kB
+2026-12-29T14:57:28.3040277Z 
+2026-12-29T14:57:28.3041908Z [33m[plugin builtin:vite-reporter] 
+2026-12-29T14:57:28.3042665Z (!) Some chunks are larger than 500 kB after minification. Consider:
+2026-12-29T14:57:28.3043322Z - Using dynamic import() to code-split the application
+2026-12-29T14:57:28.3044414Z - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+2026-12-29T14:57:28.3045977Z - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+2026-12-29T14:57:28.3047312Z [32m✓ built in 551ms[39m

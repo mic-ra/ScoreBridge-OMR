@@ -1,0 +1,35 @@
+﻿2026-12-29T14:56:23.6463256Z Current runner version: '2.338.2'
+2026-12-29T14:56:23.6490341Z ##[group]Runner Image Provisioner
+2026-12-29T14:56:23.6491249Z Hosted Compute Agent
+2026-12-29T14:56:23.6492295Z Version: 20261207.648
+2026-12-29T14:56:23.6492988Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-29T14:56:23.6493754Z Build Date: 2026-12-07T12:11:09Z
+2026-12-29T14:56:23.6494511Z Worker ID: {11c8363e-a592-4256-8a3f-924fb7a13a7e}
+2026-12-29T14:56:23.6495236Z Region: eastus
+2026-12-29T14:56:23.6496126Z Cloud: Azure
+2026-12-29T14:56:23.6496793Z ##[endgroup]
+2026-12-29T14:56:23.6498373Z ##[group]Operating System
+2026-12-29T14:56:23.6499111Z Ubuntu
+2026-12-29T14:56:23.6499634Z 26.04.1
+2026-12-29T14:56:23.6500221Z LTS
+2026-12-29T14:56:23.6500743Z ##[endgroup]
+2026-12-29T14:56:23.6501360Z ##[group]Runner Image
+2026-12-29T14:56:23.6502023Z Image: ubuntu-26.04
+2026-12-29T14:56:23.6502607Z Version: 20261214.36.1
+2026-12-29T14:56:23.6503688Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-29T14:56:23.6505487Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+2026-12-29T14:56:23.6506773Z ##[endgroup]
+2026-12-29T14:56:23.6507930Z ##[group]GITHUB_TOKEN Permissions
+2026-12-29T14:56:23.6510121Z Contents: read
+2026-12-29T14:56:23.6510786Z Metadata: read
+2026-12-29T14:56:23.6511462Z ##[endgroup]
+2026-12-29T14:56:23.6513617Z Secret source: Actions
+2026-12-29T14:56:23.6514668Z Cache mode: write
+2026-12-29T14:56:23.6515352Z Prepare workflow directory
+2026-12-29T14:56:23.6848204Z Prepare all required actions
+2026-12-29T14:56:23.6918621Z Getting action download info
+2026-12-29T14:56:23.9170823Z Download action repository 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803' (SHA:d23441a48e516b6c34aea4fa41551a30e30af803)
+2026-12-29T14:56:24.0202152Z Download action repository 'actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38' (SHA:249970729cb0ef3589644e2896645e5dc5ba9c38)
+2026-12-29T14:56:24.0827721Z Download action repository 'dtolnay/rust-toolchain@master' (SHA:d915a31d3cb64096b97269d1c7dd6373c82e7d31)
+2026-12-29T14:56:24.1737216Z Download action repository 'Swatinem/rust-cache@v2' (SHA:d1527c8f67ef9af357290475d4af4b0fab8f12e0)
+2026-12-29T14:56:24.4644406Z Complete job name: rust-omr-wasm-check

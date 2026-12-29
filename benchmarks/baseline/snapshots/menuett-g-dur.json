@@ -44,7 +44,7 @@
         "id": "bar-sys-1-1",
         "systemId": "sys-1",
         "x": 383,
-        "kind": "repeat-start"
+        "kind": "single"
       },
       {
         "id": "bar-sys-1-2",

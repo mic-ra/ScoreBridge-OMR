@@ -90,7 +90,7 @@
       "sourceKind": "sample-sheet",
       "imageWidth": 1100,
       "imageHeight": 480,
-      "snapshotSha256": "5b30f4b47cffbf11341562765d527d13e968560d166598fe9069f9bb5f1e91ad",
+      "snapshotSha256": "654822ad2f69559f5523eab9a0e45e0ed29d3fc3f1015ddaa528de22ebe7bfc9",
       "stepPayloads": {
         "staves": {
           "bytes": 470,
@@ -98,9 +98,9 @@
           "sha256": "8b9b75713bd32b69d60fbb736b55b00d4ca3043b2f6fb36375d20244b3a15fb1"
         },
         "barlines": {
-          "bytes": 519,
+          "bytes": 513,
           "count": 8,
-          "sha256": "57dd7691214e246f3fb664837a12785ff43f854d9b048e09517a41897a7f2e22"
+          "sha256": "35feb2e4be116a2f9779a8cb30ed6b563d05776517b2e2d078a1fd2b91225802"
         },
         "clefs": {
           "bytes": 157,
