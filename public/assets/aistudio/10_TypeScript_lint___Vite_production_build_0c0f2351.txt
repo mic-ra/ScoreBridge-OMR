@@ -1,0 +1,34 @@
+﻿2026-12-28T21:35:31.3598852Z ##[group]Run npm run lint
+2026-12-28T21:35:31.3599347Z [36;1mnpm run lint[0m
+2026-12-28T21:35:31.3599596Z [36;1mnpm run build[0m
+2026-12-28T21:35:31.3625338Z shell: /usr/bin/bash -e {0}
+2026-12-28T21:35:31.3625636Z env:
+2026-12-28T21:35:31.3625862Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T21:35:31.3626137Z   CARGO_INCREMENTAL: 0
+2026-12-28T21:35:31.3626372Z   CARGO_TERM_COLOR: always
+2026-12-28T21:35:31.3626954Z   CACHE_ON_FAILURE: false
+2026-12-28T21:35:31.3627198Z ##[endgroup]
+2026-12-28T21:35:31.4593847Z 
+2026-12-28T21:35:31.4594969Z > react-example@2.5.1 lint
+2026-12-28T21:35:31.4595513Z > tsc --noEmit
+2026-12-28T21:35:31.4595727Z 
+2026-12-28T21:35:32.7591981Z 
+2026-12-28T21:35:32.7592600Z > react-example@2.5.1 build
+2026-12-28T21:35:32.7593035Z > vite build
+2026-12-28T21:35:32.7593292Z 
+2026-12-28T21:35:33.0777776Z [36mvite v8.4.4 [32mbuilding client environment for production...[36m[39m
+2026-12-28T21:35:33.0899524Z transforming...
+2026-12-28T21:35:33.3445054Z ✓ 1683 modules transformed.
+2026-12-28T21:35:33.3975988Z rendering chunks...
+2026-12-28T21:35:33.5556155Z computing gzip size...
+2026-12-28T21:35:33.5741235Z dist/index.html                              1.11 kB │ gzip:   0.59 kB
+2026-12-28T21:35:33.5742058Z dist/assets/pdf.worker.min-CIqJB0yW.mjs  1,271.91 kB
+2026-12-28T21:35:33.5742858Z dist/assets/index-Dc2ME3Sy.css              50.01 kB │ gzip:   9.35 kB
+2026-12-28T21:35:33.5743734Z dist/assets/index-CkjA2Pso.js            1,218.47 kB │ gzip: 345.59 kB
+2026-12-28T21:35:33.5744162Z 
+2026-12-28T21:35:33.5748774Z [33m[plugin builtin:vite-reporter] 
+2026-12-28T21:35:33.5749779Z (!) Some chunks are larger than 500 kB after minification. Consider:
+2026-12-28T21:35:33.5750709Z - Using dynamic import() to code-split the application
+2026-12-28T21:35:33.5752049Z - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+2026-12-28T21:35:33.5753576Z - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+2026-12-28T21:35:33.5754746Z [32m✓ built in 497ms[39m

@@ -1,0 +1,1152 @@
+﻿2026-12-28T21:34:10.4242276Z Current runner version: '2.338.2'
+2026-12-28T21:34:10.4268506Z ##[group]Runner Image Provisioner
+2026-12-28T21:34:10.4269472Z Hosted Compute Agent
+2026-12-28T21:34:10.4270145Z Version: 20261207.648
+2026-12-28T21:34:10.4270767Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-28T21:34:10.4271471Z Build Date: 2026-12-07T12:11:09Z
+2026-12-28T21:34:10.4272164Z Worker ID: {d2a36201-5fec-4aa7-935b-a7cf8f524222}
+2026-12-28T21:34:10.4272855Z Region: eastus2
+2026-12-28T21:34:10.4273360Z Cloud: Azure
+2026-12-28T21:34:10.4273927Z ##[endgroup]
+2026-12-28T21:34:10.4275227Z ##[group]Operating System
+2026-12-28T21:34:10.4275824Z Ubuntu
+2026-12-28T21:34:10.4276326Z 26.04.1
+2026-12-28T21:34:10.4277016Z LTS
+2026-12-28T21:34:10.4278066Z ##[endgroup]
+2026-12-28T21:34:10.4278630Z ##[group]Runner Image
+2026-12-28T21:34:10.4279219Z Image: ubuntu-26.04
+2026-12-28T21:34:10.4279762Z Version: 20261214.36.1
+2026-12-28T21:34:10.4281026Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-28T21:34:10.4282475Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+2026-12-28T21:34:10.4283402Z ##[endgroup]
+2026-12-28T21:34:10.4284496Z ##[group]GITHUB_TOKEN Permissions
+2026-12-28T21:34:10.4287439Z Contents: read
+2026-12-28T21:34:10.4288037Z Metadata: read
+2026-12-28T21:34:10.4288568Z ##[endgroup]
+2026-12-28T21:34:10.4291346Z Secret source: Actions
+2026-12-28T21:34:10.4292274Z Cache mode: write
+2026-12-28T21:34:10.4292965Z Prepare workflow directory
+2026-12-28T21:34:10.4698917Z Prepare all required actions
+2026-12-28T21:34:10.4779187Z Getting action download info
+2026-12-28T21:34:10.7956201Z Download action repository 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803' (SHA:d23441a48e516b6c34aea4fa41551a30e30af803)
+2026-12-28T21:34:10.9246808Z Download action repository 'actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38' (SHA:249970729cb0ef3589644e2896645e5dc5ba9c38)
+2026-12-28T21:34:10.9943694Z Download action repository 'dtolnay/rust-toolchain@master' (SHA:d915a31d3cb64096b97269d1c7dd6373c82e7d31)
+2026-12-28T21:34:11.1098824Z Download action repository 'Swatinem/rust-cache@v2' (SHA:d1527c8f67ef9af357290475d4af4b0fab8f12e0)
+2026-12-28T21:34:11.4445761Z Complete job name: rust-omr-wasm-check
+2026-12-28T21:34:11.5317422Z ##[group]Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+2026-12-28T21:34:11.5318635Z with:
+2026-12-28T21:34:11.5319141Z   persist-credentials: false
+2026-12-28T21:34:11.5319713Z   repository: mic-ra/ScoreBridge-OMR
+2026-12-28T21:34:11.5323665Z   token: ***
+2026-12-28T21:34:11.5324155Z   ssh-strict: true
+2026-12-28T21:34:11.5324740Z   ssh-user: git
+2026-12-28T21:34:11.5325214Z   clean: true
+2026-12-28T21:34:11.5325703Z   sparse-checkout-cone-mode: true
+2026-12-28T21:34:11.5326312Z   fetch-depth: 1
+2026-12-28T21:34:11.5327028Z   fetch-tags: false
+2026-12-28T21:34:11.5327581Z   show-progress: true
+2026-12-28T21:34:11.5328094Z   lfs: false
+2026-12-28T21:34:11.5328572Z   submodules: false
+2026-12-28T21:34:11.5329133Z   set-safe-directory: true
+2026-12-28T21:34:11.5329695Z   allow-unsafe-pr-checkout: false
+2026-12-28T21:34:11.5330595Z ##[endgroup]
+2026-12-28T21:34:11.6415793Z Syncing repository: mic-ra/ScoreBridge-OMR
+2026-12-28T21:34:11.6418949Z ##[group]Getting Git version info
+2026-12-28T21:34:11.6420056Z Working directory is '/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR'
+2026-12-28T21:34:11.6421495Z [command]/usr/bin/git version
+2026-12-28T21:34:11.6422051Z git version 2.56.1
+2026-12-28T21:34:11.6424396Z ##[endgroup]
+2026-12-28T21:34:11.6431516Z Temporarily overriding HOME='/home/runner/work/_temp/1e582536-e1ce-46b9-9e19-953570324110' before making global git config changes
+2026-12-28T21:34:11.6433622Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-28T21:34:11.6437558Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR
+2026-12-28T21:34:11.6506330Z Deleting the contents of '/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR'
+2026-12-28T21:34:11.6509933Z ##[group]Determining repository object format
+2026-12-28T21:34:11.6513094Z ##[endgroup]
+2026-12-28T21:34:11.6519801Z ##[group]Initializing the repository
+2026-12-28T21:34:11.6529794Z [command]/usr/bin/git init /home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR
+2026-12-28T21:34:11.6636856Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-28T21:34:11.6638687Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-28T21:34:11.6640633Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-28T21:34:11.6641883Z hint: call:
+2026-12-28T21:34:11.6642632Z hint:
+2026-12-28T21:34:11.6643547Z hint: 	git config --global init.defaultBranch <name>
+2026-12-28T21:34:11.6644517Z hint:
+2026-12-28T21:34:11.6645580Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-28T21:34:11.6647348Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-28T21:34:11.6648580Z hint:
+2026-12-28T21:34:11.6649291Z hint: 	git branch -m <name>
+2026-12-28T21:34:11.6650723Z hint:
+2026-12-28T21:34:11.6651792Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-28T21:34:11.6653463Z Initialized empty Git repository in /home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/.git/
+2026-12-28T21:34:11.6656827Z [command]/usr/bin/git remote add origin https://github.com/mic-ra/ScoreBridge-OMR
+2026-12-28T21:34:11.6725850Z ##[endgroup]
+2026-12-28T21:34:11.6727264Z ##[group]Disabling automatic garbage collection
+2026-12-28T21:34:11.6731105Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-28T21:34:11.6789253Z ##[endgroup]
+2026-12-28T21:34:11.6790813Z ##[group]Setting up auth
+2026-12-28T21:34:11.6792952Z Removing SSH command configuration
+2026-12-28T21:34:11.6796161Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-28T21:34:11.6841122Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-28T21:34:11.7396000Z Removing HTTP extra header
+2026-12-28T21:34:11.7405388Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-28T21:34:11.7437490Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-28T21:34:11.7669462Z Removing includeIf entries pointing to credentials config files
+2026-12-28T21:34:11.7677092Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-28T21:34:11.7711606Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-28T21:34:11.7948864Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-d4b1c9dc-f991-4082-aece-cf2aa545dccf.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-28T21:34:11.7988822Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/.git.path /home/runner/work/_temp/git-credentials-d4b1c9dc-f991-4082-aece-cf2aa545dccf.config
+2026-12-28T21:34:11.8024469Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-d4b1c9dc-f991-4082-aece-cf2aa545dccf.config
+2026-12-28T21:34:11.8060153Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-d4b1c9dc-f991-4082-aece-cf2aa545dccf.config
+2026-12-28T21:34:11.8095753Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-d4b1c9dc-f991-4082-aece-cf2aa545dccf.config
+2026-12-28T21:34:11.8124491Z ##[endgroup]
+2026-12-28T21:34:11.8125710Z ##[group]Fetching the repository
+2026-12-28T21:34:11.8134576Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +391885aefb251fe06a7d2aa513a0644dbf838f51:refs/remotes/origin/Convert-to-Rust
+2026-12-28T21:34:12.2769233Z From https://github.com/mic-ra/ScoreBridge-OMR
+2026-12-28T21:34:12.2772153Z  * [new ref]         391885aefb251fe06a7d2aa513a0644dbf838f51 -> origin/Convert-to-Rust
+2026-12-28T21:34:12.2778882Z [command]/usr/bin/git branch --list --remote origin/Convert-to-Rust
+2026-12-28T21:34:12.2804572Z   origin/Convert-to-Rust
+2026-12-28T21:34:12.2811334Z [command]/usr/bin/git rev-parse refs/remotes/origin/Convert-to-Rust
+2026-12-28T21:34:12.2833875Z 391885aefb251fe06a7d2aa513a0644dbf838f51
+2026-12-28T21:34:12.2839613Z ##[endgroup]
+2026-12-28T21:34:12.2841347Z ##[group]Determining the checkout info
+2026-12-28T21:34:12.2843581Z ##[endgroup]
+2026-12-28T21:34:12.2844992Z [command]/usr/bin/git sparse-checkout disable
+2026-12-28T21:34:12.2896856Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-28T21:34:12.2928194Z ##[group]Checking out the ref
+2026-12-28T21:34:12.2930890Z [command]/usr/bin/git checkout --progress --force -B Convert-to-Rust refs/remotes/origin/Convert-to-Rust
+2026-12-28T21:34:12.3202293Z Switched to a new branch 'Convert-to-Rust'
+2026-12-28T21:34:12.3207236Z branch 'Convert-to-Rust' set up to track 'origin/Convert-to-Rust'.
+2026-12-28T21:34:12.3213965Z ##[endgroup]
+2026-12-28T21:34:12.3260041Z [command]/usr/bin/git log -1 --format=%H
+2026-12-28T21:34:12.3282921Z 391885aefb251fe06a7d2aa513a0644dbf838f51
+2026-12-28T21:34:12.3294432Z ##[group]Removing auth
+2026-12-28T21:34:12.3297623Z Removing SSH command configuration
+2026-12-28T21:34:12.3301096Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-28T21:34:12.3330520Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-28T21:34:12.3570008Z Removing HTTP extra header
+2026-12-28T21:34:12.3572980Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-28T21:34:12.3604301Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-28T21:34:12.3835518Z Removing includeIf entries pointing to credentials config files
+2026-12-28T21:34:12.3848285Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-28T21:34:12.3872124Z includeif.gitdir:/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/.git.path
+2026-12-28T21:34:12.3875646Z includeif.gitdir:/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/.git/worktrees/*.path
+2026-12-28T21:34:12.3878906Z includeif.gitdir:/github/workspace/.git.path
+2026-12-28T21:34:12.3881329Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-28T21:34:12.3886865Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/.git.path
+2026-12-28T21:34:12.3903155Z /home/runner/work/_temp/git-credentials-d4b1c9dc-f991-4082-aece-cf2aa545dccf.config
+2026-12-28T21:34:12.3932216Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/.git.path /home/runner/work/_temp/git-credentials-d4b1c9dc-f991-4082-aece-cf2aa545dccf.config
+2026-12-28T21:34:12.3967224Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/.git/worktrees/*.path
+2026-12-28T21:34:12.3981081Z /home/runner/work/_temp/git-credentials-d4b1c9dc-f991-4082-aece-cf2aa545dccf.config
+2026-12-28T21:34:12.3996288Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-d4b1c9dc-f991-4082-aece-cf2aa545dccf.config
+2026-12-28T21:34:12.4034105Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-28T21:34:12.4061083Z /github/runner_temp/git-credentials-d4b1c9dc-f991-4082-aece-cf2aa545dccf.config
+2026-12-28T21:34:12.4068687Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-d4b1c9dc-f991-4082-aece-cf2aa545dccf.config
+2026-12-28T21:34:12.4101679Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-28T21:34:12.4121964Z /github/runner_temp/git-credentials-d4b1c9dc-f991-4082-aece-cf2aa545dccf.config
+2026-12-28T21:34:12.4130071Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-d4b1c9dc-f991-4082-aece-cf2aa545dccf.config
+2026-12-28T21:34:12.4164980Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-28T21:34:12.4413379Z Removing credentials config '/home/runner/work/_temp/git-credentials-d4b1c9dc-f991-4082-aece-cf2aa545dccf.config'
+2026-12-28T21:34:12.4424119Z ##[endgroup]
+2026-12-28T21:34:12.4812557Z ##[group]Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+2026-12-28T21:34:12.4814283Z with:
+2026-12-28T21:34:12.4815263Z   node-version: 22
+2026-12-28T21:34:12.4816627Z   package-manager-cache: false
+2026-12-28T21:34:12.4817979Z   check-latest: false
+2026-12-28T21:34:12.4827682Z   token: ***
+2026-12-28T21:34:12.4828695Z ##[endgroup]
+2026-12-28T21:34:12.6272070Z Found in cache @ /opt/hostedtoolcache/node/22.24.0/x64
+2026-12-28T21:34:12.6274782Z ##[group]Environment details
+2026-12-28T21:34:13.0349997Z node: v22.24.0
+2026-12-28T21:34:13.0357794Z npm: 10.9.9
+2026-12-28T21:34:13.0358911Z yarn: 1.22.22
+2026-12-28T21:34:13.0360655Z ##[endgroup]
+2026-12-28T21:34:13.0671759Z ##[group]Run dtolnay/rust-toolchain@master
+2026-12-28T21:34:13.0672362Z with:
+2026-12-28T21:34:13.0672768Z   toolchain: stable
+2026-12-28T21:34:13.0673228Z   targets: wasm32-unknown-unknown
+2026-12-28T21:34:13.0673682Z ##[endgroup]
+2026-12-28T21:34:13.0761816Z ##[start-action display=Parse toolchain version;id=__dtolnay_rust-toolchain.parse]
+2026-12-28T21:34:13.0831856Z ##[group]Run if [[ -z $toolchain ]]; then
+2026-12-28T21:34:13.0832666Z [36;1mif [[ -z $toolchain ]]; then[0m
+2026-12-28T21:34:13.0833423Z [36;1m  # GitHub does not enforce `required: true` inputs itself. https://github.com/actions/runner/issues/1070[0m
+2026-12-28T21:34:13.0834269Z [36;1m  echo "'toolchain' is a required input" >&2[0m
+2026-12-28T21:34:13.0834765Z [36;1m  exit 1[0m
+2026-12-28T21:34:13.0835326Z [36;1melif [[ $toolchain =~ ^stable' '[0-9]+' '(year|month|week|day)s?' 'ago$ ]]; then[0m
+2026-12-28T21:34:13.0835941Z [36;1m  if [[ Linux == macOS ]]; then[0m
+2026-12-28T21:34:13.0837023Z [36;1m    echo "toolchain=1.$((($(date -v-$(sed 's/stable \([0-9]*\) \(.\).*/\1\2/' <<< $toolchain) +%s)/60/60/24-16569)/7/6))" >> $GITHUB_OUTPUT[0m
+2026-12-28T21:34:13.0837800Z [36;1m  else[0m
+2026-12-28T21:34:13.0838397Z [36;1m    echo "toolchain=1.$((($(date --date "${toolchain#stable }" +%s)/60/60/24-16569)/7/6))" >> $GITHUB_OUTPUT[0m
+2026-12-28T21:34:13.0839048Z [36;1m  fi[0m
+2026-12-28T21:34:13.0839544Z [36;1melif [[ $toolchain =~ ^stable' 'minus' '[0-9]+' 'releases?$ ]]; then[0m
+2026-12-28T21:34:13.0840299Z [36;1m  echo "toolchain=1.$((($(date +%s)/60/60/24-16569)/7/6-${toolchain//[^0-9]/}))" >> $GITHUB_OUTPUT[0m
+2026-12-28T21:34:13.0840969Z [36;1melif [[ $toolchain =~ ^1\.[0-9]+$ ]]; then[0m
+2026-12-28T21:34:13.0841677Z [36;1m  echo "toolchain=1.$((i=${toolchain#1.}, c=($(date +%s)/60/60/24-16569)/7/6, i+9*i*(10*i<=c)+90*i*(100*i<=c)))" >> $GITHUB_OUTPUT[0m
+2026-12-28T21:34:13.0842357Z [36;1melse[0m
+2026-12-28T21:34:13.0842740Z [36;1m  delimiter=EOF[0m
+2026-12-28T21:34:13.0843219Z [36;1m  while [[ $toolchain == *$delimiter* ]]; do delimiter+=_; done[0m
+2026-12-28T21:34:13.0844211Z [36;1m  printf 'toolchain<<%s\n%s\n%s\n' "$delimiter" "$toolchain" "$delimiter" >> $GITHUB_OUTPUT[0m
+2026-12-28T21:34:13.0844792Z [36;1mfi[0m
+2026-12-28T21:34:13.0883687Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-28T21:34:13.0884367Z env:
+2026-12-28T21:34:13.0884775Z   toolchain: stable
+2026-12-28T21:34:13.0885185Z ##[endgroup]
+2026-12-28T21:34:13.1045978Z ##[end-action id=__dtolnay_rust-toolchain.parse;outcome=success;conclusion=success;duration_ms=28]
+2026-12-28T21:34:13.1054226Z ##[start-action display=Set $CARGO_HOME;id=__dtolnay_rust-toolchain.__run]
+2026-12-28T21:34:13.1120805Z ##[group]Run echo CARGO_HOME=${CARGO_HOME:-"$HOME/.cargo"} >> $GITHUB_ENV
+2026-12-28T21:34:13.1121573Z [36;1mecho CARGO_HOME=${CARGO_HOME:-"$HOME/.cargo"} >> $GITHUB_ENV[0m
+2026-12-28T21:34:13.1149337Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-28T21:34:13.1150165Z ##[endgroup]
+2026-12-28T21:34:13.1275800Z ##[end-action id=__dtolnay_rust-toolchain.__run;outcome=success;conclusion=success;duration_ms=22]
+2026-12-28T21:34:13.1280136Z ##[start-action display=Install rustup if needed;id=__dtolnay_rust-toolchain.__run_2]
+2026-12-28T21:34:13.1378846Z ##[group]Run if ! command -v rustup &>/dev/null; then
+2026-12-28T21:34:13.1379481Z [36;1mif ! command -v rustup &>/dev/null; then[0m
+2026-12-28T21:34:13.1380491Z [36;1m  curl --proto '=https' --tlsv1.2 --retry 10 --retry-connrefused --location --silent --show-error --fail https://sh.rustup.rs | sh -s -- --default-toolchain none -y[0m
+2026-12-28T21:34:13.1381447Z [36;1m  echo "$CARGO_HOME/bin" >> $GITHUB_PATH[0m
+2026-12-28T21:34:13.1381934Z [36;1mfi[0m
+2026-12-28T21:34:13.1407215Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-28T21:34:13.1407923Z env:
+2026-12-28T21:34:13.1408359Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T21:34:13.1408847Z ##[endgroup]
+2026-12-28T21:34:13.1546946Z ##[end-action id=__dtolnay_rust-toolchain.__run_2;outcome=success;conclusion=success;duration_ms=26]
+2026-12-28T21:34:13.1552680Z ##[start-action display=Install rustup if needed on windows;id=__dtolnay_rust-toolchain.__run_3]
+2026-12-28T21:34:13.1562491Z ##[end-action id=__dtolnay_rust-toolchain.__run_3;outcome=skipped;conclusion=skipped;duration_ms=0]
+2026-12-28T21:34:13.1580435Z ##[start-action display=rustup toolchain install stable;id=__dtolnay_rust-toolchain.__run_4]
+2026-12-28T21:34:13.1618949Z ##[group]Run set -f  # split targets and components on commas and whitespace, without glob expansion
+2026-12-28T21:34:13.1619845Z [36;1mset -f  # split targets and components on commas and whitespace, without glob expansion[0m
+2026-12-28T21:34:13.1620571Z [36;1mflags=()[0m
+2026-12-28T21:34:13.1621105Z [36;1mfor t in ${targets//,/ }; do flags+=(--target "$t"); done[0m
+2026-12-28T21:34:13.1621765Z [36;1mfor c in ${components//,/ }; do flags+=(--component "$c"); done[0m
+2026-12-28T21:34:13.1622517Z [36;1mif [[ $toolchain == nightly && -n $components ]]; then flags+=(--allow-downgrade); fi[0m
+2026-12-28T21:34:13.1623142Z [36;1mlog=$(mktemp)[0m
+2026-12-28T21:34:13.1623638Z [36;1mtrap 'rm -f "$log"' EXIT[0m
+2026-12-28T21:34:13.1624152Z [36;1mfor attempt in 1 2 3 4 5; do[0m
+2026-12-28T21:34:13.1624994Z [36;1m  if rustup toolchain install "$toolchain" "${flags[@]}" --profile minimal --no-self-update --force-non-host 2>&1 | tee "$log"; then[0m
+2026-12-28T21:34:13.1625763Z [36;1m    break[0m
+2026-12-28T21:34:13.1626173Z [36;1m  else[0m
+2026-12-28T21:34:13.1626743Z [36;1m    status=$?[0m
+2026-12-28T21:34:13.1627222Z [36;1m  fi[0m
+2026-12-28T21:34:13.1627762Z [36;1m  if [[ $attempt == 5 ]] || ! grep -Fq 'checksum failed for ' "$log" \[0m
+2026-12-28T21:34:13.1628890Z [36;1m      || ! grep -Fq 'this is likely due to an ongoing update of the official release server' "$log"; then[0m
+2026-12-28T21:34:13.1629594Z [36;1m    exit "$status"[0m
+2026-12-28T21:34:13.1630132Z [36;1m  fi[0m
+2026-12-28T21:34:13.1630740Z [36;1m  echo "Retrying rustup toolchain install in 30 seconds (retry $attempt of 4)" >&2[0m
+2026-12-28T21:34:13.1631530Z [36;1m  sleep 30[0m
+2026-12-28T21:34:13.1631975Z [36;1mdone[0m
+2026-12-28T21:34:13.1657284Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-28T21:34:13.1657852Z env:
+2026-12-28T21:34:13.1658308Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T21:34:13.1658805Z   toolchain: stable
+2026-12-28T21:34:13.1659262Z   targets: wasm32-unknown-unknown
+2026-12-28T21:34:13.1659777Z   components: 
+2026-12-28T21:34:13.1660244Z   RUSTUP_PERMIT_COPY_RENAME: 1
+2026-12-28T21:34:13.1660707Z ##[endgroup]
+2026-12-28T21:34:14.5445930Z info: syncing channel updates for stable-x86_64-unknown-linux-gnu
+2026-12-28T21:34:15.1410182Z info: latest update on 2026-12-24 for version 1.101.0 (4fe83d837 2026-12-22)
+2026-12-28T21:34:15.1605146Z info: removing previous version of component rustfmt
+2026-12-28T21:34:15.1710218Z info: removing previous version of component clippy
+2026-12-28T21:34:15.1770611Z info: removing previous version of component cargo
+2026-12-28T21:34:15.1800046Z info: removing previous version of component rust-std
+2026-12-28T21:34:15.1866327Z info: removing previous version of component rustc
+2026-12-28T21:34:15.1895893Z info: downloading 6 components
+2026-12-28T21:34:26.7782938Z 
+2026-12-28T21:34:26.7847487Z   stable-x86_64-unknown-linux-gnu updated - rustc 1.101.0 (4fe83d837 2026-12-22) (from rustc 1.100.1 (20ddd0171 2026-11-25))
+2026-12-28T21:34:26.7848258Z 
+2026-12-28T21:34:26.8005276Z ##[end-action id=__dtolnay_rust-toolchain.__run_4;outcome=success;conclusion=success;duration_ms=13642]
+2026-12-28T21:34:26.8015854Z ##[start-action display=rustup default stable;id=__dtolnay_rust-toolchain.__run_5]
+2026-12-28T21:34:26.8044227Z ##[group]Run rustup default "$toolchain" --force-non-host
+2026-12-28T21:34:26.8044732Z [36;1mrustup default "$toolchain" --force-non-host[0m
+2026-12-28T21:34:26.8072022Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-28T21:34:26.8072506Z env:
+2026-12-28T21:34:26.8073074Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T21:34:26.8073445Z   toolchain: stable
+2026-12-28T21:34:26.8073807Z ##[endgroup]
+2026-12-28T21:34:26.8175344Z info: using existing install for stable-x86_64-unknown-linux-gnu
+2026-12-28T21:34:26.8187684Z info: default toolchain set to stable-x86_64-unknown-linux-gnu
+2026-12-28T21:34:26.8188140Z 
+2026-12-28T21:34:26.8251871Z   stable-x86_64-unknown-linux-gnu unchanged - rustc 1.101.0 (4fe83d837 2026-12-22)
+2026-12-28T21:34:26.8252412Z 
+2026-12-28T21:34:26.8269207Z ##[end-action id=__dtolnay_rust-toolchain.__run_5;outcome=success;conclusion=success;duration_ms=25]
+2026-12-28T21:34:26.8274246Z ##[start-action display=Create cachekey;id=__dtolnay_rust-toolchain.rustc-version]
+2026-12-28T21:34:26.8301104Z ##[group]Run DATE=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-date: \(20[0-9][0-9]\)-\([01][0-9]\)-\([0-3][0-9]\)$/\1\2\3/p')
+2026-12-28T21:34:26.8302055Z [36;1mDATE=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-date: \(20[0-9][0-9]\)-\([01][0-9]\)-\([0-3][0-9]\)$/\1\2\3/p')[0m
+2026-12-28T21:34:26.8302889Z [36;1mHASH=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-hash: //p')[0m
+2026-12-28T21:34:26.8303535Z [36;1mecho "cachekey=$(echo $DATE$HASH | head -c12)" >> $GITHUB_OUTPUT[0m
+2026-12-28T21:34:26.8331490Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-28T21:34:26.8331975Z env:
+2026-12-28T21:34:26.8332314Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T21:34:26.8332775Z   toolchain: stable
+2026-12-28T21:34:26.8333096Z ##[endgroup]
+2026-12-28T21:34:26.8646815Z ##[end-action id=__dtolnay_rust-toolchain.rustc-version;outcome=success;conclusion=success;duration_ms=37]
+2026-12-28T21:34:26.8650156Z ##[start-action display=Disable incremental compilation;id=__dtolnay_rust-toolchain.__run_6]
+2026-12-28T21:34:26.8677454Z ##[group]Run if [ -z "${CARGO_INCREMENTAL+set}" ]; then
+2026-12-28T21:34:26.8677968Z [36;1mif [ -z "${CARGO_INCREMENTAL+set}" ]; then[0m
+2026-12-28T21:34:26.8678445Z [36;1m  echo CARGO_INCREMENTAL=0 >> $GITHUB_ENV[0m
+2026-12-28T21:34:26.8679004Z [36;1mfi[0m
+2026-12-28T21:34:26.8706100Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-28T21:34:26.8706963Z env:
+2026-12-28T21:34:26.8707473Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T21:34:26.8707832Z ##[endgroup]
+2026-12-28T21:34:26.8771844Z ##[end-action id=__dtolnay_rust-toolchain.__run_6;outcome=success;conclusion=success;duration_ms=12]
+2026-12-28T21:34:26.8775008Z ##[start-action display=Enable colors in Cargo output;id=__dtolnay_rust-toolchain.__run_7]
+2026-12-28T21:34:26.8801316Z ##[group]Run if [ -z "${CARGO_TERM_COLOR+set}" ]; then
+2026-12-28T21:34:26.8801819Z [36;1mif [ -z "${CARGO_TERM_COLOR+set}" ]; then[0m
+2026-12-28T21:34:26.8802247Z [36;1m  echo CARGO_TERM_COLOR=always >> $GITHUB_ENV[0m
+2026-12-28T21:34:26.8802640Z [36;1mfi[0m
+2026-12-28T21:34:26.8829673Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-28T21:34:26.8830223Z env:
+2026-12-28T21:34:26.8830598Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T21:34:26.8830973Z   CARGO_INCREMENTAL: 0
+2026-12-28T21:34:26.8831319Z ##[endgroup]
+2026-12-28T21:34:26.8893302Z ##[end-action id=__dtolnay_rust-toolchain.__run_7;outcome=success;conclusion=success;duration_ms=11]
+2026-12-28T21:34:26.8898457Z ##[start-action display=Enable Cargo sparse registry;id=__dtolnay_rust-toolchain.__run_8]
+2026-12-28T21:34:26.8925450Z ##[group]Run # implemented in 1.66, stabilized in 1.68, made default in 1.70
+2026-12-28T21:34:26.8926103Z [36;1m# implemented in 1.66, stabilized in 1.68, made default in 1.70[0m
+2026-12-28T21:34:26.8927238Z [36;1mif [ -z "${CARGO_REGISTRIES_CRATES_IO_PROTOCOL+set}" -o -f "/home/runner/work/_temp"/.implicit_cargo_registries_crates_io_protocol ]; then[0m
+2026-12-28T21:34:26.8928041Z [36;1m  if rustc +"$toolchain" --version --verbose | grep -q '^release: 1\.6[89]\.'; then[0m
+2026-12-28T21:34:26.8928689Z [36;1m    touch "/home/runner/work/_temp"/.implicit_cargo_registries_crates_io_protocol || true[0m
+2026-12-28T21:34:26.8929466Z [36;1m    echo CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse >> $GITHUB_ENV[0m
+2026-12-28T21:34:26.8930101Z [36;1m  elif rustc +"$toolchain" --version --verbose | grep -q '^release: 1\.6[67]\.'; then[0m
+2026-12-28T21:34:26.8930723Z [36;1m    touch "/home/runner/work/_temp"/.implicit_cargo_registries_crates_io_protocol || true[0m
+2026-12-28T21:34:26.8931356Z [36;1m    echo CARGO_REGISTRIES_CRATES_IO_PROTOCOL=git >> $GITHUB_ENV[0m
+2026-12-28T21:34:26.8931777Z [36;1m  fi[0m
+2026-12-28T21:34:26.8932082Z [36;1mfi[0m
+2026-12-28T21:34:26.8957787Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-28T21:34:26.8958297Z env:
+2026-12-28T21:34:26.8958671Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T21:34:26.8959025Z   CARGO_INCREMENTAL: 0
+2026-12-28T21:34:26.8959400Z   CARGO_TERM_COLOR: always
+2026-12-28T21:34:26.8959739Z   toolchain: stable
+2026-12-28T21:34:26.8960102Z ##[endgroup]
+2026-12-28T21:34:26.9240333Z ##[end-action id=__dtolnay_rust-toolchain.__run_8;outcome=success;conclusion=success;duration_ms=34]
+2026-12-28T21:34:26.9245323Z ##[start-action display=Work around spurious network errors in curl 8.0;id=__dtolnay_rust-toolchain.__run_9]
+2026-12-28T21:34:26.9271324Z ##[group]Run # https://rust-lang.zulipchat.com/#narrow/stream/246057-t-cargo/topic/timeout.20investigation
+2026-12-28T21:34:26.9272186Z [36;1m# https://rust-lang.zulipchat.com/#narrow/stream/246057-t-cargo/topic/timeout.20investigation[0m
+2026-12-28T21:34:26.9272909Z [36;1mif rustc +"$toolchain" --version --verbose | grep -q '^release: 1\.7[01]\.'; then[0m
+2026-12-28T21:34:26.9273487Z [36;1m  echo CARGO_HTTP_MULTIPLEXING=false >> $GITHUB_ENV[0m
+2026-12-28T21:34:26.9273901Z [36;1mfi[0m
+2026-12-28T21:34:26.9301991Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-28T21:34:26.9302535Z env:
+2026-12-28T21:34:26.9302902Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T21:34:26.9303283Z   CARGO_INCREMENTAL: 0
+2026-12-28T21:34:26.9303665Z   CARGO_TERM_COLOR: always
+2026-12-28T21:34:26.9304002Z   toolchain: stable
+2026-12-28T21:34:26.9304351Z ##[endgroup]
+2026-12-28T21:34:26.9485140Z ##[end-action id=__dtolnay_rust-toolchain.__run_9;outcome=success;conclusion=success;duration_ms=23]
+2026-12-28T21:34:26.9493657Z ##[start-action display=rustc +stable --version --verbose;id=__dtolnay_rust-toolchain.__run_10]
+2026-12-28T21:34:26.9522214Z ##[group]Run rustc +"$toolchain" --version --verbose
+2026-12-28T21:34:26.9522836Z [36;1mrustc +"$toolchain" --version --verbose[0m
+2026-12-28T21:34:26.9550659Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-28T21:34:26.9551108Z env:
+2026-12-28T21:34:26.9551491Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T21:34:26.9551864Z   CARGO_INCREMENTAL: 0
+2026-12-28T21:34:26.9552173Z   CARGO_TERM_COLOR: always
+2026-12-28T21:34:26.9552558Z   toolchain: stable
+2026-12-28T21:34:26.9552861Z ##[endgroup]
+2026-12-28T21:34:26.9727011Z rustc 1.101.0 (4fe83d837 2026-12-22)
+2026-12-28T21:34:26.9728163Z binary: rustc
+2026-12-28T21:34:26.9729376Z commit-hash: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25
+2026-12-28T21:34:26.9730360Z commit-date: 2026-12-22
+2026-12-28T21:34:26.9731087Z host: x86_64-unknown-linux-gnu
+2026-12-28T21:34:26.9731761Z release: 1.101.0
+2026-12-28T21:34:26.9732579Z LLVM version: 23.1.8
+2026-12-28T21:34:26.9744764Z ##[end-action id=__dtolnay_rust-toolchain.__run_10;outcome=success;conclusion=success;duration_ms=25]
+2026-12-28T21:34:26.9911120Z ##[group]Run Swatinem/rust-cache@v2
+2026-12-28T21:34:26.9911580Z with:
+2026-12-28T21:34:26.9911898Z   workspaces: rust
+2026-12-28T21:34:26.9912200Z   prefix-key: v0-rust
+2026-12-28T21:34:26.9912556Z   add-job-id-key: true
+2026-12-28T21:34:26.9912902Z   add-rust-environment-hash-key: true
+2026-12-28T21:34:26.9913309Z   cache-targets: true
+2026-12-28T21:34:26.9913686Z   cache-all-crates: false
+2026-12-28T21:34:26.9914028Z   cache-workspace-crates: false
+2026-12-28T21:34:26.9914714Z   save-if: true
+2026-12-28T21:34:26.9915082Z   cache-provider: github
+2026-12-28T21:34:26.9915558Z   cache-bin: true
+2026-12-28T21:34:26.9915930Z   lookup-only: false
+2026-12-28T21:34:26.9916276Z   cmd-format: {0}
+2026-12-28T21:34:26.9916825Z env:
+2026-12-28T21:34:26.9917143Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T21:34:26.9917602Z   CARGO_INCREMENTAL: 0
+2026-12-28T21:34:26.9918046Z   CARGO_TERM_COLOR: always
+2026-12-28T21:34:26.9918465Z ##[endgroup]
+2026-12-28T21:34:27.2266299Z ##[group]Cache Configuration
+2026-12-28T21:34:27.2268368Z Cache Provider:
+2026-12-28T21:34:27.2269056Z     github
+2026-12-28T21:34:27.2269658Z Workspaces:
+2026-12-28T21:34:27.2290276Z     /home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/rust
+2026-12-28T21:34:27.2291694Z Cache Paths:
+2026-12-28T21:34:27.2292527Z     /home/runner/.cargo/bin
+2026-12-28T21:34:27.2293356Z     /home/runner/.cargo/.crates.toml
+2026-12-28T21:34:27.2294130Z     /home/runner/.cargo/.crates2.json
+2026-12-28T21:34:27.2294820Z     /home/runner/.cargo/registry
+2026-12-28T21:34:27.2295567Z     /home/runner/.cargo/git
+2026-12-28T21:34:27.2296715Z     /home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/rust/target
+2026-12-28T21:34:27.2298071Z Restore Key:
+2026-12-28T21:34:27.2299291Z     v0-rust-rust-omr-wasm-check-Linux-x64-15d7adf4
+2026-12-28T21:34:27.2300375Z Cache Key:
+2026-12-28T21:34:27.2304602Z     v0-rust-rust-omr-wasm-check-Linux-x64-15d7adf4-0dbf6277
+2026-12-28T21:34:27.2314041Z .. Prefix:
+2026-12-28T21:34:27.2315098Z   - v0-rust-rust-omr-wasm-check-Linux-x64
+2026-12-28T21:34:27.2316082Z .. Environment considered:
+2026-12-28T21:34:27.2317055Z   - Rust Versions:
+2026-12-28T21:34:27.2318168Z     - 1.101.0 x86_64-unknown-linux-gnu 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25
+2026-12-28T21:34:27.2319181Z   - CARGO_HOME
+2026-12-28T21:34:27.2319963Z   - CARGO_INCREMENTAL
+2026-12-28T21:34:27.2320773Z   - CARGO_TERM_COLOR
+2026-12-28T21:34:27.2321751Z .. Lockfiles considered:
+2026-12-28T21:34:27.2324435Z   - /home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/rust/crates/omr-core/Cargo.toml
+2026-12-28T21:34:27.2325788Z   - /home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/rust/crates/omr-wasm/Cargo.toml
+2026-12-28T21:34:27.2327419Z ##[endgroup]
+2026-12-28T21:34:27.2328322Z 
+2026-12-28T21:34:27.2328725Z ... Restoring cache ...
+2026-12-28T21:34:27.3150670Z No cache found.
+2026-12-28T21:34:27.3235062Z ##[group]Run curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+2026-12-28T21:34:27.3235726Z [36;1mcurl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh[0m
+2026-12-28T21:34:27.3263289Z shell: /usr/bin/bash -e {0}
+2026-12-28T21:34:27.3263757Z env:
+2026-12-28T21:34:27.3264080Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T21:34:27.3264488Z   CARGO_INCREMENTAL: 0
+2026-12-28T21:34:27.3264856Z   CARGO_TERM_COLOR: always
+2026-12-28T21:34:27.3265179Z   CACHE_ON_FAILURE: false
+2026-12-28T21:34:27.3265519Z ##[endgroup]
+2026-12-28T21:34:27.4385623Z info: downloading wasm-pack
+2026-12-28T21:34:27.7671513Z info: successfully installed wasm-pack to `/home/runner/.cargo/bin/wasm-pack`
+2026-12-28T21:34:27.7735765Z ##[group]Run cargo test --workspace
+2026-12-28T21:34:27.7736235Z [36;1mcargo test --workspace[0m
+2026-12-28T21:34:27.7760769Z shell: /usr/bin/bash -e {0}
+2026-12-28T21:34:27.7761615Z env:
+2026-12-28T21:34:27.7761937Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T21:34:27.7762272Z   CARGO_INCREMENTAL: 0
+2026-12-28T21:34:27.7762658Z   CARGO_TERM_COLOR: always
+2026-12-28T21:34:27.7762994Z   CACHE_ON_FAILURE: false
+2026-12-28T21:34:27.7763319Z ##[endgroup]
+2026-12-28T21:34:27.8088351Z [1m[92m    Updating[0m crates.io index
+2026-12-28T21:34:27.9591337Z [1m[92m     Locking[0m 35 packages to highest compatible versions
+2026-12-28T21:34:27.9612521Z [1m[92m      Adding[0m png v0.17.16 [1m[33m(available: v0.18.1)[0m
+2026-12-28T21:34:27.9712821Z [1m[92m Downloading[0m crates ...
+2026-12-28T21:34:28.0157730Z [1m[92m  Downloaded[0m bitflags v1.3.2
+2026-12-28T21:34:28.0185396Z [1m[92m  Downloaded[0m adler2 v2.0.1
+2026-12-28T21:34:28.0212719Z [1m[92m  Downloaded[0m adler32furious v0.1.2
+2026-12-28T21:34:28.0227661Z [1m[92m  Downloaded[0m cfg-if v1.0.5
+2026-12-28T21:34:28.0263040Z [1m[92m  Downloaded[0m bumpalo v3.20.4
+2026-12-28T21:34:28.0348809Z [1m[92m  Downloaded[0m wasm-bindgen-shared v0.2.131
+2026-12-28T21:34:28.0361170Z [1m[92m  Downloaded[0m fdeflate v0.3.7
+2026-12-28T21:34:28.0380407Z [1m[92m  Downloaded[0m quote v1.0.47
+2026-12-28T21:34:28.0413152Z [1m[92m  Downloaded[0m wasm-bindgen-macro v0.2.131
+2026-12-28T21:34:28.0441210Z [1m[92m  Downloaded[0m rustversion v1.0.23
+2026-12-28T21:34:28.0486787Z [1m[92m  Downloaded[0m serde-wasm-bindgen v0.6.5
+2026-12-28T21:34:28.0501733Z [1m[92m  Downloaded[0m miniz_oxide v0.8.9
+2026-12-28T21:34:28.0524560Z [1m[92m  Downloaded[0m proc-macro2 v1.0.113
+2026-12-28T21:34:28.0549995Z [1m[92m  Downloaded[0m wasm-bindgen v0.2.131
+2026-12-28T21:34:28.0579181Z [1m[92m  Downloaded[0m unicode-ident v1.0.27
+2026-12-28T21:34:28.0602852Z [1m[92m  Downloaded[0m flate2 v1.2.0
+2026-12-28T21:34:28.0648967Z [1m[92m  Downloaded[0m js-sys v0.3.108
+2026-12-28T21:34:28.0688229Z [1m[92m  Downloaded[0m miniz_oxide v0.9.1
+2026-12-28T21:34:28.0711646Z [1m[92m  Downloaded[0m futures-core v0.3.34
+2026-12-28T21:34:28.0722259Z [1m[92m  Downloaded[0m futures-task v0.3.34
+2026-12-28T21:34:28.0732022Z [1m[92m  Downloaded[0m png v0.17.16
+2026-12-28T21:34:28.0767399Z [1m[92m  Downloaded[0m simd-adler32 v0.3.10
+2026-12-28T21:34:28.0781564Z [1m[92m  Downloaded[0m serde_derive v1.0.230
+2026-12-28T21:34:28.0807404Z [1m[92m  Downloaded[0m slab v0.4.12
+2026-12-28T21:34:28.0818014Z [1m[92m  Downloaded[0m wasm-bindgen-macro-support v0.2.131
+2026-12-28T21:34:28.0848096Z [1m[92m  Downloaded[0m pin-project-lite v0.2.19
+2026-12-28T21:34:28.0892719Z [1m[92m  Downloaded[0m crc32fast v1.5.6
+2026-12-28T21:34:28.0907377Z [1m[92m  Downloaded[0m serde v1.0.230
+2026-12-28T21:34:28.0930240Z [1m[92m  Downloaded[0m serde_core v1.0.230
+2026-12-28T21:34:28.0948653Z [1m[92m  Downloaded[0m zlib-rs v0.6.10
+2026-12-28T21:34:28.0986887Z [1m[92m  Downloaded[0m futures-util v0.3.34
+2026-12-28T21:34:28.1055350Z [1m[92m  Downloaded[0m sirocco v0.4.3
+2026-12-28T21:34:28.1081651Z [1m[92m  Downloaded[0m syn v3.0.12
+2026-12-28T21:34:28.1154297Z [1m[92m  Downloaded[0m jpeg-decoder v0.3.2
+2026-12-28T21:34:28.1439093Z [1m[92m   Compiling[0m proc-macro2 v1.0.113
+2026-12-28T21:34:28.1440111Z [1m[92m   Compiling[0m unicode-ident v1.0.27
+2026-12-28T21:34:28.1441053Z [1m[92m   Compiling[0m quote v1.0.47
+2026-12-28T21:34:28.1441884Z [1m[92m   Compiling[0m cfg-if v1.0.5
+2026-12-28T21:34:28.1783494Z [1m[92m   Compiling[0m simd-adler32 v0.3.10
+2026-12-28T21:34:28.2502994Z [1m[92m   Compiling[0m wasm-bindgen-shared v0.2.131
+2026-12-28T21:34:28.3057139Z [1m[92m   Compiling[0m adler2 v2.0.1
+2026-12-28T21:34:28.3481506Z [1m[92m   Compiling[0m rustversion v1.0.23
+2026-12-28T21:34:28.5038711Z [1m[92m   Compiling[0m serde_core v1.0.230
+2026-12-28T21:34:28.5148734Z [1m[92m   Compiling[0m crc32fast v1.5.6
+2026-12-28T21:34:28.5358980Z [1m[92m   Compiling[0m serde v1.0.230
+2026-12-28T21:34:29.1053945Z [1m[92m   Compiling[0m miniz_oxide v0.9.1
+2026-12-28T21:34:29.1773032Z [1m[92m   Compiling[0m bumpalo v3.20.4
+2026-12-28T21:34:29.2558415Z [1m[92m   Compiling[0m syn v3.0.12
+2026-12-28T21:34:29.3566289Z [1m[92m   Compiling[0m wasm-bindgen v0.2.131
+2026-12-28T21:34:29.4718616Z [1m[92m   Compiling[0m miniz_oxide v0.8.9
+2026-12-28T21:34:29.7818904Z [1m[92m   Compiling[0m flate2 v1.2.0
+2026-12-28T21:34:30.1228572Z [1m[92m   Compiling[0m fdeflate v0.3.7
+2026-12-28T21:34:30.1509023Z [1m[92m   Compiling[0m bitflags v1.3.2
+2026-12-28T21:34:30.1900241Z [1m[92m   Compiling[0m pin-project-lite v0.2.19
+2026-12-28T21:34:30.2258716Z [1m[92m   Compiling[0m futures-task v0.3.34
+2026-12-28T21:34:30.3148522Z [1m[92m   Compiling[0m jpeg-decoder v0.3.2
+2026-12-28T21:34:30.5018643Z [1m[92m   Compiling[0m png v0.17.16
+2026-12-28T21:34:30.7678661Z [1m[92m   Compiling[0m futures-core v0.3.34
+2026-12-28T21:34:30.8358718Z [1m[92m   Compiling[0m slab v0.4.12
+2026-12-28T21:34:30.9378764Z [1m[92m   Compiling[0m futures-util v0.3.34
+2026-12-28T21:34:32.1688600Z [1m[92m   Compiling[0m wasm-bindgen-macro-support v0.2.131
+2026-12-28T21:34:32.8628604Z [1m[92m   Compiling[0m serde_derive v1.0.230
+2026-12-28T21:34:34.8669104Z [1m[92m   Compiling[0m omr-core v2.5.1 (/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/rust/crates/omr-core)
+2026-12-28T21:34:35.5948001Z [1m[92m   Compiling[0m wasm-bindgen-macro v0.2.131
+2026-12-28T21:34:36.5975947Z [1m[92m   Compiling[0m js-sys v0.3.108
+2026-12-28T21:34:42.6205029Z [1m[92m   Compiling[0m serde-wasm-bindgen v0.6.5
+2026-12-28T21:34:43.0352218Z [1m[92m   Compiling[0m omr-wasm v2.5.1 (/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/rust/crates/omr-wasm)
+2026-12-28T21:34:43.6143424Z [1m[92m    Finished[0m `test` profile [unoptimized + debuginfo] target(s) in 15.82s
+2026-12-28T21:34:43.6239049Z [1m[92m     Running[0m unittests src/lib.rs (target/debug/build/omr-core/3ae68167f72204c7/out/omr_core-3ae68167f72204c7)
+2026-12-28T21:34:43.6251263Z 
+2026-12-28T21:34:43.6251792Z running 28 tests
+2026-12-28T21:34:43.6261100Z test dots::tests::assigns_augmentation_dot_to_rest ... ok
+2026-12-28T21:34:43.6262323Z test geometry::tests::pitch_mapping_matches_treble_bass_alto ... ok
+2026-12-28T21:34:43.6264920Z test dots::tests::assigns_single_and_double_dots_to_noteheads ... ok
+2026-12-28T21:34:43.6267961Z test dots::tests::rejects_collinear_thin_horizontal_stub_as_dot ... ok
+2026-12-28T21:34:43.6287999Z test geometry::tests::staff_line_removal_clears_thin_staff_rows_only ... ok
+2026-12-28T21:34:43.6317673Z test noteheads::tests::extract_beams_keeps_straight_beam_and_rejects_curved_slur ... ok
+2026-12-28T21:34:43.6337637Z test noteheads::tests::ledger_line_prepass_accepts_ledger_and_rejects_slur_apex ... ok
+2026-12-28T21:34:43.6340310Z test barlines::tests::detects_single_repeat_and_final_barlines_while_ignoring_stems ... ok
+2026-12-28T21:34:43.6347768Z test header::tests::detects_bass_clef_and_flat_key ... ok
+2026-12-28T21:34:43.6348641Z test header::tests::detects_alto_clef_and_two_sharps_and_cut_time_c ... ok
+2026-12-28T21:34:43.6350263Z test preprocess::tests::js_round_matches_v8_positive_tie_breaking ... ok
+2026-12-28T21:34:43.6357523Z test preprocess::tests::rejects_empty_and_oversized_buffers ... ok
+2026-12-28T21:34:43.6378966Z test preprocess::tests::rejects_oversized_png_ihdr_dimensions ... ok
+2026-12-28T21:34:43.6380285Z test preprocess::tests::rejects_unsupported_format ... ok
+2026-12-28T21:34:43.6807900Z test preprocess::tests::triggers_sauvola_on_uneven_quadrant_lighting ... ok
+2026-12-28T21:34:43.6837721Z test rests::tests::detects_quarter_and_eighth_rests ... ok
+2026-12-28T21:34:43.6839235Z test rests::tests::distinguishes_whole_and_half_rests_in_space_2 ... ok
+2026-12-28T21:34:43.6867155Z test rests::tests::masks_horizontal_beam_so_it_is_not_misread_as_rest ... ok
+2026-12-28T21:34:43.6897657Z test session::tests::lru_evicts_oldest_when_exceeding_max_8 ... ok
+2026-12-28T21:34:43.6927336Z test staves::tests::detects_bracket_accolade ... ok
+2026-12-28T21:34:43.6957410Z test staves::tests::detects_single_and_grand_staff_systems ... ok
+2026-12-28T21:34:43.6997641Z test stems_beams::tests::beamed_eighth_pair_detects_beam_and_syncs_stems ... ok
+2026-12-28T21:34:43.6999118Z test stems_beams::tests::mixed_eighth_and_sixteenth_beam_group_preserves_per_note_levels ... ok
+2026-12-28T21:34:43.7017311Z test stems_beams::tests::stacked_two_voice_column_splits_up_and_down_stems_and_voices ... ok
+2026-12-28T21:34:43.7297860Z test preprocess::tests::estimates_and_corrects_skew_on_tilted_staff_lines ... ok
+2026-12-28T21:34:43.7402806Z test noteheads::tests::stacked_hollow_third_chord_suppresses_inter_note_phantoms ... ok
+2026-12-28T21:34:43.8288261Z test tests::pipeline_runs_steps_2_to_6_on_engraved_png ... ok
+2026-12-28T21:34:44.3897864Z test preprocess::tests::downscales_wide_images_to_1600_width ... ok
+2026-12-28T21:34:44.3898671Z 
+2026-12-28T21:34:44.3899912Z test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.76s
+2026-12-28T21:34:44.3900399Z 
+2026-12-28T21:34:44.3920052Z [1m[92m     Running[0m unittests src/lib.rs (target/debug/build/omr-wasm/2e3236e915e77a84/out/omr_wasm-2e3236e915e77a84)
+2026-12-28T21:34:44.3930381Z 
+2026-12-28T21:34:44.3930855Z running 1 test
+2026-12-28T21:34:44.3933666Z test tests::session_cache_capacity_matches_contract ... ok
+2026-12-28T21:34:44.3934483Z [1m[92m   Doc-tests[0m omr_core
+2026-12-28T21:34:44.3934817Z 
+2026-12-28T21:34:44.3935231Z test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+2026-12-28T21:34:44.3935571Z 
+2026-12-28T21:34:44.5577790Z 
+2026-12-28T21:34:44.5578860Z running 0 tests
+2026-12-28T21:34:44.5579177Z 
+2026-12-28T21:34:44.5579580Z test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+2026-12-28T21:34:44.5579968Z 
+2026-12-28T21:34:44.5589411Z [1m[92m   Doc-tests[0m omr_wasm
+2026-12-28T21:34:44.6200480Z 
+2026-12-28T21:34:44.6201299Z running 0 tests
+2026-12-28T21:34:44.6201622Z 
+2026-12-28T21:34:44.6202142Z test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+2026-12-28T21:34:44.6202523Z 
+2026-12-28T21:34:44.6300217Z ##[group]Run wasm-pack build crates/omr-wasm --target nodejs --out-dir "/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/pkg-omr-wasm"
+2026-12-28T21:34:44.6301240Z [36;1mwasm-pack build crates/omr-wasm --target nodejs --out-dir "/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/pkg-omr-wasm"[0m
+2026-12-28T21:34:44.6325875Z shell: /usr/bin/bash -e {0}
+2026-12-28T21:34:44.6326253Z env:
+2026-12-28T21:34:44.6326727Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T21:34:44.6327120Z   CARGO_INCREMENTAL: 0
+2026-12-28T21:34:44.6327480Z   CARGO_TERM_COLOR: always
+2026-12-28T21:34:44.6327854Z   CACHE_ON_FAILURE: false
+2026-12-28T21:34:44.6328189Z ##[endgroup]
+2026-12-28T21:34:44.7838108Z [INFO]: 🎯  Checking for the Wasm target...
+2026-12-28T21:34:44.8077043Z [INFO]: 🌀  Compiling to Wasm...
+2026-12-28T21:34:44.8459000Z [1m[92m   Compiling[0m proc-macro2 v1.0.113
+2026-12-28T21:34:44.8460444Z [1m[92m   Compiling[0m unicode-ident v1.0.27
+2026-12-28T21:34:44.8462319Z [1m[92m   Compiling[0m quote v1.0.47
+2026-12-28T21:34:44.8463358Z [1m[92m   Compiling[0m wasm-bindgen-shared v0.2.131
+2026-12-28T21:34:44.9008122Z [1m[92m   Compiling[0m rustversion v1.0.23
+2026-12-28T21:34:44.9542141Z [1m[92m   Compiling[0m cfg-if v1.0.5
+2026-12-28T21:34:44.9699035Z [1m[92m   Compiling[0m simd-adler32 v0.3.10
+2026-12-28T21:34:45.0638251Z [1m[92m   Compiling[0m bumpalo v3.20.4
+2026-12-28T21:34:45.1668559Z [1m[92m   Compiling[0m adler2 v2.0.1
+2026-12-28T21:34:45.2449654Z [1m[92m   Compiling[0m serde_core v1.0.230
+2026-12-28T21:34:45.2508393Z [1m[92m   Compiling[0m crc32fast v1.5.6
+2026-12-28T21:34:45.3668641Z [1m[92m   Compiling[0m serde v1.0.230
+2026-12-28T21:34:45.4240181Z [1m[92m   Compiling[0m wasm-bindgen v0.2.131
+2026-12-28T21:34:45.6014217Z [1m[92m   Compiling[0m syn v3.0.12
+2026-12-28T21:34:45.7368634Z [1m[92m   Compiling[0m miniz_oxide v0.9.1
+2026-12-28T21:34:46.2117220Z [1m[92m   Compiling[0m futures-task v0.3.34
+2026-12-28T21:34:46.3158790Z [1m[92m   Compiling[0m pin-project-lite v0.2.19
+2026-12-28T21:34:46.3528550Z [1m[92m   Compiling[0m slab v0.4.12
+2026-12-28T21:34:46.4748275Z [1m[92m   Compiling[0m futures-core v0.3.34
+2026-12-28T21:34:46.5424541Z [1m[92m   Compiling[0m futures-util v0.3.34
+2026-12-28T21:34:47.3279973Z [1m[92m   Compiling[0m flate2 v1.2.0
+2026-12-28T21:34:47.8128611Z [1m[92m   Compiling[0m miniz_oxide v0.8.9
+2026-12-28T21:34:47.8358487Z [1m[92m   Compiling[0m fdeflate v0.3.7
+2026-12-28T21:34:48.5058479Z [1m[92m   Compiling[0m bitflags v1.3.2
+2026-12-28T21:34:48.5368287Z [1m[92m   Compiling[0m png v0.17.16
+2026-12-28T21:34:48.7268365Z [1m[92m   Compiling[0m jpeg-decoder v0.3.2
+2026-12-28T21:34:49.2753764Z [1m[92m   Compiling[0m wasm-bindgen-macro-support v0.2.131
+2026-12-28T21:34:50.3978638Z [1m[92m   Compiling[0m serde_derive v1.0.230
+2026-12-28T21:34:52.7349271Z [1m[92m   Compiling[0m omr-core v2.5.1 (/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/rust/crates/omr-core)
+2026-12-28T21:34:52.8589960Z [1m[92m   Compiling[0m wasm-bindgen-macro v0.2.131
+2026-12-28T21:34:53.9877506Z [1m[92m   Compiling[0m js-sys v0.3.108
+2026-12-28T21:35:01.9358090Z [1m[92m   Compiling[0m serde-wasm-bindgen v0.6.5
+2026-12-28T21:35:02.7395407Z [1m[92m   Compiling[0m omr-wasm v2.5.1 (/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/rust/crates/omr-wasm)
+2026-12-28T21:35:04.1930640Z [1m[92m    Finished[0m `release` profile [optimized] target(s) in 19.37s
+2026-12-28T21:35:04.1978439Z [INFO]: ⬇️  Installing wasm-bindgen...
+2026-12-28T21:35:07.3685578Z [INFO]: Optimizing wasm binaries with `wasm-opt`...
+2026-12-28T21:35:21.1821165Z [INFO]: Optional field missing from Cargo.toml: 'repository'. This is not necessary, but recommended
+2026-12-28T21:35:21.1822615Z [INFO]: License key is set in Cargo.toml but no LICENSE file(s) were found; Please add the LICENSE file(s) to your project directory
+2026-12-28T21:35:21.1823952Z [INFO]: ✨   Done in 36.40s
+2026-12-28T21:35:21.1825756Z [INFO]: 📦   Your wasm pkg is ready to publish at /home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/pkg-omr-wasm.
+2026-12-28T21:35:21.1832031Z [WARN]: ⚠️   There's a newer version of wasm-pack available, the new version is: 0.15.2, you are using: 0.13.1. To update, navigate to: https://rustwasm.github.io/wasm-pack/installer/
+2026-12-28T21:35:21.1868434Z ##[group]Run npm install --legacy-peer-deps --no-audit --no-fund
+2026-12-28T21:35:21.1868948Z [36;1mnpm install --legacy-peer-deps --no-audit --no-fund[0m
+2026-12-28T21:35:21.1893681Z shell: /usr/bin/bash -e {0}
+2026-12-28T21:35:21.1893956Z env:
+2026-12-28T21:35:21.1894181Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T21:35:21.1894439Z   CARGO_INCREMENTAL: 0
+2026-12-28T21:35:21.1894667Z   CARGO_TERM_COLOR: always
+2026-12-28T21:35:21.1894905Z   CACHE_ON_FAILURE: false
+2026-12-28T21:35:21.1895134Z ##[endgroup]
+2026-12-28T21:35:31.3137367Z 
+2026-12-28T21:35:31.3159846Z added 438 packages in 10s
+2026-12-28T21:35:31.3598869Z ##[group]Run npm run lint
+2026-12-28T21:35:31.3599350Z [36;1mnpm run lint[0m
+2026-12-28T21:35:31.3599598Z [36;1mnpm run build[0m
+2026-12-28T21:35:31.3625349Z shell: /usr/bin/bash -e {0}
+2026-12-28T21:35:31.3625639Z env:
+2026-12-28T21:35:31.3625865Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T21:35:31.3626140Z   CARGO_INCREMENTAL: 0
+2026-12-28T21:35:31.3626374Z   CARGO_TERM_COLOR: always
+2026-12-28T21:35:31.3626960Z   CACHE_ON_FAILURE: false
+2026-12-28T21:35:31.3627202Z ##[endgroup]
+2026-12-28T21:35:31.4593897Z 
+2026-12-28T21:35:31.4595012Z > react-example@2.5.1 lint
+2026-12-28T21:35:31.4595517Z > tsc --noEmit
+2026-12-28T21:35:31.4595732Z 
+2026-12-28T21:35:32.7592044Z 
+2026-12-28T21:35:32.7592605Z > react-example@2.5.1 build
+2026-12-28T21:35:32.7593038Z > vite build
+2026-12-28T21:35:32.7593295Z 
+2026-12-28T21:35:33.0777802Z [36mvite v8.4.4 [32mbuilding client environment for production...[36m[39m
+2026-12-28T21:35:33.0899566Z transforming...
+2026-12-28T21:35:33.3445346Z ✓ 1683 modules transformed.
+2026-12-28T21:35:33.3976032Z rendering chunks...
+2026-12-28T21:35:33.5556203Z computing gzip size...
+2026-12-28T21:35:33.5741280Z dist/index.html                              1.11 kB │ gzip:   0.59 kB
+2026-12-28T21:35:33.5742064Z dist/assets/pdf.worker.min-CIqJB0yW.mjs  1,271.91 kB
+2026-12-28T21:35:33.5742863Z dist/assets/index-Dc2ME3Sy.css              50.01 kB │ gzip:   9.35 kB
+2026-12-28T21:35:33.5743738Z dist/assets/index-CkjA2Pso.js            1,218.47 kB │ gzip: 345.59 kB
+2026-12-28T21:35:33.5744167Z 
+2026-12-28T21:35:33.5748791Z [33m[plugin builtin:vite-reporter] 
+2026-12-28T21:35:33.5749786Z (!) Some chunks are larger than 500 kB after minification. Consider:
+2026-12-28T21:35:33.5750718Z - Using dynamic import() to code-split the application
+2026-12-28T21:35:33.5752058Z - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+2026-12-28T21:35:33.5753636Z - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+2026-12-28T21:35:33.5754758Z [32m✓ built in 497ms[39m
+2026-12-28T21:35:33.6067677Z ##[group]Run node scripts/omr-parity-preprocess.mjs
+2026-12-28T21:35:33.6068082Z [36;1mnode scripts/omr-parity-preprocess.mjs[0m
+2026-12-28T21:35:33.6092174Z shell: /usr/bin/bash -e {0}
+2026-12-28T21:35:33.6092447Z env:
+2026-12-28T21:35:33.6092661Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T21:35:33.6092922Z   CARGO_INCREMENTAL: 0
+2026-12-28T21:35:33.6093149Z   CARGO_TERM_COLOR: always
+2026-12-28T21:35:33.6093378Z   CACHE_ON_FAILURE: false
+2026-12-28T21:35:33.6093601Z ##[endgroup]
+2026-12-28T21:35:33.7529351Z [parity] menuett-g-dur: 1100x480, parity=100.0000% (528000/528000), time=52.54ms, info="1100×480 px · Otsu 154/255"
+2026-12-28T21:35:33.8112081Z [parity] ode-an-die-freude: 1100x500, parity=100.0000% (550000/550000), time=35.00ms, info="1100×500 px · Otsu 154/255"
+2026-12-28T21:35:34.0812901Z [parity] pdf-choral-300dpi-p1: 1600x2264, parity=100.0000% (3622400/3622400), time=230.03ms, info="1600×2264 px · Sauvola-Lokaladaptiv"
+2026-12-28T21:35:34.2765884Z [parity] pdf-choral-300dpi-p2: 1600x2264, parity=100.0000% (3622400/3622400), time=179.84ms, info="1600×2264 px · Otsu 142/255"
+2026-12-28T21:35:34.4681935Z Increment 2 preprocessing parity PASSED (>= 99.9% pixel parity + exact dimensions).
+2026-12-28T21:35:34.4849081Z ##[group]Run node scripts/omr-parity-steps-2-6.mjs
+2026-12-28T21:35:34.4849665Z [36;1mnode scripts/omr-parity-steps-2-6.mjs[0m
+2026-12-28T21:35:34.4878636Z shell: /usr/bin/bash -e {0}
+2026-12-28T21:35:34.4878915Z env:
+2026-12-28T21:35:34.4879131Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T21:35:34.4879392Z   CARGO_INCREMENTAL: 0
+2026-12-28T21:35:34.4879619Z   CARGO_TERM_COLOR: always
+2026-12-28T21:35:34.4879852Z   CACHE_ON_FAILURE: false
+2026-12-28T21:35:34.4880080Z ##[endgroup]
+2026-12-28T21:35:34.6638450Z [steps 2-6 parity] menuett-g-dur: systems=2, bars=8, clefs=2, fifths=1, time=3/4 (header-cv), maxCoordDiff=0px, time=19.78ms
+2026-12-28T21:35:34.6910911Z [steps 2-6 parity] ode-an-die-freude: systems=2, bars=8, clefs=2, fifths=2, time=4/4 (rhythm-fallback), maxCoordDiff=0px, time=2.46ms
+2026-12-28T21:35:34.9554803Z [steps 2-6 parity] pdf-choral-300dpi-p1: systems=4, bars=16, clefs=4, fifths=1, time=4/4 (header-cv), maxCoordDiff=0px, time=11.50ms
+2026-12-28T21:35:35.1434295Z [steps 2-6 parity] pdf-choral-300dpi-p2: systems=2, bars=8, clefs=2, fifths=1, time=3/4 (header-cv), maxCoordDiff=0px, time=7.33ms
+2026-12-28T21:35:35.1435286Z Increment 3 Steps 2-6 structural JSON parity PASSED across all baseline fixtures.
+2026-12-28T21:35:35.1606131Z ##[group]Run node scripts/omr-parity-steps-7-9.mjs
+2026-12-28T21:35:35.1606722Z [36;1mnode scripts/omr-parity-steps-7-9.mjs[0m
+2026-12-28T21:35:35.1630570Z shell: /usr/bin/bash -e {0}
+2026-12-28T21:35:35.1630854Z env:
+2026-12-28T21:35:35.1631075Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T21:35:35.1631337Z   CARGO_INCREMENTAL: 0
+2026-12-28T21:35:35.1631572Z   CARGO_TERM_COLOR: always
+2026-12-28T21:35:35.1631808Z   CACHE_ON_FAILURE: false
+2026-12-28T21:35:35.1632032Z ##[endgroup]
+2026-12-28T21:35:35.6166823Z [steps 7-9 parity] menuett-g-dur: noteheads=31, freshLedgers=0, freshBeamSpans=0, beams=0, noteDots=0, rests=1 (restDots=0), maxCoordDiff=38px, time=167.47ms
+2026-12-28T21:35:35.8183237Z [steps 7-9 parity] ode-an-die-freude: noteheads=30, freshLedgers=6, freshBeamSpans=0, beams=0, noteDots=1, rests=0 (restDots=0), maxCoordDiff=38px, time=61.27ms
+2026-12-28T21:35:37.1724857Z [steps 7-9 parity] pdf-choral-300dpi-p1: noteheads=52, freshLedgers=4, freshBeamSpans=4, beams=4, noteDots=0, rests=27 (restDots=5), maxCoordDiff=67px, time=384.85ms
+2026-12-28T21:35:37.9119992Z [steps 7-9 parity] pdf-choral-300dpi-p2: noteheads=27, freshLedgers=2, freshBeamSpans=2, beams=2, noteDots=0, rests=13 (restDots=1), maxCoordDiff=0px, time=195.71ms
+2026-12-28T21:35:37.9122938Z Increment 4 Steps 7-9 parity FAILED:
+2026-12-28T21:35:37.9127630Z  - menuett-g-dur.beams.noteheadsAfterStems[0].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9128618Z  - menuett-g-dur.beams.noteheadsAfterStems[0].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9129551Z  - menuett-g-dur.beams.noteheadsAfterStems[1].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9130404Z  - menuett-g-dur.beams.noteheadsAfterStems[1].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9131168Z  - menuett-g-dur.beams.noteheadsAfterStems[1].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9132035Z  - menuett-g-dur.beams.noteheadsAfterStems[1].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9132775Z  - menuett-g-dur.beams.noteheadsAfterStems[1].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9133520Z  - menuett-g-dur.beams.noteheadsAfterStems[2].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9134243Z  - menuett-g-dur.beams.noteheadsAfterStems[2].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9134994Z  - menuett-g-dur.beams.noteheadsAfterStems[2].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9135816Z  - menuett-g-dur.beams.noteheadsAfterStems[2].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9136845Z  - menuett-g-dur.beams.noteheadsAfterStems[2].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9137721Z  - menuett-g-dur.beams.noteheadsAfterStems[3].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9138550Z  - menuett-g-dur.beams.noteheadsAfterStems[3].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9139297Z  - menuett-g-dur.beams.noteheadsAfterStems[3].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9140071Z  - menuett-g-dur.beams.noteheadsAfterStems[3].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9140787Z  - menuett-g-dur.beams.noteheadsAfterStems[3].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9141629Z  - menuett-g-dur.beams.noteheadsAfterStems[4].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9142490Z  - menuett-g-dur.beams.noteheadsAfterStems[4].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9143268Z  - menuett-g-dur.beams.noteheadsAfterStems[4].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9144430Z  - menuett-g-dur.beams.noteheadsAfterStems[4].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9145189Z  - menuett-g-dur.beams.noteheadsAfterStems[4].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9145935Z  - menuett-g-dur.beams.noteheadsAfterStems[5].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9146877Z  - menuett-g-dur.beams.noteheadsAfterStems[5].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9147870Z  - menuett-g-dur.beams.noteheadsAfterStems[5].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9148772Z  - menuett-g-dur.beams.noteheadsAfterStems[5].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9149577Z  - menuett-g-dur.beams.noteheadsAfterStems[5].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9150393Z  - menuett-g-dur.beams.noteheadsAfterStems[6].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9151248Z  - menuett-g-dur.beams.noteheadsAfterStems[6].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9152120Z  - menuett-g-dur.beams.noteheadsAfterStems[7].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9153183Z  - menuett-g-dur.beams.noteheadsAfterStems[7].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9153739Z  - menuett-g-dur.beams.noteheadsAfterStems[8].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9154279Z  - menuett-g-dur.beams.noteheadsAfterStems[8].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9154877Z  - menuett-g-dur.beams.noteheadsAfterStems[9].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9155422Z  - menuett-g-dur.beams.noteheadsAfterStems[9].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9155968Z  - menuett-g-dur.beams.noteheadsAfterStems[9].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9156836Z  - menuett-g-dur.beams.noteheadsAfterStems[9].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9157437Z  - menuett-g-dur.beams.noteheadsAfterStems[9].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9158002Z  - menuett-g-dur.beams.noteheadsAfterStems[10].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9158568Z  - menuett-g-dur.beams.noteheadsAfterStems[10].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9159123Z  - menuett-g-dur.beams.noteheadsAfterStems[10].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9159694Z  - menuett-g-dur.beams.noteheadsAfterStems[10].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9160227Z  - menuett-g-dur.beams.noteheadsAfterStems[10].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9160800Z  - menuett-g-dur.beams.noteheadsAfterStems[11].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9161353Z  - menuett-g-dur.beams.noteheadsAfterStems[11].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9161900Z  - menuett-g-dur.beams.noteheadsAfterStems[11].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9162463Z  - menuett-g-dur.beams.noteheadsAfterStems[11].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9162995Z  - menuett-g-dur.beams.noteheadsAfterStems[11].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9163550Z  - menuett-g-dur.beams.noteheadsAfterStems[13].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9164093Z  - menuett-g-dur.beams.noteheadsAfterStems[13].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9164641Z  - menuett-g-dur.beams.noteheadsAfterStems[13].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9165205Z  - menuett-g-dur.beams.noteheadsAfterStems[13].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9165737Z  - menuett-g-dur.beams.noteheadsAfterStems[13].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9166291Z  - menuett-g-dur.beams.noteheadsAfterStems[14].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9167114Z  - menuett-g-dur.beams.noteheadsAfterStems[14].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9167666Z  - menuett-g-dur.beams.noteheadsAfterStems[15].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9168326Z  - menuett-g-dur.beams.noteheadsAfterStems[15].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9169022Z  - menuett-g-dur.beams.noteheadsAfterStems[16].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9169570Z  - menuett-g-dur.beams.noteheadsAfterStems[16].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9170119Z  - menuett-g-dur.beams.noteheadsAfterStems[17].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9170657Z  - menuett-g-dur.beams.noteheadsAfterStems[17].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9171311Z  - menuett-g-dur.beams.noteheadsAfterStems[17].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9171882Z  - menuett-g-dur.beams.noteheadsAfterStems[17].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9172401Z  - menuett-g-dur.beams.noteheadsAfterStems[17].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9172943Z  - menuett-g-dur.beams.noteheadsAfterStems[18].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9173488Z  - menuett-g-dur.beams.noteheadsAfterStems[18].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9174035Z  - menuett-g-dur.beams.noteheadsAfterStems[18].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9174596Z  - menuett-g-dur.beams.noteheadsAfterStems[18].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9175109Z  - menuett-g-dur.beams.noteheadsAfterStems[18].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9175653Z  - menuett-g-dur.beams.noteheadsAfterStems[19].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9176196Z  - menuett-g-dur.beams.noteheadsAfterStems[19].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9177107Z  - menuett-g-dur.beams.noteheadsAfterStems[19].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9177809Z  - menuett-g-dur.beams.noteheadsAfterStems[19].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9178322Z  - menuett-g-dur.beams.noteheadsAfterStems[19].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9178863Z  - menuett-g-dur.beams.noteheadsAfterStems[20].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9179398Z  - menuett-g-dur.beams.noteheadsAfterStems[20].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9179931Z  - menuett-g-dur.beams.noteheadsAfterStems[20].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9180549Z  - menuett-g-dur.beams.noteheadsAfterStems[20].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9181066Z  - menuett-g-dur.beams.noteheadsAfterStems[20].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9181617Z  - menuett-g-dur.beams.noteheadsAfterStems[21].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9182161Z  - menuett-g-dur.beams.noteheadsAfterStems[21].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9182703Z  - menuett-g-dur.beams.noteheadsAfterStems[22].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9183238Z  - menuett-g-dur.beams.noteheadsAfterStems[22].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9183772Z  - menuett-g-dur.beams.noteheadsAfterStems[22].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9184334Z  - menuett-g-dur.beams.noteheadsAfterStems[22].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9184848Z  - menuett-g-dur.beams.noteheadsAfterStems[22].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9185384Z  - menuett-g-dur.beams.noteheadsAfterStems[24].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9185915Z  - menuett-g-dur.beams.noteheadsAfterStems[24].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9186638Z  - menuett-g-dur.beams.noteheadsAfterStems[24].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9187316Z  - menuett-g-dur.beams.noteheadsAfterStems[24].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9187843Z  - menuett-g-dur.beams.noteheadsAfterStems[24].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9188393Z  - menuett-g-dur.beams.noteheadsAfterStems[26].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9188937Z  - menuett-g-dur.beams.noteheadsAfterStems[26].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9189490Z  - menuett-g-dur.beams.noteheadsAfterStems[27].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9190122Z  - menuett-g-dur.beams.noteheadsAfterStems[27].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9190666Z  - menuett-g-dur.beams.noteheadsAfterStems[27].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9191228Z  - menuett-g-dur.beams.noteheadsAfterStems[27].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9191944Z  - menuett-g-dur.beams.noteheadsAfterStems[27].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9192512Z  - menuett-g-dur.beams.noteheadsAfterStems[28].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9193045Z  - menuett-g-dur.beams.noteheadsAfterStems[28].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9193585Z  - menuett-g-dur.beams.noteheadsAfterStems[28].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9194137Z  - menuett-g-dur.beams.noteheadsAfterStems[28].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9194664Z  - menuett-g-dur.beams.noteheadsAfterStems[28].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9195213Z  - menuett-g-dur.beams.noteheadsAfterStems[29].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9195757Z  - menuett-g-dur.beams.noteheadsAfterStems[29].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9196295Z  - menuett-g-dur.beams.noteheadsAfterStems[29].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9197014Z  - menuett-g-dur.beams.noteheadsAfterStems[29].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9197538Z  - menuett-g-dur.beams.noteheadsAfterStems[29].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9198082Z  - menuett-g-dur.beams.noteheadsAfterStems[30].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9198615Z  - menuett-g-dur.beams.noteheadsAfterStems[30].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9199155Z  - menuett-g-dur.beams.noteheadsAfterStems[30].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9199719Z  - menuett-g-dur.beams.noteheadsAfterStems[30].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9200243Z  - menuett-g-dur.beams.noteheadsAfterStems[30].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9200782Z  - menuett-g-dur.beams.noteheadsAfterDots[0].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9201319Z  - menuett-g-dur.beams.noteheadsAfterDots[0].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9201857Z  - menuett-g-dur.beams.noteheadsAfterDots[1].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9202389Z  - menuett-g-dur.beams.noteheadsAfterDots[1].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9202922Z  - menuett-g-dur.beams.noteheadsAfterDots[1].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9203477Z  - menuett-g-dur.beams.noteheadsAfterDots[1].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9203990Z  - menuett-g-dur.beams.noteheadsAfterDots[1].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9204530Z  - menuett-g-dur.beams.noteheadsAfterDots[2].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9205158Z  - menuett-g-dur.beams.noteheadsAfterDots[2].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9205705Z  - menuett-g-dur.beams.noteheadsAfterDots[2].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9206246Z  - menuett-g-dur.beams.noteheadsAfterDots[2].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9207007Z  - menuett-g-dur.beams.noteheadsAfterDots[2].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9207576Z  - menuett-g-dur.beams.noteheadsAfterDots[3].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9208106Z  - menuett-g-dur.beams.noteheadsAfterDots[3].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9208751Z  - menuett-g-dur.beams.noteheadsAfterDots[3].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9209326Z  - menuett-g-dur.beams.noteheadsAfterDots[3].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9209835Z  - menuett-g-dur.beams.noteheadsAfterDots[3].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9210369Z  - menuett-g-dur.beams.noteheadsAfterDots[4].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9211238Z  - menuett-g-dur.beams.noteheadsAfterDots[4].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9211770Z  - menuett-g-dur.beams.noteheadsAfterDots[4].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9212312Z  - menuett-g-dur.beams.noteheadsAfterDots[4].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9212898Z  - menuett-g-dur.beams.noteheadsAfterDots[4].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9213433Z  - menuett-g-dur.beams.noteheadsAfterDots[5].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9213961Z  - menuett-g-dur.beams.noteheadsAfterDots[5].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9214486Z  - menuett-g-dur.beams.noteheadsAfterDots[5].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9215034Z  - menuett-g-dur.beams.noteheadsAfterDots[5].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9215538Z  - menuett-g-dur.beams.noteheadsAfterDots[5].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9216077Z  - menuett-g-dur.beams.noteheadsAfterDots[6].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9216785Z  - menuett-g-dur.beams.noteheadsAfterDots[6].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9217342Z  - menuett-g-dur.beams.noteheadsAfterDots[7].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9217934Z  - menuett-g-dur.beams.noteheadsAfterDots[7].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9218480Z  - menuett-g-dur.beams.noteheadsAfterDots[8].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9219023Z  - menuett-g-dur.beams.noteheadsAfterDots[8].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9219558Z  - menuett-g-dur.beams.noteheadsAfterDots[9].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9220083Z  - menuett-g-dur.beams.noteheadsAfterDots[9].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9220662Z  - menuett-g-dur.beams.noteheadsAfterDots[9].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9221217Z  - menuett-g-dur.beams.noteheadsAfterDots[9].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9221788Z  - menuett-g-dur.beams.noteheadsAfterDots[9].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9222460Z  - menuett-g-dur.beams.noteheadsAfterDots[10].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9223231Z  - menuett-g-dur.beams.noteheadsAfterDots[10].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9223780Z  - menuett-g-dur.beams.noteheadsAfterDots[10].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9224345Z  - menuett-g-dur.beams.noteheadsAfterDots[10].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9224862Z  - menuett-g-dur.beams.noteheadsAfterDots[10].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9225410Z  - menuett-g-dur.beams.noteheadsAfterDots[11].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9225947Z  - menuett-g-dur.beams.noteheadsAfterDots[11].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9229392Z  - menuett-g-dur.beams.noteheadsAfterDots[11].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9230248Z  - menuett-g-dur.beams.noteheadsAfterDots[11].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9230898Z  - menuett-g-dur.beams.noteheadsAfterDots[11].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9231814Z  - menuett-g-dur.beams.noteheadsAfterDots[13].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9232734Z  - menuett-g-dur.beams.noteheadsAfterDots[13].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9233588Z  - menuett-g-dur.beams.noteheadsAfterDots[13].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9234141Z  - menuett-g-dur.beams.noteheadsAfterDots[13].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9234655Z  - menuett-g-dur.beams.noteheadsAfterDots[13].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9235197Z  - menuett-g-dur.beams.noteheadsAfterDots[14].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9235739Z  - menuett-g-dur.beams.noteheadsAfterDots[14].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9236414Z  - menuett-g-dur.beams.noteheadsAfterDots[15].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9237142Z  - menuett-g-dur.beams.noteheadsAfterDots[15].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9237688Z  - menuett-g-dur.beams.noteheadsAfterDots[16].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9238348Z  - menuett-g-dur.beams.noteheadsAfterDots[16].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9238881Z  - menuett-g-dur.beams.noteheadsAfterDots[17].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9239418Z  - menuett-g-dur.beams.noteheadsAfterDots[17].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9239948Z  - menuett-g-dur.beams.noteheadsAfterDots[17].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9240493Z  - menuett-g-dur.beams.noteheadsAfterDots[17].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9241003Z  - menuett-g-dur.beams.noteheadsAfterDots[17].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9241553Z  - menuett-g-dur.beams.noteheadsAfterDots[18].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9242075Z  - menuett-g-dur.beams.noteheadsAfterDots[18].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9242612Z  - menuett-g-dur.beams.noteheadsAfterDots[18].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9243163Z  - menuett-g-dur.beams.noteheadsAfterDots[18].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9243677Z  - menuett-g-dur.beams.noteheadsAfterDots[18].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9244214Z  - menuett-g-dur.beams.noteheadsAfterDots[19].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9244736Z  - menuett-g-dur.beams.noteheadsAfterDots[19].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9245268Z  - menuett-g-dur.beams.noteheadsAfterDots[19].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9245808Z  - menuett-g-dur.beams.noteheadsAfterDots[19].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9246321Z  - menuett-g-dur.beams.noteheadsAfterDots[19].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9247002Z  - menuett-g-dur.beams.noteheadsAfterDots[20].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9247527Z  - menuett-g-dur.beams.noteheadsAfterDots[20].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9248061Z  - menuett-g-dur.beams.noteheadsAfterDots[20].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9248610Z  - menuett-g-dur.beams.noteheadsAfterDots[20].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9249138Z  - menuett-g-dur.beams.noteheadsAfterDots[20].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9249676Z  - menuett-g-dur.beams.noteheadsAfterDots[21].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9250215Z  - menuett-g-dur.beams.noteheadsAfterDots[21].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9250753Z  - menuett-g-dur.beams.noteheadsAfterDots[22].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9251288Z  - menuett-g-dur.beams.noteheadsAfterDots[22].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9251829Z  - menuett-g-dur.beams.noteheadsAfterDots[22].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9252374Z  - menuett-g-dur.beams.noteheadsAfterDots[22].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9252882Z  - menuett-g-dur.beams.noteheadsAfterDots[22].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9253420Z  - menuett-g-dur.beams.noteheadsAfterDots[24].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9253959Z  - menuett-g-dur.beams.noteheadsAfterDots[24].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9254494Z  - menuett-g-dur.beams.noteheadsAfterDots[24].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9255042Z  - menuett-g-dur.beams.noteheadsAfterDots[24].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9255552Z  - menuett-g-dur.beams.noteheadsAfterDots[24].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9256215Z  - menuett-g-dur.beams.noteheadsAfterDots[26].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9257110Z  - menuett-g-dur.beams.noteheadsAfterDots[26].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9257652Z  - menuett-g-dur.beams.noteheadsAfterDots[27].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9258181Z  - menuett-g-dur.beams.noteheadsAfterDots[27].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9258790Z  - menuett-g-dur.beams.noteheadsAfterDots[27].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9259352Z  - menuett-g-dur.beams.noteheadsAfterDots[27].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9259873Z  - menuett-g-dur.beams.noteheadsAfterDots[27].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9260409Z  - menuett-g-dur.beams.noteheadsAfterDots[28].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9260941Z  - menuett-g-dur.beams.noteheadsAfterDots[28].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9261472Z  - menuett-g-dur.beams.noteheadsAfterDots[28].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9262032Z  - menuett-g-dur.beams.noteheadsAfterDots[28].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9262540Z  - menuett-g-dur.beams.noteheadsAfterDots[28].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9263076Z  - menuett-g-dur.beams.noteheadsAfterDots[29].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9263604Z  - menuett-g-dur.beams.noteheadsAfterDots[29].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9264141Z  - menuett-g-dur.beams.noteheadsAfterDots[29].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9264698Z  - menuett-g-dur.beams.noteheadsAfterDots[29].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9265211Z  - menuett-g-dur.beams.noteheadsAfterDots[29].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9265746Z  - menuett-g-dur.beams.noteheadsAfterDots[30].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9266276Z  - menuett-g-dur.beams.noteheadsAfterDots[30].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9267046Z  - menuett-g-dur.beams.noteheadsAfterDots[30].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9267601Z  - menuett-g-dur.beams.noteheadsAfterDots[30].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9268115Z  - menuett-g-dur.beams.noteheadsAfterDots[30].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9268549Z  - menuett-g-dur.rests.length: got 1, expected 6
+2026-12-28T21:35:37.9269042Z  - ode-an-die-freude.beams.noteheadsAfterStems[2].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9270415Z  - ode-an-die-freude.beams.noteheadsAfterStems[2].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9271021Z  - ode-an-die-freude.beams.noteheadsAfterStems[3].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9271593Z  - ode-an-die-freude.beams.noteheadsAfterStems[3].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9272164Z  - ode-an-die-freude.beams.noteheadsAfterStems[4].stemDirection: got "up", expected "down"
+2026-12-28T21:35:37.9272785Z  - ode-an-die-freude.beams.noteheadsAfterStems[5].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9273355Z  - ode-an-die-freude.beams.noteheadsAfterStems[5].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9273917Z  - ode-an-die-freude.beams.noteheadsAfterStems[7].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9274482Z  - ode-an-die-freude.beams.noteheadsAfterStems[7].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9275048Z  - ode-an-die-freude.beams.noteheadsAfterStems[8].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9275619Z  - ode-an-die-freude.beams.noteheadsAfterStems[8].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9276180Z  - ode-an-die-freude.beams.noteheadsAfterStems[9].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9276962Z  - ode-an-die-freude.beams.noteheadsAfterStems[9].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9277537Z  - ode-an-die-freude.beams.noteheadsAfterStems[10].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9278238Z  - ode-an-die-freude.beams.noteheadsAfterStems[10].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9278818Z  - ode-an-die-freude.beams.noteheadsAfterStems[13].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9279393Z  - ode-an-die-freude.beams.noteheadsAfterStems[13].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9279984Z  - ode-an-die-freude.beams.noteheadsAfterStems[13].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9280680Z  - ode-an-die-freude.beams.noteheadsAfterStems[13].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9281250Z  - ode-an-die-freude.beams.noteheadsAfterStems[13].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9281824Z  - ode-an-die-freude.beams.noteheadsAfterStems[14].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9282423Z  - ode-an-die-freude.beams.noteheadsAfterStems[14].noteType: got "half", expected "whole"
+2026-12-28T21:35:37.9283008Z  - ode-an-die-freude.beams.noteheadsAfterStems[14].durationBeats: got 2, expected 4
+2026-12-28T21:35:37.9283567Z  - ode-an-die-freude.beams.noteheadsAfterStems[14].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9284141Z  - ode-an-die-freude.beams.noteheadsAfterStems[17].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9284708Z  - ode-an-die-freude.beams.noteheadsAfterStems[17].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9285278Z  - ode-an-die-freude.beams.noteheadsAfterStems[18].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9285836Z  - ode-an-die-freude.beams.noteheadsAfterStems[18].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9286409Z  - ode-an-die-freude.beams.noteheadsAfterStems[19].stemDirection: got "up", expected "down"
+2026-12-28T21:35:37.9287239Z  - ode-an-die-freude.beams.noteheadsAfterStems[20].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9287812Z  - ode-an-die-freude.beams.noteheadsAfterStems[20].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9288393Z  - ode-an-die-freude.beams.noteheadsAfterStems[22].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9288986Z  - ode-an-die-freude.beams.noteheadsAfterStems[22].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9289562Z  - ode-an-die-freude.beams.noteheadsAfterStems[23].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9290139Z  - ode-an-die-freude.beams.noteheadsAfterStems[23].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9290713Z  - ode-an-die-freude.beams.noteheadsAfterStems[24].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9291277Z  - ode-an-die-freude.beams.noteheadsAfterStems[24].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9291854Z  - ode-an-die-freude.beams.noteheadsAfterStems[25].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9292420Z  - ode-an-die-freude.beams.noteheadsAfterStems[25].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9292991Z  - ode-an-die-freude.beams.noteheadsAfterStems[27].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9293562Z  - ode-an-die-freude.beams.noteheadsAfterStems[27].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9294138Z  - ode-an-die-freude.beams.noteheadsAfterStems[29].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9294702Z  - ode-an-die-freude.beams.noteheadsAfterStems[29].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9295274Z  - ode-an-die-freude.beams.noteheadsAfterDots[2].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9295840Z  - ode-an-die-freude.beams.noteheadsAfterDots[2].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9296412Z  - ode-an-die-freude.beams.noteheadsAfterDots[3].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9297242Z  - ode-an-die-freude.beams.noteheadsAfterDots[3].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9297817Z  - ode-an-die-freude.beams.noteheadsAfterDots[4].stemDirection: got "up", expected "down"
+2026-12-28T21:35:37.9298409Z  - ode-an-die-freude.beams.noteheadsAfterDots[5].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9299062Z  - ode-an-die-freude.beams.noteheadsAfterDots[5].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9299631Z  - ode-an-die-freude.beams.noteheadsAfterDots[7].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9300233Z  - ode-an-die-freude.beams.noteheadsAfterDots[7].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9300793Z  - ode-an-die-freude.beams.noteheadsAfterDots[8].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9301411Z  - ode-an-die-freude.beams.noteheadsAfterDots[8].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9301960Z  - ode-an-die-freude.beams.noteheadsAfterDots[9].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9302516Z  - ode-an-die-freude.beams.noteheadsAfterDots[9].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9303074Z  - ode-an-die-freude.beams.noteheadsAfterDots[10].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9303635Z  - ode-an-die-freude.beams.noteheadsAfterDots[10].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9304200Z  - ode-an-die-freude.beams.noteheadsAfterDots[13].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9304769Z  - ode-an-die-freude.beams.noteheadsAfterDots[13].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9305384Z  - ode-an-die-freude.beams.noteheadsAfterDots[13].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9305983Z  - ode-an-die-freude.beams.noteheadsAfterDots[13].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9306736Z  - ode-an-die-freude.beams.noteheadsAfterDots[13].stemLength: got 38, expected 0
+2026-12-28T21:35:37.9307433Z  - ode-an-die-freude.beams.noteheadsAfterDots[14].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9308033Z  - ode-an-die-freude.beams.noteheadsAfterDots[14].noteType: got "half", expected "whole"
+2026-12-28T21:35:37.9308599Z  - ode-an-die-freude.beams.noteheadsAfterDots[14].durationBeats: got 2, expected 4
+2026-12-28T21:35:37.9309138Z  - ode-an-die-freude.beams.noteheadsAfterDots[14].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9309701Z  - ode-an-die-freude.beams.noteheadsAfterDots[17].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9310267Z  - ode-an-die-freude.beams.noteheadsAfterDots[17].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9310826Z  - ode-an-die-freude.beams.noteheadsAfterDots[18].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9311385Z  - ode-an-die-freude.beams.noteheadsAfterDots[18].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9311946Z  - ode-an-die-freude.beams.noteheadsAfterDots[19].stemDirection: got "up", expected "down"
+2026-12-28T21:35:37.9312543Z  - ode-an-die-freude.beams.noteheadsAfterDots[20].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9313111Z  - ode-an-die-freude.beams.noteheadsAfterDots[20].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9313666Z  - ode-an-die-freude.beams.noteheadsAfterDots[22].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9314219Z  - ode-an-die-freude.beams.noteheadsAfterDots[22].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9314785Z  - ode-an-die-freude.beams.noteheadsAfterDots[23].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9315353Z  - ode-an-die-freude.beams.noteheadsAfterDots[23].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9315912Z  - ode-an-die-freude.beams.noteheadsAfterDots[24].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9316621Z  - ode-an-die-freude.beams.noteheadsAfterDots[24].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9317239Z  - ode-an-die-freude.beams.noteheadsAfterDots[25].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9317798Z  - ode-an-die-freude.beams.noteheadsAfterDots[25].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9318392Z  - ode-an-die-freude.beams.noteheadsAfterDots[27].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9318949Z  - ode-an-die-freude.beams.noteheadsAfterDots[27].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9319637Z  - ode-an-die-freude.beams.noteheadsAfterDots[29].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9320286Z  - ode-an-die-freude.beams.noteheadsAfterDots[29].stemLength: got 33, expected 0
+2026-12-28T21:35:37.9320755Z  - ode-an-die-freude.rests.length: got 0, expected 1
+2026-12-28T21:35:37.9321275Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[27].stemDirection: got "down", expected "up"
+2026-12-28T21:35:37.9321915Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[28].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9322705Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[28].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9323319Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[28].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9323940Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[28].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9324511Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[28].stemLength: got 52, expected 0
+2026-12-28T21:35:37.9325124Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[30].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9325756Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[30].noteType: got "half", expected "whole"
+2026-12-28T21:35:37.9326361Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[30].durationBeats: got 2, expected 4
+2026-12-28T21:35:37.9327307Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[30].stemLength: got 67, expected 0
+2026-12-28T21:35:37.9327931Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[32].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9328563Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[32].noteType: got "half", expected "whole"
+2026-12-28T21:35:37.9329172Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[32].durationBeats: got 2, expected 4
+2026-12-28T21:35:37.9329756Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[32].stemLength: got 67, expected 0
+2026-12-28T21:35:37.9330367Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[34].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9330997Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[34].noteType: got "half", expected "whole"
+2026-12-28T21:35:37.9331603Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[34].durationBeats: got 2, expected 4
+2026-12-28T21:35:37.9332193Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[34].stemLength: got 67, expected 0
+2026-12-28T21:35:37.9332757Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[36].beamLevel: got 0, expected 1
+2026-12-28T21:35:37.9333428Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[36].noteType: got "quarter", expected "eighth"
+2026-12-28T21:35:37.9334042Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[36].durationBeats: got 1, expected 0.5
+2026-12-28T21:35:37.9334624Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[36].stemLength: got 48, expected 52
+2026-12-28T21:35:37.9335246Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[37].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9335845Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[37].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9336748Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[37].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9337382Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[37].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9337960Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[37].stemLength: got 52, expected 0
+2026-12-28T21:35:37.9338552Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[38].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9339167Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[38].noteType: got "half", expected "whole"
+2026-12-28T21:35:37.9339910Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[38].durationBeats: got 2, expected 4
+2026-12-28T21:35:37.9340701Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[38].stemLength: got 49, expected 0
+2026-12-28T21:35:37.9341298Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[39].stemDirection: got "down", expected "up"
+2026-12-28T21:35:37.9341924Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[40].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9342599Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[40].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9343188Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[40].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9343799Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[40].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9344432Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[40].stemLength: got 52, expected 0
+2026-12-28T21:35:37.9345034Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[42].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9345652Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[42].noteType: got "half", expected "whole"
+2026-12-28T21:35:37.9346252Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[42].durationBeats: got 2, expected 4
+2026-12-28T21:35:37.9347018Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[42].stemLength: got 67, expected 0
+2026-12-28T21:35:37.9347617Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[44].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9348232Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[44].noteType: got "half", expected "whole"
+2026-12-28T21:35:37.9348813Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[44].durationBeats: got 2, expected 4
+2026-12-28T21:35:37.9349379Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[44].stemLength: got 67, expected 0
+2026-12-28T21:35:37.9349975Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[46].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9350592Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[46].noteType: got "half", expected "whole"
+2026-12-28T21:35:37.9351170Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[46].durationBeats: got 2, expected 4
+2026-12-28T21:35:37.9351731Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[46].stemLength: got 67, expected 0
+2026-12-28T21:35:37.9352279Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[48].beamLevel: got 0, expected 1
+2026-12-28T21:35:37.9352868Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[48].noteType: got "quarter", expected "eighth"
+2026-12-28T21:35:37.9353473Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[48].durationBeats: got 1, expected 0.5
+2026-12-28T21:35:37.9354045Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[48].stemLength: got 48, expected 52
+2026-12-28T21:35:37.9354657Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[49].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9355255Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[49].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9355846Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[49].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9356588Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[49].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9357259Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[49].stemLength: got 52, expected 0
+2026-12-28T21:35:37.9357853Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[50].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9358466Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[50].noteType: got "half", expected "whole"
+2026-12-28T21:35:37.9359053Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[50].durationBeats: got 2, expected 4
+2026-12-28T21:35:37.9359620Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[50].stemLength: got 49, expected 0
+2026-12-28T21:35:37.9360214Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[51].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9360807Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[51].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9361403Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[51].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9362010Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[51].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9362594Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterStems[51].stemLength: got 52, expected 0
+2026-12-28T21:35:37.9363303Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[27].stemDirection: got "down", expected "up"
+2026-12-28T21:35:37.9363932Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[28].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9364542Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[28].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9365144Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[28].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9365807Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[28].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9366379Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[28].stemLength: got 52, expected 0
+2026-12-28T21:35:37.9367076Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[30].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9367700Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[30].noteType: got "half", expected "whole"
+2026-12-28T21:35:37.9368292Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[30].durationBeats: got 2, expected 4
+2026-12-28T21:35:37.9368858Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[30].stemLength: got 67, expected 0
+2026-12-28T21:35:37.9369454Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[32].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9370062Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[32].noteType: got "half", expected "whole"
+2026-12-28T21:35:37.9370654Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[32].durationBeats: got 2, expected 4
+2026-12-28T21:35:37.9371212Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[32].stemLength: got 67, expected 0
+2026-12-28T21:35:37.9371853Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[34].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9372467Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[34].noteType: got "half", expected "whole"
+2026-12-28T21:35:37.9373050Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[34].durationBeats: got 2, expected 4
+2026-12-28T21:35:37.9373609Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[34].stemLength: got 67, expected 0
+2026-12-28T21:35:37.9374161Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[36].beamLevel: got 0, expected 1
+2026-12-28T21:35:37.9374745Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[36].noteType: got "quarter", expected "eighth"
+2026-12-28T21:35:37.9375336Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[36].durationBeats: got 1, expected 0.5
+2026-12-28T21:35:37.9375912Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[36].stemLength: got 48, expected 52
+2026-12-28T21:35:37.9376715Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[37].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9377416Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[37].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9378191Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[37].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9379083Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[37].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9379763Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[37].stemLength: got 52, expected 0
+2026-12-28T21:35:37.9380345Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[38].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9380953Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[38].noteType: got "half", expected "whole"
+2026-12-28T21:35:37.9381533Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[38].durationBeats: got 2, expected 4
+2026-12-28T21:35:37.9382100Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[38].stemLength: got 49, expected 0
+2026-12-28T21:35:37.9382686Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[39].stemDirection: got "down", expected "up"
+2026-12-28T21:35:37.9383299Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[40].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9383872Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[40].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9384460Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[40].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9385160Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[40].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9385715Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[40].stemLength: got 52, expected 0
+2026-12-28T21:35:37.9386307Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[42].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9387299Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[42].noteType: got "half", expected "whole"
+2026-12-28T21:35:37.9387898Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[42].durationBeats: got 2, expected 4
+2026-12-28T21:35:37.9388466Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[42].stemLength: got 67, expected 0
+2026-12-28T21:35:37.9389052Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[44].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9389661Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[44].noteType: got "half", expected "whole"
+2026-12-28T21:35:37.9390256Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[44].durationBeats: got 2, expected 4
+2026-12-28T21:35:37.9390802Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[44].stemLength: got 67, expected 0
+2026-12-28T21:35:37.9391385Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[46].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9391993Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[46].noteType: got "half", expected "whole"
+2026-12-28T21:35:37.9392578Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[46].durationBeats: got 2, expected 4
+2026-12-28T21:35:37.9393126Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[46].stemLength: got 67, expected 0
+2026-12-28T21:35:37.9393666Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[48].beamLevel: got 0, expected 1
+2026-12-28T21:35:37.9394243Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[48].noteType: got "quarter", expected "eighth"
+2026-12-28T21:35:37.9394833Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[48].durationBeats: got 1, expected 0.5
+2026-12-28T21:35:37.9395412Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[48].stemLength: got 48, expected 52
+2026-12-28T21:35:37.9396000Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[49].stemDirection: got "down", expected "none"
+2026-12-28T21:35:37.9396849Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[49].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9397454Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[49].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9398072Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[49].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9398639Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[49].stemLength: got 52, expected 0
+2026-12-28T21:35:37.9399225Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[50].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9399832Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[50].noteType: got "half", expected "whole"
+2026-12-28T21:35:37.9400411Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[50].durationBeats: got 2, expected 4
+2026-12-28T21:35:37.9400982Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[50].stemLength: got 49, expected 0
+2026-12-28T21:35:37.9401565Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[51].stemDirection: got "up", expected "none"
+2026-12-28T21:35:37.9402141Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[51].beamLevel: got 1, expected 0
+2026-12-28T21:35:37.9402722Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[51].noteType: got "eighth", expected "quarter"
+2026-12-28T21:35:37.9403328Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[51].durationBeats: got 0.5, expected 1
+2026-12-28T21:35:37.9403888Z  - pdf-choral-300dpi-p1.beams.noteheadsAfterDots[51].stemLength: got 52, expected 0
+2026-12-28T21:35:37.9404371Z  - pdf-choral-300dpi-p1.rests.length: got 27, expected 21
+2026-12-28T21:35:37.9415178Z ##[error]Process completed with exit code 1.
+2026-12-28T21:35:37.9533935Z Post job cleanup.
+2026-12-28T21:35:38.0404176Z [command]/usr/bin/git version
+2026-12-28T21:35:38.0448018Z git version 2.56.1
+2026-12-28T21:35:38.0484442Z Temporarily overriding HOME='/home/runner/work/_temp/ace1e0d8-5793-4503-8c08-1b79a0a44589' before making global git config changes
+2026-12-28T21:35:38.0486004Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-28T21:35:38.0490450Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR
+2026-12-28T21:35:38.0524231Z Removing SSH command configuration
+2026-12-28T21:35:38.0530955Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-28T21:35:38.0564068Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-28T21:35:38.0872358Z Removing HTTP extra header
+2026-12-28T21:35:38.0878892Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-28T21:35:38.0915639Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-28T21:35:38.1173858Z Removing includeIf entries pointing to credentials config files
+2026-12-28T21:35:38.1187983Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-28T21:35:38.1236605Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-28T21:35:38.1656122Z Cleaning up orphan processes

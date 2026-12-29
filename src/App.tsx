@@ -23,6 +23,12 @@ import {
 } from './utils/githubUpdateChecker.ts';
 import { UiLanguageProvider } from './context/UiLanguageContext.tsx';
 import { LanguageFlagDropdown } from './components/LanguageFlagDropdown.tsx';
+import {
+  checkDesktopUpdates,
+  getDesktopStatus,
+  sendDesktopHeartbeat,
+  updateDesktopSettings,
+} from './services/desktopBridge.ts';
 import { OmrScannerView } from './components/OmrScannerView.tsx';
 
 const FALLBACK_APP_VERSION =
@@ -99,16 +105,7 @@ export default function App() {
       setUpdateCheckError(null);
     }
     try {
-      const res = await fetch('/api/desktop/check-updates', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.error || 'GitHub update check failed.');
-      }
-      const typed = data as GitHubUpdateCheckResult;
+      const typed = await checkDesktopUpdates();
       setUpdateCheckResult(typed);
       setUpdateCheckError(null);
       if (typed.updateAvailable) {
@@ -128,8 +125,7 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/desktop/status')
-      .then((res) => (res.ok ? res.json() : null))
+    getDesktopStatus()
       .then((status) => {
         if (cancelled) return;
         let effectiveAutoCheck = autoCheckUpdates;
@@ -184,7 +180,7 @@ export default function App() {
   useEffect(() => {
     if (!isStandaloneDesktop) return;
     const sendHeartbeat = () => {
-      fetch('/api/desktop/heartbeat', { method: 'POST' }).catch(() => {
+      sendDesktopHeartbeat().catch(() => {
         // Ignore transient disconnect
       });
     };
@@ -201,11 +197,7 @@ export default function App() {
     } catch {
       // Ignore storage quota issues
     }
-    fetch('/api/desktop/settings', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ uiLanguage: normalized }),
-    }).catch(() => {
+    updateDesktopSettings({ uiLanguage: normalized }).catch(() => {
       // Non-fatal in preview without desktop config write
     });
     setSettingsMenuOpen(false);
@@ -218,18 +210,13 @@ export default function App() {
     setDesktopSettingsSaved(false);
     try {
       const trimmed = musescorePathInput.trim();
-      const res = await fetch('/api/desktop/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const data = await updateDesktopSettings(
+        {
           uiLanguage,
           musescorePath: trimmed || null,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.error || 'MuseScore-Pfad konnte nicht gespeichert werden.');
-      }
+        },
+        'MuseScore-Pfad konnte nicht gespeichert werden.'
+      );
       setMusescoreDetectedPath(data.musescoreDetectedPath ?? null);
       setDesktopSettingsSaved(true);
       window.setTimeout(() => setDesktopSettingsSaved(false), 2000);
@@ -250,11 +237,7 @@ export default function App() {
     } catch {
       // Ignore storage quota issues
     }
-    fetch('/api/desktop/settings', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ autoCheckUpdates: nextValue }),
-    }).catch(() => {
+    updateDesktopSettings({ autoCheckUpdates: nextValue }).catch(() => {
       // Non-fatal in preview without desktop config write
     });
 

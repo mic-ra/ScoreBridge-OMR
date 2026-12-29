@@ -1,0 +1,11 @@
+﻿2026-12-28T21:35:21.1868417Z ##[group]Run npm install --legacy-peer-deps --no-audit --no-fund
+2026-12-28T21:35:21.1868945Z [36;1mnpm install --legacy-peer-deps --no-audit --no-fund[0m
+2026-12-28T21:35:21.1893672Z shell: /usr/bin/bash -e {0}
+2026-12-28T21:35:21.1893952Z env:
+2026-12-28T21:35:21.1894178Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T21:35:21.1894436Z   CARGO_INCREMENTAL: 0
+2026-12-28T21:35:21.1894664Z   CARGO_TERM_COLOR: always
+2026-12-28T21:35:21.1894903Z   CACHE_ON_FAILURE: false
+2026-12-28T21:35:21.1895132Z ##[endgroup]
+2026-12-28T21:35:31.3137298Z 
+2026-12-28T21:35:31.3159816Z added 438 packages in 10s

@@ -1,0 +1,106 @@
+﻿2026-12-28T16:00:37.4651423Z ##[group]Run cargo test --workspace
+2026-12-28T16:00:37.4651731Z [36;1mcargo test --workspace[0m
+2026-12-28T16:00:37.4684610Z shell: /usr/bin/bash -e {0}
+2026-12-28T16:00:37.4684852Z env:
+2026-12-28T16:00:37.4685031Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T16:00:37.4685247Z   CARGO_INCREMENTAL: 0
+2026-12-28T16:00:37.4685433Z   CARGO_TERM_COLOR: always
+2026-12-28T16:00:37.4685625Z   CACHE_ON_FAILURE: false
+2026-12-28T16:00:37.4685809Z ##[endgroup]
+2026-12-28T16:00:37.4975917Z [1m[92m    Updating[0m crates.io index
+2026-12-28T16:00:37.6270348Z [1m[92m     Locking[0m 39 packages to highest compatible versions
+2026-12-28T16:00:37.6282068Z [1m[92m      Adding[0m png v0.17.16 [1m[33m(available: v0.18.1)[0m
+2026-12-28T16:00:37.6338073Z [1m[92m Downloading[0m crates ...
+2026-12-28T16:00:37.7481601Z [1m[92m  Downloaded[0m cfg-if v1.0.5
+2026-12-28T16:00:37.7515858Z [1m[92m  Downloaded[0m adler32furious v0.1.2
+2026-12-28T16:00:37.7529756Z [1m[92m  Downloaded[0m bitflags v1.3.2
+2026-12-28T16:00:37.7557757Z [1m[92m  Downloaded[0m adler2 v2.0.1
+2026-12-28T16:00:37.7567998Z [1m[92m  Downloaded[0m wasm-bindgen-macro v0.2.131
+2026-12-28T16:00:37.7577456Z [1m[92m  Downloaded[0m bumpalo v3.20.4
+2026-12-28T16:00:37.7647579Z [1m[92m  Downloaded[0m wasm-bindgen-shared v0.2.131
+2026-12-28T16:00:37.7657525Z [1m[92m  Downloaded[0m zlib-rs v0.6.10
+2026-12-28T16:00:37.7717386Z [1m[92m  Downloaded[0m slab v0.4.12
+2026-12-28T16:00:37.7729519Z [1m[92m  Downloaded[0m futures-task v0.3.34
+2026-12-28T16:00:37.7742704Z [1m[92m  Downloaded[0m rustversion v1.0.23
+2026-12-28T16:00:37.7756705Z [1m[92m  Downloaded[0m futures-core v0.3.34
+2026-12-28T16:00:37.7769483Z [1m[92m  Downloaded[0m wasm-bindgen-macro-support v0.2.131
+2026-12-28T16:00:37.7798463Z [1m[92m  Downloaded[0m itoa v1.0.19
+2026-12-28T16:00:37.7810514Z [1m[92m  Downloaded[0m simd-adler32 v0.3.10
+2026-12-28T16:00:37.7824308Z [1m[92m  Downloaded[0m zmij v1.0.23
+2026-12-28T16:00:37.7838405Z [1m[92m  Downloaded[0m fdeflate v0.3.7
+2026-12-28T16:00:37.7851039Z [1m[92m  Downloaded[0m miniz_oxide v0.9.1
+2026-12-28T16:00:37.7871115Z [1m[92m  Downloaded[0m proc-macro2 v1.0.113
+2026-12-28T16:00:37.7894588Z [1m[92m  Downloaded[0m quote v1.0.47
+2026-12-28T16:00:37.7915524Z [1m[92m  Downloaded[0m unicode-ident v1.0.27
+2026-12-28T16:00:37.7937301Z [1m[92m  Downloaded[0m pin-project-lite v0.2.19
+2026-12-28T16:00:37.7988132Z [1m[92m  Downloaded[0m serde-wasm-bindgen v0.6.5
+2026-12-28T16:00:37.8001889Z [1m[92m  Downloaded[0m crc32fast v1.5.6
+2026-12-28T16:00:37.8019705Z [1m[92m  Downloaded[0m miniz_oxide v0.8.9
+2026-12-28T16:00:37.8039150Z [1m[92m  Downloaded[0m serde_core v1.0.230
+2026-12-28T16:00:37.8060572Z [1m[92m  Downloaded[0m syn v3.0.12
+2026-12-28T16:00:37.8144467Z [1m[92m  Downloaded[0m flate2 v1.2.0
+2026-12-28T16:00:37.8187784Z [1m[92m  Downloaded[0m png v0.17.16
+2026-12-28T16:00:37.8218179Z [1m[92m  Downloaded[0m serde v1.0.230
+2026-12-28T16:00:37.8245419Z [1m[92m  Downloaded[0m wasm-bindgen v0.2.131
+2026-12-28T16:00:37.8268827Z [1m[92m  Downloaded[0m memchr v2.8.4
+2026-12-28T16:00:37.8311220Z [1m[92m  Downloaded[0m sirocco v0.4.3
+2026-12-28T16:00:37.8341991Z [1m[92m  Downloaded[0m js-sys v0.3.108
+2026-12-28T16:00:37.8372333Z [1m[92m  Downloaded[0m serde_json v1.0.157
+2026-12-28T16:00:37.8429334Z [1m[92m  Downloaded[0m futures-util v0.3.34
+2026-12-28T16:00:37.8530872Z [1m[92m  Downloaded[0m jpeg-decoder v0.3.2
+2026-12-28T16:00:37.8576134Z [1m[92m  Downloaded[0m serde_derive v1.0.230
+2026-12-28T16:00:37.8842539Z [1m[92m   Compiling[0m unicode-ident v1.0.27
+2026-12-28T16:00:37.8843382Z [1m[92m   Compiling[0m proc-macro2 v1.0.113
+2026-12-28T16:00:37.8844103Z [1m[92m   Compiling[0m quote v1.0.47
+2026-12-28T16:00:37.8844713Z [1m[92m   Compiling[0m cfg-if v1.0.5
+2026-12-28T16:00:37.9123998Z [1m[92m   Compiling[0m simd-adler32 v0.3.10
+2026-12-28T16:00:37.9452034Z [1m[92m   Compiling[0m serde_core v1.0.230
+2026-12-28T16:00:38.0217525Z [1m[92m   Compiling[0m wasm-bindgen-shared v0.2.131
+2026-12-28T16:00:38.0383362Z [1m[92m   Compiling[0m adler2 v2.0.1
+2026-12-28T16:00:38.0862373Z [1m[92m   Compiling[0m crc32fast v1.5.6
+2026-12-28T16:00:38.0875298Z [1m[92m   Compiling[0m rustversion v1.0.23
+2026-12-28T16:00:38.2016056Z [1m[92m   Compiling[0m serde v1.0.230
+2026-12-28T16:00:38.2642730Z [1m[92m   Compiling[0m zmij v1.0.23
+2026-12-28T16:00:38.5171576Z [1m[92m   Compiling[0m syn v3.0.12
+2026-12-28T16:00:38.6683320Z [1m[92m   Compiling[0m miniz_oxide v0.9.1
+2026-12-28T16:00:38.8633311Z [1m[92m   Compiling[0m serde_json v1.0.157
+2026-12-28T16:00:38.9653342Z [1m[92m   Compiling[0m bumpalo v3.20.4
+2026-12-28T16:00:39.1393214Z [1m[92m   Compiling[0m flate2 v1.2.0
+2026-12-28T16:00:39.1968713Z [1m[92m   Compiling[0m wasm-bindgen v0.2.131
+2026-12-28T16:00:39.4495157Z [1m[92m   Compiling[0m miniz_oxide v0.8.9
+2026-12-28T16:00:39.5263215Z [1m[92m   Compiling[0m fdeflate v0.3.7
+2026-12-28T16:00:39.8175437Z [1m[92m   Compiling[0m memchr v2.8.4
+2026-12-28T16:00:39.8863911Z [1m[92m   Compiling[0m itoa v1.0.19
+2026-12-28T16:00:39.9573155Z [1m[92m   Compiling[0m bitflags v1.3.2
+2026-12-28T16:00:39.9869033Z [1m[92m   Compiling[0m png v0.17.16
+2026-12-28T16:00:39.9934468Z [1m[92m   Compiling[0m slab v0.4.12
+2026-12-28T16:00:40.0763300Z [1m[92m   Compiling[0m jpeg-decoder v0.3.2
+2026-12-28T16:00:40.8593283Z [1m[92m   Compiling[0m futures-task v0.3.34
+2026-12-28T16:00:40.9083342Z [1m[92m   Compiling[0m futures-core v0.3.34
+2026-12-28T16:00:40.9333362Z [1m[92m   Compiling[0m pin-project-lite v0.2.19
+2026-12-28T16:00:40.9634494Z [1m[92m   Compiling[0m futures-util v0.3.34
+2026-12-28T16:00:41.1407426Z [1m[92m   Compiling[0m wasm-bindgen-macro-support v0.2.131
+2026-12-28T16:00:41.7653262Z [1m[92m   Compiling[0m serde_derive v1.0.230
+2026-12-28T16:00:43.2373645Z [1m[92m   Compiling[0m omr-core v2.5.1 (/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/rust/crates/omr-core)
+2026-12-28T16:00:43.4125468Z [1m[91merror[E0432][0m[1m: unresolved import `image`[0m
+2026-12-28T16:00:43.4152852Z   [1m[94m--> [0mcrates/omr-core/src/lib.rs:59:9
+2026-12-28T16:00:43.4153749Z    [1m[94m|[0m
+2026-12-28T16:00:43.4183443Z [1m[94m59[0m [1m[94m|[0m     use image::{ImageFormat, Rgba, RgbaImage};
+2026-12-28T16:00:43.4212694Z    [1m[94m|[0m         [1m[91m^^^^^[0m [1m[91muse of unresolved module or unlinked crate `image`[0m
+2026-12-28T16:00:43.4213338Z    [1m[94m|[0m
+2026-12-28T16:00:43.4242833Z    [1m[94m= [0m[1mhelp[0m: if you wanted to use a crate named `image`, use `cargo add image` to add it to your `Cargo.toml`
+2026-12-28T16:00:43.4243414Z 
+2026-12-28T16:00:44.2431030Z [1m[92m   Compiling[0m wasm-bindgen-macro v0.2.131
+2026-12-28T16:00:44.5697295Z [1mFor more information about this error, try `rustc --explain E0432`.[0m
+2026-12-28T16:00:44.5816090Z [1m[91merror[0m: could not compile `omr-core` (lib test) due to 1 previous error
+2026-12-28T16:00:44.5817766Z [1m[33mwarning[0m: build failed, waiting for other jobs to finish...
+2026-12-28T16:00:45.5075603Z [1m[33mwarning[0m[1m: unused dependency `serde_json`[0m
+2026-12-28T16:00:45.5076542Z   [1m[94m--> [0mcrates/omr-core/Cargo.toml:12:1
+2026-12-28T16:00:45.5076941Z    [1m[94m|[0m
+2026-12-28T16:00:45.5077655Z [1m[94m12[0m [1m[94m|[0m serde_json = "1"
+2026-12-28T16:00:45.5078007Z    [1m[94m|[0m [1m[33m^^^^^^^^^^[0m
+2026-12-28T16:00:45.5078256Z    [1m[94m|[0m
+2026-12-28T16:00:45.5078775Z    [1m[94m= [0m[1mnote[0m: `cargo::unused_dependencies` is set to `warn` by default
+2026-12-28T16:00:45.5079272Z [1m[96mhelp[0m: consider removing the dependency on `serde_json`
+2026-12-28T16:00:45.5079708Z [1m[33mwarning[0m: `omr-core` (manifest) generated 1 warning
+2026-12-28T16:00:45.5219059Z ##[error]Process completed with exit code 101.

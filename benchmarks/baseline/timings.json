@@ -1,0 +1,93 @@
+{
+  "baselineVersion": "2.5.1",
+  "capturedAt": "2026-12-27T23:28:23.789Z",
+  "nodeVersion": "v22.24.0",
+  "platform": "linux",
+  "arch": "x64",
+  "fixtures": [
+    {
+      "fixtureId": "ode-an-die-freude",
+      "totalDurationMs": 2688.903,
+      "stepTimingsMs": {
+        "staves": 149.842,
+        "barlines": 25.096,
+        "clefs": 12.913,
+        "keyBoxes": 13.55,
+        "timeSignatures": 7.092,
+        "noteheads": 1664.882,
+        "ledgerLines": 0,
+        "beamSpans": 0,
+        "beams": 41.22,
+        "dots": 21.714,
+        "rests": 27.977,
+        "arcs": 79.484,
+        "accidentals": 2.923,
+        "lyric-bands": 15.552,
+        "classicalSingleShot": 626.658
+      }
+    },
+    {
+      "fixtureId": "menuett-g-dur",
+      "totalDurationMs": 1870.072,
+      "stepTimingsMs": {
+        "staves": 70.028,
+        "barlines": 11.912,
+        "clefs": 1.531,
+        "keyBoxes": 2.219,
+        "timeSignatures": 1.336,
+        "noteheads": 1226.346,
+        "ledgerLines": 0,
+        "beamSpans": 0,
+        "beams": 6.618,
+        "dots": 5.514,
+        "rests": 22.178,
+        "arcs": 98.593,
+        "accidentals": 0.753,
+        "lyric-bands": 2.089,
+        "classicalSingleShot": 420.955
+      }
+    },
+    {
+      "fixtureId": "pdf-choral-300dpi-p1",
+      "totalDurationMs": 8499.38,
+      "stepTimingsMs": {
+        "staves": 1102.184,
+        "barlines": 55.374,
+        "clefs": 9.236,
+        "keyBoxes": 64.215,
+        "timeSignatures": 5.505,
+        "noteheads": 3960.191,
+        "ledgerLines": 0,
+        "beamSpans": 0,
+        "beams": 178.84,
+        "dots": 68.257,
+        "rests": 139.5,
+        "arcs": 274.574,
+        "accidentals": 5.977,
+        "lyric-bands": 83.095,
+        "classicalSingleShot": 2552.432
+      }
+    },
+    {
+      "fixtureId": "pdf-choral-300dpi-p2",
+      "totalDurationMs": 4884.336,
+      "stepTimingsMs": {
+        "staves": 868.475,
+        "barlines": 13.122,
+        "clefs": 1.856,
+        "keyBoxes": 2.147,
+        "timeSignatures": 7.667,
+        "noteheads": 1757.98,
+        "ledgerLines": 0,
+        "beamSpans": 0,
+        "beams": 91.788,
+        "dots": 9.148,
+        "rests": 70.789,
+        "arcs": 368.588,
+        "accidentals": 1.808,
+        "lyric-bands": 88.24,
+        "classicalSingleShot": 1602.728
+      }
+    }
+  ]
+}

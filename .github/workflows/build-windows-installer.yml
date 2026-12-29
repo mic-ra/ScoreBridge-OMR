@@ -18,7 +18,7 @@ concurrency:
 jobs:
   build-windows-packages:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -31,30 +31,29 @@ jobs:
           node-version: '22'
           package-manager-cache: false
 
-      - name: Verify release tag matches package.json version
-        if: github.ref_type == 'tag'
+      - name: Setup Rust toolchain (stable)
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Verify version consistency across manifests (and release tag)
         shell: pwsh
         env:
           RELEASE_TAG: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
         run: |
-          $tagVersion = $env:RELEASE_TAG -replace '^[vV]', ''
-          $pkgVersion = ((Get-Content 'package.json' -Raw | ConvertFrom-Json).version) -replace '^[vV]', ''
-          if ($tagVersion -ne $pkgVersion) {
-            throw "Release tag ($env:RELEASE_TAG) does not match package.json version ($pkgVersion)."
+          if ($env:REF_TYPE -eq 'tag') {
+            node scripts/check-version-sync.mjs --tag "$env:RELEASE_TAG"
+          } else {
+            node scripts/check-version-sync.mjs
           }
-          Write-Host "Verified tag version: $tagVersion"
 
-      - name: Cache Electron and electron-builder downloads
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/AppData/Local/electron/Cache
-            ~/AppData/Local/electron-builder/Cache
-          key: ${{ runner.os }}-electron-builder-${{ hashFiles('package.json', 'electron-builder.yml') }}
-          restore-keys: |
-            ${{ runner.os }}-electron-builder-
-
-      - name: Install build dependencies
+      - name: Install Node dependencies
         shell: pwsh
         run: |
           # Workaround for npm bug #4828: cross-platform optional native bindings
@@ -65,60 +64,103 @@ jobs:
           npm install --legacy-peer-deps --no-audit --no-fund
           if (-not (Test-Path 'node_modules/@rolldown/binding-win32-x64-msvc')) {
             Write-Host 'Ensuring @rolldown/binding-win32-x64-msvc is installed...'
-            npm install @rolldown/binding-win32-x64-msvc@1.5.0 --legacy-peer-deps --no-audit --no-fund --no-save
+            $rolldownVer = ''
+            if (Test-Path 'node_modules/rolldown/package.json') {
+              $rolldownVer = (Get-Content 'node_modules/rolldown/package.json' -Raw | ConvertFrom-Json).version
+            }
+            if ($rolldownVer) {
+              npm install "@rolldown/binding-win32-x64-msvc@$rolldownVer" --legacy-peer-deps --no-audit --no-fund --no-save
+            } else {
+              npm install '@rolldown/binding-win32-x64-msvc' --legacy-peer-deps --no-audit --no-fund --no-save
+            }
           }
 
-      - name: Build standalone Electron app bundle
-        run: npm run build:desktop
+      - name: Prepare Tauri offline OCR resources (tessdata)
+        run: node scripts/prepare-tauri-resources.mjs
 
-      - name: Verify staged desktop runtime (--check)
+      - name: TypeScript lint
+        run: npm run lint
+
+      - name: Build Tauri v2 release binary & NSIS Setup EXE
+        run: npx --yes @tauri-apps/cli@2 build --bundles nsis
+
+      - name: Verify staged portable build (--check) & package Windows artifacts
         shell: pwsh
         run: |
-          $env:SCOREBRIDGE_APP_DIR = (Resolve-Path 'dist-electron-app').Path
-          $env:SCOREBRIDGE_TESSDATA_DIR = (Resolve-Path 'dist-electron-app\tessdata').Path
-          $checkRaw = (& node 'dist-electron-app\scorebridge-desktop.mjs' '--check' | Out-String).Trim()
+          $ErrorActionPreference = 'Stop'
+          $version = ((Get-Content 'package.json' -Raw | ConvertFrom-Json).version) -replace '^[vV]', ''
+
+          New-Item -ItemType Directory -Force -Path 'dist-installer' | Out-Null
+
+          # 1. Copy NSIS Setup EXE
+          $nsisDir = 'src-tauri\target\release\bundle\nsis'
+          $nsisSetup = Get-ChildItem -Path $nsisDir -Filter '*-setup.exe' | Select-Object -First 1
+          if (-not $nsisSetup) {
+            throw "NSIS setup executable not found in $nsisDir."
+          }
+          $setupName = "ScoreBridgeOMR-Setup-v$version-x64.exe"
+          $setupDest = Join-Path 'dist-installer' $setupName
+          Copy-Item -Force -Path $nsisSetup.FullName -Destination $setupDest
+
+          # 2. Stage Portable directory (zero-unpack Tauri binary + .portable marker + tessdata)
+          $releaseExe = 'src-tauri\target\release\scorebridge-omr.exe'
+          if (-not (Test-Path $releaseExe)) {
+            throw "Compiled Tauri binary not found at $releaseExe."
+          }
+          $portableFolderName = "ScoreBridgeOMR-Portable-v$version-x64"
+          $portableStageRoot = Join-Path 'dist-portable' $portableFolderName
+          if (Test-Path 'dist-portable') { Remove-Item -Recurse -Force 'dist-portable' }
+          New-Item -ItemType Directory -Force -Path (Join-Path $portableStageRoot 'tessdata') | Out-Null
+          Copy-Item -Force -Path $releaseExe -Destination (Join-Path $portableStageRoot 'ScoreBridgeOMR.exe')
+          New-Item -ItemType File -Force -Path (Join-Path $portableStageRoot '.portable') | Out-Null
+          Copy-Item -Force -Path 'src-tauri\resources\tessdata\*' -Destination (Join-Path $portableStageRoot 'tessdata')
+
+          # 3. Run --check against the staged portable executable
+          $stagedExe = (Resolve-Path (Join-Path $portableStageRoot 'ScoreBridgeOMR.exe')).Path
+          $checkOutFile = Join-Path (Resolve-Path 'dist-portable').Path 'check-report.json'
+          $proc = Start-Process -FilePath $stagedExe -ArgumentList '--check' -WorkingDirectory $portableStageRoot -NoNewWindow -Wait -PassThru -RedirectStandardOutput $checkOutFile
+          $checkRaw = (Get-Content -Path $checkOutFile -Raw).Trim()
           Write-Host "  [--check] $checkRaw"
-          if ($LASTEXITCODE -ne 0) {
-            throw "Desktop self-test (--check) failed with exit code $LASTEXITCODE."
+          if ($proc.ExitCode -ne 0) {
+            throw "Tauri self-test (--check) failed with exit code $($proc.ExitCode)."
           }
           $checkJson = $checkRaw | ConvertFrom-Json
-          if (-not ($checkJson.ok -and $checkJson.distReady -and $checkJson.tessdata.deu -and $checkJson.tessdata.eng -and $checkJson.integrity.ok)) {
-            throw 'Desktop self-test (--check) reported missing components or integrity mismatch.'
+          if (-not ($checkJson.ok -and $checkJson.isPortable -and $checkJson.distReady -and $checkJson.runtimeConfigReady -and $checkJson.tessdata.deu -and $checkJson.tessdata.eng -and ($checkJson.version -eq $version))) {
+            throw 'Tauri self-test (--check) reported missing components or version mismatch.'
           }
 
-      - name: Build Portable EXE and Windows Setup EXE (Electron)
-        run: node scripts/build-electron-win.mjs
+          # Remove any data/ directory created during --check so the portable archive ships clean
+          $checkDataDir = Join-Path $portableStageRoot 'data'
+          if (Test-Path $checkDataDir) { Remove-Item -Recurse -Force $checkDataDir }
 
-      - name: Verify packaged Windows artifacts and SHA-256 checksums
-        shell: pwsh
-        run: |
-          $version = ((Get-Content 'package.json' -Raw | ConvertFrom-Json).version) -replace '^[vV]', ''
-          $expectedFiles = @(
-            "ScoreBridgeOMR-Portable-v$version-x64.exe",
-            "ScoreBridgeOMR-Setup-v$version-x64.exe"
-          )
-          foreach ($name in $expectedFiles) {
-            $exePath = Join-Path 'dist-installer' $name
-            $shaPath = "$exePath.sha256"
-            if (-not (Test-Path $exePath)) { throw "Missing artifact: $exePath" }
-            if (-not (Test-Path $shaPath)) { throw "Missing checksum file: $shaPath" }
+          # 4. Create Portable ZIP archive
+          $portableZipName = "ScoreBridgeOMR-Portable-v$version-x64.zip"
+          $portableZipDest = Join-Path 'dist-installer' $portableZipName
+          Compress-Archive -Path $portableStageRoot -DestinationPath $portableZipDest -Force
+
+          # 5. Write and verify SHA-256 checksums for both artifacts
+          foreach ($name in @($portableZipName, $setupName)) {
+            $artifactPath = Join-Path 'dist-installer' $name
+            $shaPath = "$artifactPath.sha256"
+            $hash = (Get-FileHash -Path $artifactPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            Set-Content -Path $shaPath -Value "$hash  $name" -Encoding ascii -NoNewline
+
             $recorded = ((Get-Content $shaPath -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
-            $actual = (Get-FileHash -Path $exePath -Algorithm SHA256).Hash.ToLowerInvariant()
-            if ($recorded -ne $actual) {
-              throw "SHA-256 mismatch for $name (recorded=$recorded, actual=$actual)."
+            if ($recorded -ne $hash) {
+              throw "SHA-256 mismatch for $name (recorded=$recorded, actual=$hash)."
             }
-            $sizeMb = [math]::Round((Get-Item $exePath).Length / 1MB, 1)
+            $sizeMb = [math]::Round((Get-Item $artifactPath).Length / 1MB, 1)
             Write-Host "  [OK] $name ($sizeMb MB, SHA-256 verified)"
           }
 
-      - name: Upload portable EXE artifact
+      - name: Upload portable archive artifact
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ScoreBridgeOMR-Windows-Portable
           if-no-files-found: error
           path: |
-            dist-installer/*-Portable-*.exe
-            dist-installer/*-Portable-*.exe.sha256
+            dist-installer/*-Portable-*.zip
+            dist-installer/*-Portable-*.zip.sha256
 
       - name: Upload installer EXE artifact
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

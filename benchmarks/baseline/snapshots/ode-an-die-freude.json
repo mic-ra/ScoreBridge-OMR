@@ -1,0 +1,4165 @@
+{
+  "fixtureId": "ode-an-die-freude",
+  "filename": "ode_an_die_freude.png",
+  "sourceKind": "sample-sheet",
+  "inputPngSha256": "8368abe5334c05062b128e84c652d4138debc27d7be34917fe01977219cf8476",
+  "inputPngBytes": 19916,
+  "normalizedBinSha256": "6d35b7597f1d54f1ace0084fd20c04c6b238accc3c0553c842cfd4a95a7c0d93",
+  "steps": {
+    "staves": {
+      "imageWidth": 1100,
+      "imageHeight": 500,
+      "preprocessingInfo": "1100×500 px · Otsu 154/255",
+      "systems": [
+        {
+          "id": "sys-1",
+          "leftX": 69,
+          "rightX": 1029,
+          "leftTopY": 150,
+          "leftBottomY": 197,
+          "rightTopY": 150,
+          "rightBottomY": 197,
+          "lineThickness": 2,
+          "accoladeIndex": 1,
+          "trackIndex": 1,
+          "staffGroupType": "single"
+        },
+        {
+          "id": "sys-2",
+          "leftX": 69,
+          "rightX": 1029,
+          "leftTopY": 310,
+          "leftBottomY": 357,
+          "rightTopY": 310,
+          "rightBottomY": 357,
+          "lineThickness": 2,
+          "accoladeIndex": 2,
+          "trackIndex": 1,
+          "staffGroupType": "single"
+        }
+      ]
+    },
+    "barlines": [
+      {
+        "id": "bar-sys-1-1",
+        "systemId": "sys-1",
+        "x": 373,
+        "kind": "single"
+      },
+      {
+        "id": "bar-sys-1-2",
+        "systemId": "sys-1",
+        "x": 588,
+        "kind": "single"
+      },
+      {
+        "id": "bar-sys-1-3",
+        "systemId": "sys-1",
+        "x": 803,
+        "kind": "single"
+      },
+      {
+        "id": "bar-sys-1-4",
+        "systemId": "sys-1",
+        "x": 1018,
+        "kind": "final"
+      },
+      {
+        "id": "bar-sys-2-5",
+        "systemId": "sys-2",
+        "x": 373,
+        "kind": "single"
+      },
+      {
+        "id": "bar-sys-2-6",
+        "systemId": "sys-2",
+        "x": 588,
+        "kind": "single"
+      },
+      {
+        "id": "bar-sys-2-7",
+        "systemId": "sys-2",
+        "x": 803,
+        "kind": "single"
+      },
+      {
+        "id": "bar-sys-2-8",
+        "systemId": "sys-2",
+        "x": 1018,
+        "kind": "final"
+      }
+    ],
+    "clefs": [
+      {
+        "systemId": "sys-1",
+        "clef": "alto",
+        "x": 93,
+        "yTop": 146,
+        "yBottom": 201,
+        "width": 25
+      },
+      {
+        "systemId": "sys-2",
+        "clef": "alto",
+        "x": 93,
+        "yTop": 306,
+        "yBottom": 361,
+        "width": 25
+      }
+    ],
+    "keyBoxes": {
+      "keyFifths": 2,
+      "keyBoxes": [
+        {
+          "systemId": "sys-1",
+          "fifths": 2,
+          "x": 129,
+          "endX": 155,
+          "yTop": 144,
+          "yBottom": 203
+        },
+        {
+          "systemId": "sys-2",
+          "fifths": 2,
+          "x": 129,
+          "endX": 155,
+          "yTop": 304,
+          "yBottom": 363
+        }
+      ]
+    },
+    "timeSignatures": {
+      "timeSignature": {
+        "systemId": "sys-1",
+        "beats": 4,
+        "beatType": 4,
+        "x": 170,
+        "yTop": 150,
+        "yBottom": 197,
+        "detectedBy": "rhythm-fallback"
+      },
+      "timeSignatures": [
+        {
+          "systemId": "sys-1",
+          "beats": 4,
+          "beatType": 4,
+          "x": 170,
+          "yTop": 150,
+          "yBottom": 197,
+          "detectedBy": "rhythm-fallback"
+        },
+        {
+          "systemId": "sys-2",
+          "beats": 4,
+          "beatType": 4,
+          "x": 170,
+          "yTop": 310,
+          "yBottom": 357,
+          "detectedBy": "inherited"
+        }
+      ]
+    },
+    "noteheads": [
+      {
+        "id": "nh-sys-1-1",
+        "systemId": "sys-1",
+        "x": 176,
+        "y": 197,
+        "fill": "filled",
+        "staffPos": 0,
+        "preliminaryPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "F",
+          "alter": 1,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-2",
+        "systemId": "sys-1",
+        "x": 223,
+        "y": 197,
+        "fill": "filled",
+        "staffPos": 0,
+        "preliminaryPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "F",
+          "alter": 1,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-3",
+        "systemId": "sys-1",
+        "x": 269,
+        "y": 191.125,
+        "fill": "filled",
+        "staffPos": 1,
+        "preliminaryPitch": {
+          "step": "F",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "G",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-4",
+        "systemId": "sys-1",
+        "x": 316,
+        "y": 185.25,
+        "fill": "filled",
+        "staffPos": 2,
+        "preliminaryPitch": {
+          "step": "G",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "A",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-5",
+        "systemId": "sys-1",
+        "x": 391,
+        "y": 185.25,
+        "fill": "filled",
+        "staffPos": 2,
+        "preliminaryPitch": {
+          "step": "G",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "A",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-6",
+        "systemId": "sys-1",
+        "x": 437,
+        "y": 191.125,
+        "fill": "filled",
+        "staffPos": 1,
+        "preliminaryPitch": {
+          "step": "F",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "G",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-7",
+        "systemId": "sys-1",
+        "x": 484,
+        "y": 197,
+        "fill": "filled",
+        "staffPos": 0,
+        "preliminaryPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "F",
+          "alter": 1,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-8",
+        "systemId": "sys-1",
+        "x": 531,
+        "y": 202.875,
+        "fill": "filled",
+        "staffPos": -1,
+        "preliminaryPitch": {
+          "step": "D",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-9",
+        "systemId": "sys-1",
+        "x": 605,
+        "y": 208.75,
+        "fill": "filled",
+        "staffPos": -2,
+        "preliminaryPitch": {
+          "step": "C",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "D",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-10",
+        "systemId": "sys-1",
+        "x": 652,
+        "y": 208.75,
+        "fill": "filled",
+        "staffPos": -2,
+        "preliminaryPitch": {
+          "step": "C",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "D",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-11",
+        "systemId": "sys-1",
+        "x": 699,
+        "y": 202.875,
+        "fill": "filled",
+        "staffPos": -1,
+        "preliminaryPitch": {
+          "step": "D",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-12",
+        "systemId": "sys-1",
+        "x": 746,
+        "y": 197,
+        "fill": "filled",
+        "staffPos": 0,
+        "preliminaryPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "F",
+          "alter": 1,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-13",
+        "systemId": "sys-1",
+        "x": 821,
+        "y": 197,
+        "fill": "filled",
+        "staffPos": 0,
+        "preliminaryPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "F",
+          "alter": 1,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-14",
+        "systemId": "sys-1",
+        "x": 880,
+        "y": 202.875,
+        "fill": "filled",
+        "staffPos": -1,
+        "preliminaryPitch": {
+          "step": "D",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-15",
+        "systemId": "sys-1",
+        "x": 938,
+        "y": 202.875,
+        "fill": "filled",
+        "staffPos": -1,
+        "preliminaryPitch": {
+          "step": "D",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-16",
+        "systemId": "sys-2",
+        "x": 176,
+        "y": 357,
+        "fill": "filled",
+        "staffPos": 0,
+        "preliminaryPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "F",
+          "alter": 1,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-17",
+        "systemId": "sys-2",
+        "x": 223,
+        "y": 357,
+        "fill": "filled",
+        "staffPos": 0,
+        "preliminaryPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "F",
+          "alter": 1,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-18",
+        "systemId": "sys-2",
+        "x": 269,
+        "y": 351.125,
+        "fill": "filled",
+        "staffPos": 1,
+        "preliminaryPitch": {
+          "step": "F",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "G",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-19",
+        "systemId": "sys-2",
+        "x": 316,
+        "y": 345.25,
+        "fill": "filled",
+        "staffPos": 2,
+        "preliminaryPitch": {
+          "step": "G",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "A",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-20",
+        "systemId": "sys-2",
+        "x": 391,
+        "y": 345.25,
+        "fill": "filled",
+        "staffPos": 2,
+        "preliminaryPitch": {
+          "step": "G",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "A",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-21",
+        "systemId": "sys-2",
+        "x": 437,
+        "y": 351.125,
+        "fill": "filled",
+        "staffPos": 1,
+        "preliminaryPitch": {
+          "step": "F",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "G",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-22",
+        "systemId": "sys-2",
+        "x": 484,
+        "y": 357,
+        "fill": "filled",
+        "staffPos": 0,
+        "preliminaryPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "F",
+          "alter": 1,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-23",
+        "systemId": "sys-2",
+        "x": 531,
+        "y": 362.875,
+        "fill": "filled",
+        "staffPos": -1,
+        "preliminaryPitch": {
+          "step": "D",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-24",
+        "systemId": "sys-2",
+        "x": 605,
+        "y": 368.75,
+        "fill": "filled",
+        "staffPos": -2,
+        "preliminaryPitch": {
+          "step": "C",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "D",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-25",
+        "systemId": "sys-2",
+        "x": 652,
+        "y": 368.75,
+        "fill": "filled",
+        "staffPos": -2,
+        "preliminaryPitch": {
+          "step": "C",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "D",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-26",
+        "systemId": "sys-2",
+        "x": 699,
+        "y": 362.875,
+        "fill": "filled",
+        "staffPos": -1,
+        "preliminaryPitch": {
+          "step": "D",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-27",
+        "systemId": "sys-2",
+        "x": 746,
+        "y": 357,
+        "fill": "filled",
+        "staffPos": 0,
+        "preliminaryPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "F",
+          "alter": 1,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-28",
+        "systemId": "sys-2",
+        "x": 820,
+        "y": 362.875,
+        "fill": "filled",
+        "staffPos": -1,
+        "preliminaryPitch": {
+          "step": "D",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-29",
+        "systemId": "sys-2",
+        "x": 880,
+        "y": 368.75,
+        "fill": "filled",
+        "staffPos": -2,
+        "preliminaryPitch": {
+          "step": "C",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "D",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-30",
+        "systemId": "sys-2",
+        "x": 941,
+        "y": 368.75,
+        "fill": "filled",
+        "staffPos": -2,
+        "preliminaryPitch": {
+          "step": "C",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 35,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "D",
+          "alter": 0,
+          "octave": 3
+        }
+      }
+    ],
+    "ledgerLines": [],
+    "beamSpans": [],
+    "beams": {
+      "beams": [],
+      "beamSpans": [],
+      "noteheadsAfterStems": [
+        {
+          "id": "nh-sys-1-1",
+          "systemId": "sys-1",
+          "x": 176,
+          "y": 197,
+          "fill": "filled",
+          "staffPos": 0,
+          "preliminaryPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "up",
+          "stemLength": 33,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "F",
+            "alter": 1,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-2",
+          "systemId": "sys-1",
+          "x": 223,
+          "y": 197,
+          "fill": "filled",
+          "staffPos": 0,
+          "preliminaryPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "up",
+          "stemLength": 33,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "F",
+            "alter": 1,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-3",
+          "systemId": "sys-1",
+          "x": 269,
+          "y": 191.125,
+          "fill": "filled",
+          "staffPos": 1,
+          "preliminaryPitch": {
+            "step": "F",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "G",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-4",
+          "systemId": "sys-1",
+          "x": 316,
+          "y": 185.25,
+          "fill": "filled",
+          "staffPos": 2,
+          "preliminaryPitch": {
+            "step": "G",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "A",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-5",
+          "systemId": "sys-1",
+          "x": 391,
+          "y": 185.25,
+          "fill": "filled",
+          "staffPos": 2,
+          "preliminaryPitch": {
+            "step": "G",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "down",
+          "stemLength": 33,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "A",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-6",
+          "systemId": "sys-1",
+          "x": 437,
+          "y": 191.125,
+          "fill": "filled",
+          "staffPos": 1,
+          "preliminaryPitch": {
+            "step": "F",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "G",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-7",
+          "systemId": "sys-1",
+          "x": 484,
+          "y": 197,
+          "fill": "filled",
+          "staffPos": 0,
+          "preliminaryPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "up",
+          "stemLength": 33,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "F",
+            "alter": 1,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-8",
+          "systemId": "sys-1",
+          "x": 531,
+          "y": 202.875,
+          "fill": "filled",
+          "staffPos": -1,
+          "preliminaryPitch": {
+            "step": "D",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-9",
+          "systemId": "sys-1",
+          "x": 605,
+          "y": 208.75,
+          "fill": "filled",
+          "staffPos": -2,
+          "preliminaryPitch": {
+            "step": "C",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "D",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-10",
+          "systemId": "sys-1",
+          "x": 652,
+          "y": 208.75,
+          "fill": "filled",
+          "staffPos": -2,
+          "preliminaryPitch": {
+            "step": "C",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "D",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-11",
+          "systemId": "sys-1",
+          "x": 699,
+          "y": 202.875,
+          "fill": "filled",
+          "staffPos": -1,
+          "preliminaryPitch": {
+            "step": "D",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-12",
+          "systemId": "sys-1",
+          "x": 746,
+          "y": 197,
+          "fill": "filled",
+          "staffPos": 0,
+          "preliminaryPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "up",
+          "stemLength": 33,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "F",
+            "alter": 1,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-13",
+          "systemId": "sys-1",
+          "x": 821,
+          "y": 197,
+          "fill": "filled",
+          "staffPos": 0,
+          "preliminaryPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "up",
+          "stemLength": 33,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "F",
+            "alter": 1,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-14",
+          "systemId": "sys-1",
+          "x": 880,
+          "y": 202.875,
+          "fill": "filled",
+          "staffPos": -1,
+          "preliminaryPitch": {
+            "step": "D",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-15",
+          "systemId": "sys-1",
+          "x": 938,
+          "y": 202.875,
+          "fill": "hollow",
+          "staffPos": -1,
+          "preliminaryPitch": {
+            "step": "D",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "whole",
+          "durationBeats": 4,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-16",
+          "systemId": "sys-2",
+          "x": 176,
+          "y": 357,
+          "fill": "filled",
+          "staffPos": 0,
+          "preliminaryPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "up",
+          "stemLength": 33,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "F",
+            "alter": 1,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-17",
+          "systemId": "sys-2",
+          "x": 223,
+          "y": 357,
+          "fill": "filled",
+          "staffPos": 0,
+          "preliminaryPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "up",
+          "stemLength": 33,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "F",
+            "alter": 1,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-18",
+          "systemId": "sys-2",
+          "x": 269,
+          "y": 351.125,
+          "fill": "filled",
+          "staffPos": 1,
+          "preliminaryPitch": {
+            "step": "F",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "G",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-19",
+          "systemId": "sys-2",
+          "x": 316,
+          "y": 345.25,
+          "fill": "filled",
+          "staffPos": 2,
+          "preliminaryPitch": {
+            "step": "G",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "A",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-20",
+          "systemId": "sys-2",
+          "x": 391,
+          "y": 345.25,
+          "fill": "filled",
+          "staffPos": 2,
+          "preliminaryPitch": {
+            "step": "G",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "down",
+          "stemLength": 33,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "A",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-21",
+          "systemId": "sys-2",
+          "x": 437,
+          "y": 351.125,
+          "fill": "filled",
+          "staffPos": 1,
+          "preliminaryPitch": {
+            "step": "F",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "G",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-22",
+          "systemId": "sys-2",
+          "x": 484,
+          "y": 357,
+          "fill": "filled",
+          "staffPos": 0,
+          "preliminaryPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "up",
+          "stemLength": 33,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "F",
+            "alter": 1,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-23",
+          "systemId": "sys-2",
+          "x": 531,
+          "y": 362.875,
+          "fill": "filled",
+          "staffPos": -1,
+          "preliminaryPitch": {
+            "step": "D",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-24",
+          "systemId": "sys-2",
+          "x": 605,
+          "y": 368.75,
+          "fill": "filled",
+          "staffPos": -2,
+          "preliminaryPitch": {
+            "step": "C",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "D",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-25",
+          "systemId": "sys-2",
+          "x": 652,
+          "y": 368.75,
+          "fill": "filled",
+          "staffPos": -2,
+          "preliminaryPitch": {
+            "step": "C",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "D",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-26",
+          "systemId": "sys-2",
+          "x": 699,
+          "y": 362.875,
+          "fill": "filled",
+          "staffPos": -1,
+          "preliminaryPitch": {
+            "step": "D",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-27",
+          "systemId": "sys-2",
+          "x": 746,
+          "y": 357,
+          "fill": "filled",
+          "staffPos": 0,
+          "preliminaryPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "up",
+          "stemLength": 33,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "F",
+            "alter": 1,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-28",
+          "systemId": "sys-2",
+          "x": 820,
+          "y": 362.875,
+          "fill": "filled",
+          "staffPos": -1,
+          "preliminaryPitch": {
+            "step": "D",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-29",
+          "systemId": "sys-2",
+          "x": 880,
+          "y": 368.75,
+          "fill": "filled",
+          "staffPos": -2,
+          "preliminaryPitch": {
+            "step": "C",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "up",
+          "stemLength": 38,
+          "beamLevel": 1,
+          "dots": 0,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "D",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-30",
+          "systemId": "sys-2",
+          "x": 941,
+          "y": 368.75,
+          "fill": "filled",
+          "staffPos": -2,
+          "preliminaryPitch": {
+            "step": "C",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "D",
+            "alter": 0,
+            "octave": 3
+          }
+        }
+      ],
+      "noteheadsAfterDots": [
+        {
+          "id": "nh-sys-1-1",
+          "systemId": "sys-1",
+          "x": 176,
+          "y": 197,
+          "fill": "filled",
+          "staffPos": 0,
+          "preliminaryPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "up",
+          "stemLength": 33,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "F",
+            "alter": 1,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-2",
+          "systemId": "sys-1",
+          "x": 223,
+          "y": 197,
+          "fill": "filled",
+          "staffPos": 0,
+          "preliminaryPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "up",
+          "stemLength": 33,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "F",
+            "alter": 1,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-3",
+          "systemId": "sys-1",
+          "x": 269,
+          "y": 191.125,
+          "fill": "filled",
+          "staffPos": 1,
+          "preliminaryPitch": {
+            "step": "F",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "G",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-4",
+          "systemId": "sys-1",
+          "x": 316,
+          "y": 185.25,
+          "fill": "filled",
+          "staffPos": 2,
+          "preliminaryPitch": {
+            "step": "G",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "A",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-5",
+          "systemId": "sys-1",
+          "x": 391,
+          "y": 185.25,
+          "fill": "filled",
+          "staffPos": 2,
+          "preliminaryPitch": {
+            "step": "G",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "down",
+          "stemLength": 33,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "A",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-6",
+          "systemId": "sys-1",
+          "x": 437,
+          "y": 191.125,
+          "fill": "filled",
+          "staffPos": 1,
+          "preliminaryPitch": {
+            "step": "F",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "G",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-7",
+          "systemId": "sys-1",
+          "x": 484,
+          "y": 197,
+          "fill": "filled",
+          "staffPos": 0,
+          "preliminaryPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "up",
+          "stemLength": 33,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "F",
+            "alter": 1,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-8",
+          "systemId": "sys-1",
+          "x": 531,
+          "y": 202.875,
+          "fill": "filled",
+          "staffPos": -1,
+          "preliminaryPitch": {
+            "step": "D",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-9",
+          "systemId": "sys-1",
+          "x": 605,
+          "y": 208.75,
+          "fill": "filled",
+          "staffPos": -2,
+          "preliminaryPitch": {
+            "step": "C",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "D",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-10",
+          "systemId": "sys-1",
+          "x": 652,
+          "y": 208.75,
+          "fill": "filled",
+          "staffPos": -2,
+          "preliminaryPitch": {
+            "step": "C",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "D",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-11",
+          "systemId": "sys-1",
+          "x": 699,
+          "y": 202.875,
+          "fill": "filled",
+          "staffPos": -1,
+          "preliminaryPitch": {
+            "step": "D",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-12",
+          "systemId": "sys-1",
+          "x": 746,
+          "y": 197,
+          "fill": "filled",
+          "staffPos": 0,
+          "preliminaryPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "up",
+          "stemLength": 33,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "F",
+            "alter": 1,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-13",
+          "systemId": "sys-1",
+          "x": 821,
+          "y": 197,
+          "fill": "filled",
+          "staffPos": 0,
+          "preliminaryPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "up",
+          "stemLength": 33,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "F",
+            "alter": 1,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-14",
+          "systemId": "sys-1",
+          "x": 880,
+          "y": 202.875,
+          "fill": "filled",
+          "staffPos": -1,
+          "preliminaryPitch": {
+            "step": "D",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-1-15",
+          "systemId": "sys-1",
+          "x": 938,
+          "y": 202.875,
+          "fill": "hollow",
+          "staffPos": -1,
+          "preliminaryPitch": {
+            "step": "D",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "whole",
+          "durationBeats": 4,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-16",
+          "systemId": "sys-2",
+          "x": 176,
+          "y": 357,
+          "fill": "filled",
+          "staffPos": 0,
+          "preliminaryPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "up",
+          "stemLength": 33,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "F",
+            "alter": 1,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-17",
+          "systemId": "sys-2",
+          "x": 223,
+          "y": 357,
+          "fill": "filled",
+          "staffPos": 0,
+          "preliminaryPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "up",
+          "stemLength": 33,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "F",
+            "alter": 1,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-18",
+          "systemId": "sys-2",
+          "x": 269,
+          "y": 351.125,
+          "fill": "filled",
+          "staffPos": 1,
+          "preliminaryPitch": {
+            "step": "F",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "G",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-19",
+          "systemId": "sys-2",
+          "x": 316,
+          "y": 345.25,
+          "fill": "filled",
+          "staffPos": 2,
+          "preliminaryPitch": {
+            "step": "G",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "A",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-20",
+          "systemId": "sys-2",
+          "x": 391,
+          "y": 345.25,
+          "fill": "filled",
+          "staffPos": 2,
+          "preliminaryPitch": {
+            "step": "G",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "down",
+          "stemLength": 33,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "A",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-21",
+          "systemId": "sys-2",
+          "x": 437,
+          "y": 351.125,
+          "fill": "filled",
+          "staffPos": 1,
+          "preliminaryPitch": {
+            "step": "F",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "G",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-22",
+          "systemId": "sys-2",
+          "x": 484,
+          "y": 357,
+          "fill": "filled",
+          "staffPos": 0,
+          "preliminaryPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "up",
+          "stemLength": 33,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "F",
+            "alter": 1,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-23",
+          "systemId": "sys-2",
+          "x": 531,
+          "y": 362.875,
+          "fill": "filled",
+          "staffPos": -1,
+          "preliminaryPitch": {
+            "step": "D",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-24",
+          "systemId": "sys-2",
+          "x": 605,
+          "y": 368.75,
+          "fill": "filled",
+          "staffPos": -2,
+          "preliminaryPitch": {
+            "step": "C",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "D",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-25",
+          "systemId": "sys-2",
+          "x": 652,
+          "y": 368.75,
+          "fill": "filled",
+          "staffPos": -2,
+          "preliminaryPitch": {
+            "step": "C",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "D",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-26",
+          "systemId": "sys-2",
+          "x": 699,
+          "y": 362.875,
+          "fill": "filled",
+          "staffPos": -1,
+          "preliminaryPitch": {
+            "step": "D",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-27",
+          "systemId": "sys-2",
+          "x": 746,
+          "y": 357,
+          "fill": "filled",
+          "staffPos": 0,
+          "preliminaryPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "up",
+          "stemLength": 33,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "F",
+            "alter": 1,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-28",
+          "systemId": "sys-2",
+          "x": 820,
+          "y": 362.875,
+          "fill": "filled",
+          "staffPos": -1,
+          "preliminaryPitch": {
+            "step": "D",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 1,
+          "noteType": "quarter",
+          "durationBeats": 1.5,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "E",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-29",
+          "systemId": "sys-2",
+          "x": 880,
+          "y": 368.75,
+          "fill": "filled",
+          "staffPos": -2,
+          "preliminaryPitch": {
+            "step": "C",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "up",
+          "stemLength": 38,
+          "beamLevel": 1,
+          "dots": 0,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "D",
+            "alter": 0,
+            "octave": 3
+          }
+        },
+        {
+          "id": "nh-sys-2-30",
+          "systemId": "sys-2",
+          "x": 941,
+          "y": 368.75,
+          "fill": "filled",
+          "staffPos": -2,
+          "preliminaryPitch": {
+            "step": "C",
+            "alter": 0,
+            "octave": 4
+          },
+          "stemDirection": "none",
+          "stemLength": 0,
+          "beamLevel": 0,
+          "dots": 0,
+          "noteType": "quarter",
+          "durationBeats": 1,
+          "localAccidental": "none",
+          "voices": [
+            1
+          ],
+          "voice": 1,
+          "finalPitch": {
+            "step": "D",
+            "alter": 0,
+            "octave": 3
+          }
+        }
+      ]
+    },
+    "rests": [
+      {
+        "id": "rest-sys-1-1",
+        "systemId": "sys-1",
+        "x": 894,
+        "y": 174,
+        "restType": "eighth",
+        "dots": 0,
+        "durationBeats": 0.5,
+        "voice": 1
+      }
+    ],
+    "arcs": [],
+    "accidentals": [
+      {
+        "id": "nh-sys-1-1",
+        "systemId": "sys-1",
+        "x": 176,
+        "y": 197,
+        "fill": "filled",
+        "staffPos": 0,
+        "preliminaryPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 33,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "F",
+          "alter": 1,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-2",
+        "systemId": "sys-1",
+        "x": 223,
+        "y": 197,
+        "fill": "filled",
+        "staffPos": 0,
+        "preliminaryPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 33,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "F",
+          "alter": 1,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-3",
+        "systemId": "sys-1",
+        "x": 269,
+        "y": 191.125,
+        "fill": "filled",
+        "staffPos": 1,
+        "preliminaryPitch": {
+          "step": "F",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "none",
+        "stemLength": 0,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "G",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-4",
+        "systemId": "sys-1",
+        "x": 316,
+        "y": 185.25,
+        "fill": "filled",
+        "staffPos": 2,
+        "preliminaryPitch": {
+          "step": "G",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "none",
+        "stemLength": 0,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "A",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-5",
+        "systemId": "sys-1",
+        "x": 391,
+        "y": 185.25,
+        "fill": "filled",
+        "staffPos": 2,
+        "preliminaryPitch": {
+          "step": "G",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "down",
+        "stemLength": 33,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "A",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-6",
+        "systemId": "sys-1",
+        "x": 437,
+        "y": 191.125,
+        "fill": "filled",
+        "staffPos": 1,
+        "preliminaryPitch": {
+          "step": "F",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "none",
+        "stemLength": 0,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "G",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-7",
+        "systemId": "sys-1",
+        "x": 484,
+        "y": 197,
+        "fill": "filled",
+        "staffPos": 0,
+        "preliminaryPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 33,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "F",
+          "alter": 1,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-8",
+        "systemId": "sys-1",
+        "x": 531,
+        "y": 202.875,
+        "fill": "filled",
+        "staffPos": -1,
+        "preliminaryPitch": {
+          "step": "D",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "none",
+        "stemLength": 0,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-9",
+        "systemId": "sys-1",
+        "x": 605,
+        "y": 208.75,
+        "fill": "filled",
+        "staffPos": -2,
+        "preliminaryPitch": {
+          "step": "C",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "none",
+        "stemLength": 0,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "D",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-10",
+        "systemId": "sys-1",
+        "x": 652,
+        "y": 208.75,
+        "fill": "filled",
+        "staffPos": -2,
+        "preliminaryPitch": {
+          "step": "C",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "none",
+        "stemLength": 0,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "D",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-11",
+        "systemId": "sys-1",
+        "x": 699,
+        "y": 202.875,
+        "fill": "filled",
+        "staffPos": -1,
+        "preliminaryPitch": {
+          "step": "D",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "none",
+        "stemLength": 0,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-12",
+        "systemId": "sys-1",
+        "x": 746,
+        "y": 197,
+        "fill": "filled",
+        "staffPos": 0,
+        "preliminaryPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 33,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "F",
+          "alter": 1,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-13",
+        "systemId": "sys-1",
+        "x": 821,
+        "y": 197,
+        "fill": "filled",
+        "staffPos": 0,
+        "preliminaryPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 33,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "F",
+          "alter": 1,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-14",
+        "systemId": "sys-1",
+        "x": 880,
+        "y": 202.875,
+        "fill": "filled",
+        "staffPos": -1,
+        "preliminaryPitch": {
+          "step": "D",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "none",
+        "stemLength": 0,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-1-15",
+        "systemId": "sys-1",
+        "x": 938,
+        "y": 202.875,
+        "fill": "hollow",
+        "staffPos": -1,
+        "preliminaryPitch": {
+          "step": "D",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "none",
+        "stemLength": 0,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "whole",
+        "durationBeats": 4,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-16",
+        "systemId": "sys-2",
+        "x": 176,
+        "y": 357,
+        "fill": "filled",
+        "staffPos": 0,
+        "preliminaryPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 33,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "F",
+          "alter": 1,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-17",
+        "systemId": "sys-2",
+        "x": 223,
+        "y": 357,
+        "fill": "filled",
+        "staffPos": 0,
+        "preliminaryPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 33,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "F",
+          "alter": 1,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-18",
+        "systemId": "sys-2",
+        "x": 269,
+        "y": 351.125,
+        "fill": "filled",
+        "staffPos": 1,
+        "preliminaryPitch": {
+          "step": "F",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "none",
+        "stemLength": 0,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "G",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-19",
+        "systemId": "sys-2",
+        "x": 316,
+        "y": 345.25,
+        "fill": "filled",
+        "staffPos": 2,
+        "preliminaryPitch": {
+          "step": "G",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "none",
+        "stemLength": 0,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "A",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-20",
+        "systemId": "sys-2",
+        "x": 391,
+        "y": 345.25,
+        "fill": "filled",
+        "staffPos": 2,
+        "preliminaryPitch": {
+          "step": "G",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "down",
+        "stemLength": 33,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "A",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-21",
+        "systemId": "sys-2",
+        "x": 437,
+        "y": 351.125,
+        "fill": "filled",
+        "staffPos": 1,
+        "preliminaryPitch": {
+          "step": "F",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "none",
+        "stemLength": 0,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "G",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-22",
+        "systemId": "sys-2",
+        "x": 484,
+        "y": 357,
+        "fill": "filled",
+        "staffPos": 0,
+        "preliminaryPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 33,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "F",
+          "alter": 1,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-23",
+        "systemId": "sys-2",
+        "x": 531,
+        "y": 362.875,
+        "fill": "filled",
+        "staffPos": -1,
+        "preliminaryPitch": {
+          "step": "D",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "none",
+        "stemLength": 0,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-24",
+        "systemId": "sys-2",
+        "x": 605,
+        "y": 368.75,
+        "fill": "filled",
+        "staffPos": -2,
+        "preliminaryPitch": {
+          "step": "C",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "none",
+        "stemLength": 0,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "D",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-25",
+        "systemId": "sys-2",
+        "x": 652,
+        "y": 368.75,
+        "fill": "filled",
+        "staffPos": -2,
+        "preliminaryPitch": {
+          "step": "C",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "none",
+        "stemLength": 0,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "D",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-26",
+        "systemId": "sys-2",
+        "x": 699,
+        "y": 362.875,
+        "fill": "filled",
+        "staffPos": -1,
+        "preliminaryPitch": {
+          "step": "D",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "none",
+        "stemLength": 0,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-27",
+        "systemId": "sys-2",
+        "x": 746,
+        "y": 357,
+        "fill": "filled",
+        "staffPos": 0,
+        "preliminaryPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 33,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "F",
+          "alter": 1,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-28",
+        "systemId": "sys-2",
+        "x": 820,
+        "y": 362.875,
+        "fill": "filled",
+        "staffPos": -1,
+        "preliminaryPitch": {
+          "step": "D",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "none",
+        "stemLength": 0,
+        "beamLevel": 0,
+        "dots": 1,
+        "noteType": "quarter",
+        "durationBeats": 1.5,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "E",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-29",
+        "systemId": "sys-2",
+        "x": 880,
+        "y": 368.75,
+        "fill": "filled",
+        "staffPos": -2,
+        "preliminaryPitch": {
+          "step": "C",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "up",
+        "stemLength": 38,
+        "beamLevel": 1,
+        "dots": 0,
+        "noteType": "eighth",
+        "durationBeats": 0.5,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "D",
+          "alter": 0,
+          "octave": 3
+        }
+      },
+      {
+        "id": "nh-sys-2-30",
+        "systemId": "sys-2",
+        "x": 941,
+        "y": 368.75,
+        "fill": "filled",
+        "staffPos": -2,
+        "preliminaryPitch": {
+          "step": "C",
+          "alter": 0,
+          "octave": 4
+        },
+        "stemDirection": "none",
+        "stemLength": 0,
+        "beamLevel": 0,
+        "dots": 0,
+        "noteType": "quarter",
+        "durationBeats": 1,
+        "localAccidental": "none",
+        "voices": [
+          1
+        ],
+        "voice": 1,
+        "finalPitch": {
+          "step": "D",
+          "alter": 0,
+          "octave": 3
+        }
+      }
+    ],
+    "lyric-bands": {
+      "sys-1": {
+        "topY": 213,
+        "bottomY": 273,
+        "rows": []
+      },
+      "sys-2": {
+        "topY": 373,
+        "bottomY": 433,
+        "rows": []
+      }
+    },
+    "classicalSingleShot": {
+      "ok": true,
+      "musicXmlBytes": 8832,
+      "musicXmlSha256": "057328c93b42afbacc0d1222968a865fdad9e176735a12c0eb691562f5be882f",
+      "result": {
+        "title": "ode_an_die_freude",
+        "subtitle": "",
+        "composer": "",
+        "lyricist": "",
+        "arranger": "",
+        "copyright": "",
+        "tempoBpm": 112,
+        "keyFifths": 0,
+        "timeBeats": 4,
+        "timeBeatType": 4,
+        "clef": "bass",
+        "measures": [
+          {
+            "number": 1,
+            "notes": [
+              {
+                "id": "cv-m1-n1",
+                "isRest": false,
+                "pitch": {
+                  "step": "G",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "chordPitches": [
+                  {
+                    "step": "D",
+                    "alter": 0,
+                    "octave": 3
+                  },
+                  {
+                    "step": "G",
+                    "alter": 0,
+                    "octave": 3
+                  }
+                ],
+                "type": "eighth",
+                "dots": 0,
+                "durationBeats": 0.5
+              },
+              {
+                "id": "cv-m1-n2",
+                "isRest": false,
+                "pitch": {
+                  "step": "G",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "eighth",
+                "dots": 0,
+                "durationBeats": 0.5
+              },
+              {
+                "id": "cv-m1-n3",
+                "isRest": false,
+                "pitch": {
+                  "step": "G",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "quarter",
+                "dots": 0,
+                "durationBeats": 1
+              },
+              {
+                "id": "cv-m1-n4",
+                "isRest": false,
+                "pitch": {
+                  "step": "A",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "quarter",
+                "dots": 0,
+                "durationBeats": 1
+              },
+              {
+                "id": "cv-m1-n5",
+                "isRest": false,
+                "pitch": {
+                  "step": "B",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "quarter",
+                "dots": 0,
+                "durationBeats": 1
+              }
+            ],
+            "confidence": 97
+          },
+          {
+            "number": 2,
+            "notes": [
+              {
+                "id": "cv-m2-n1",
+                "isRest": false,
+                "pitch": {
+                  "step": "B",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "quarter",
+                "dots": 0,
+                "durationBeats": 1
+              },
+              {
+                "id": "cv-m2-n2",
+                "isRest": false,
+                "pitch": {
+                  "step": "A",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "quarter",
+                "dots": 0,
+                "durationBeats": 1
+              },
+              {
+                "id": "cv-m2-n3",
+                "isRest": false,
+                "pitch": {
+                  "step": "G",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "quarter",
+                "dots": 0,
+                "durationBeats": 1
+              },
+              {
+                "id": "cv-m2-n4",
+                "isRest": false,
+                "pitch": {
+                  "step": "F",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "quarter",
+                "dots": 0,
+                "durationBeats": 1
+              }
+            ],
+            "confidence": 97
+          },
+          {
+            "number": 3,
+            "notes": [
+              {
+                "id": "cv-m3-n1",
+                "isRest": false,
+                "pitch": {
+                  "step": "E",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "quarter",
+                "dots": 0,
+                "durationBeats": 1
+              },
+              {
+                "id": "cv-m3-n2",
+                "isRest": false,
+                "pitch": {
+                  "step": "E",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "quarter",
+                "dots": 0,
+                "durationBeats": 1
+              },
+              {
+                "id": "cv-m3-n3",
+                "isRest": false,
+                "pitch": {
+                  "step": "F",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "quarter",
+                "dots": 0,
+                "durationBeats": 1
+              },
+              {
+                "id": "cv-m3-n4",
+                "isRest": false,
+                "pitch": {
+                  "step": "G",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "quarter",
+                "dots": 0,
+                "durationBeats": 1
+              }
+            ],
+            "confidence": 97
+          },
+          {
+            "number": 4,
+            "notes": [
+              {
+                "id": "cv-m4-n1",
+                "isRest": false,
+                "pitch": {
+                  "step": "G",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "quarter",
+                "dots": 0,
+                "durationBeats": 1
+              },
+              {
+                "id": "cv-m4-n2",
+                "isRest": false,
+                "pitch": {
+                  "step": "F",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "eighth",
+                "dots": 0,
+                "durationBeats": 0.5
+              },
+              {
+                "id": "cv-m4-n3",
+                "isRest": false,
+                "pitch": {
+                  "step": "F",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "half",
+                "dots": 0,
+                "durationBeats": 2
+              }
+            ],
+            "confidence": 85,
+            "noteHint": "Erkannte Schlagzahl 3.5 (erwartet 4)"
+          },
+          {
+            "number": 5,
+            "notes": [
+              {
+                "id": "cv-m5-n1",
+                "isRest": false,
+                "pitch": {
+                  "step": "G",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "chordPitches": [
+                  {
+                    "step": "D",
+                    "alter": 0,
+                    "octave": 3
+                  },
+                  {
+                    "step": "G",
+                    "alter": 0,
+                    "octave": 3
+                  }
+                ],
+                "type": "eighth",
+                "dots": 0,
+                "durationBeats": 0.5
+              },
+              {
+                "id": "cv-m5-n2",
+                "isRest": false,
+                "pitch": {
+                  "step": "G",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "eighth",
+                "dots": 0,
+                "durationBeats": 0.5
+              },
+              {
+                "id": "cv-m5-n3",
+                "isRest": false,
+                "pitch": {
+                  "step": "G",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "quarter",
+                "dots": 0,
+                "durationBeats": 1
+              },
+              {
+                "id": "cv-m5-n4",
+                "isRest": false,
+                "pitch": {
+                  "step": "A",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "quarter",
+                "dots": 0,
+                "durationBeats": 1
+              },
+              {
+                "id": "cv-m5-n5",
+                "isRest": false,
+                "pitch": {
+                  "step": "B",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "quarter",
+                "dots": 0,
+                "durationBeats": 1
+              }
+            ],
+            "confidence": 97
+          },
+          {
+            "number": 6,
+            "notes": [
+              {
+                "id": "cv-m6-n1",
+                "isRest": false,
+                "pitch": {
+                  "step": "B",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "quarter",
+                "dots": 0,
+                "durationBeats": 1
+              },
+              {
+                "id": "cv-m6-n2",
+                "isRest": false,
+                "pitch": {
+                  "step": "A",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "quarter",
+                "dots": 0,
+                "durationBeats": 1
+              },
+              {
+                "id": "cv-m6-n3",
+                "isRest": false,
+                "pitch": {
+                  "step": "G",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "quarter",
+                "dots": 0,
+                "durationBeats": 1
+              },
+              {
+                "id": "cv-m6-n4",
+                "isRest": false,
+                "pitch": {
+                  "step": "F",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "quarter",
+                "dots": 0,
+                "durationBeats": 1
+              }
+            ],
+            "confidence": 97
+          },
+          {
+            "number": 7,
+            "notes": [
+              {
+                "id": "cv-m7-n1",
+                "isRest": false,
+                "pitch": {
+                  "step": "E",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "quarter",
+                "dots": 0,
+                "durationBeats": 1
+              },
+              {
+                "id": "cv-m7-n2",
+                "isRest": false,
+                "pitch": {
+                  "step": "E",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "quarter",
+                "dots": 0,
+                "durationBeats": 1
+              },
+              {
+                "id": "cv-m7-n3",
+                "isRest": false,
+                "pitch": {
+                  "step": "F",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "quarter",
+                "dots": 0,
+                "durationBeats": 1
+              },
+              {
+                "id": "cv-m7-n4",
+                "isRest": false,
+                "pitch": {
+                  "step": "G",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "quarter",
+                "dots": 0,
+                "durationBeats": 1
+              }
+            ],
+            "confidence": 97
+          },
+          {
+            "number": 8,
+            "notes": [
+              {
+                "id": "cv-m8-n1",
+                "isRest": false,
+                "pitch": {
+                  "step": "F",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "quarter",
+                "dots": 1,
+                "durationBeats": 1.5
+              },
+              {
+                "id": "cv-m8-n2",
+                "isRest": false,
+                "pitch": {
+                  "step": "E",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "eighth",
+                "dots": 0,
+                "durationBeats": 0.5
+              },
+              {
+                "id": "cv-m8-n3",
+                "isRest": false,
+                "pitch": {
+                  "step": "E",
+                  "alter": 0,
+                  "octave": 2
+                },
+                "type": "half",
+                "dots": 0,
+                "durationBeats": 2
+              }
+            ],
+            "confidence": 97
+          }
+        ],
+        "sourceFilename": "ode_an_die_freude.png",
+        "diagnostics": [
+          "100% lokale Bilderkennung ohne KI-Modelle (1100×500 px · Otsu-Schwellwert 154/255).",
+          "2 Notensystem(e) erkannt (Ø 11.8 px Linienabstand · Taktart 4/4 · 0 Vorzeichen).",
+          "8 Takte segmentiert, 32 Notenereignisse klassifiziert."
+        ]
+      }
+    }
+  }
+}

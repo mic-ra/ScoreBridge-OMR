@@ -1,0 +1,568 @@
+﻿2026-12-28T18:24:27.8342754Z Current runner version: '2.338.2'
+2026-12-28T18:24:27.8371292Z ##[group]Runner Image Provisioner
+2026-12-28T18:24:27.8372234Z Hosted Compute Agent
+2026-12-28T18:24:27.8372837Z Version: 20261207.648
+2026-12-28T18:24:27.8373547Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-28T18:24:27.8374258Z Build Date: 2026-12-07T12:11:09Z
+2026-12-28T18:24:27.8375027Z Worker ID: {ef330ab6-cb30-4b67-a3d3-5c91b30b4a67}
+2026-12-28T18:24:27.8375776Z Region: westcentralus
+2026-12-28T18:24:27.8376332Z Cloud: Azure
+2026-12-28T18:24:27.8376919Z ##[endgroup]
+2026-12-28T18:24:27.8378513Z ##[group]Operating System
+2026-12-28T18:24:27.8379208Z Ubuntu
+2026-12-28T18:24:27.8379973Z 26.04.1
+2026-12-28T18:24:27.8380512Z LTS
+2026-12-28T18:24:27.8381067Z ##[endgroup]
+2026-12-28T18:24:27.8381612Z ##[group]Runner Image
+2026-12-28T18:24:27.8382291Z Image: ubuntu-26.04
+2026-12-28T18:24:27.8382897Z Version: 20261214.36.1
+2026-12-28T18:24:27.8384190Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-28T18:24:27.8385750Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+2026-12-28T18:24:27.8386747Z ##[endgroup]
+2026-12-28T18:24:27.8387879Z ##[group]GITHUB_TOKEN Permissions
+2026-12-28T18:24:27.8391476Z Contents: read
+2026-12-28T18:24:27.8392541Z Metadata: read
+2026-12-28T18:24:27.8393509Z ##[endgroup]
+2026-12-28T18:24:27.8397570Z Secret source: Actions
+2026-12-28T18:24:27.8399343Z Cache mode: write
+2026-12-28T18:24:27.8401039Z Prepare workflow directory
+2026-12-28T18:24:27.8873023Z Prepare all required actions
+2026-12-28T18:24:27.9001415Z Getting action download info
+2026-12-28T18:24:28.3094952Z Download action repository 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803' (SHA:d23441a48e516b6c34aea4fa41551a30e30af803)
+2026-12-28T18:24:28.4092191Z Download action repository 'actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38' (SHA:249970729cb0ef3589644e2896645e5dc5ba9c38)
+2026-12-28T18:24:28.4728597Z Download action repository 'dtolnay/rust-toolchain@master' (SHA:d915a31d3cb64096b97269d1c7dd6373c82e7d31)
+2026-12-28T18:24:28.6634161Z Download action repository 'Swatinem/rust-cache@v2' (SHA:d1527c8f67ef9af357290475d4af4b0fab8f12e0)
+2026-12-28T18:24:29.3358846Z Complete job name: rust-omr-wasm-check
+2026-12-28T18:24:29.4436869Z ##[group]Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+2026-12-28T18:24:29.4438317Z with:
+2026-12-28T18:24:29.4439082Z   persist-credentials: false
+2026-12-28T18:24:29.4440105Z   repository: mic-ra/ScoreBridge-OMR
+2026-12-28T18:24:29.4444770Z   token: ***
+2026-12-28T18:24:29.4445548Z   ssh-strict: true
+2026-12-28T18:24:29.4446285Z   ssh-user: git
+2026-12-28T18:24:29.4447014Z   clean: true
+2026-12-28T18:24:29.4447792Z   sparse-checkout-cone-mode: true
+2026-12-28T18:24:29.4448627Z   fetch-depth: 1
+2026-12-28T18:24:29.4449347Z   fetch-tags: false
+2026-12-28T18:24:29.4450552Z   show-progress: true
+2026-12-28T18:24:29.4451333Z   lfs: false
+2026-12-28T18:24:29.4452063Z   submodules: false
+2026-12-28T18:24:29.4452869Z   set-safe-directory: true
+2026-12-28T18:24:29.4453673Z   allow-unsafe-pr-checkout: false
+2026-12-28T18:24:29.4454862Z ##[endgroup]
+2026-12-28T18:24:29.5603420Z Syncing repository: mic-ra/ScoreBridge-OMR
+2026-12-28T18:24:29.5607185Z ##[group]Getting Git version info
+2026-12-28T18:24:29.5609160Z Working directory is '/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR'
+2026-12-28T18:24:29.5612148Z [command]/usr/bin/git version
+2026-12-28T18:24:29.5613720Z git version 2.56.1
+2026-12-28T18:24:29.5625667Z ##[endgroup]
+2026-12-28T18:24:29.5642376Z Temporarily overriding HOME='/home/runner/work/_temp/4e583c36-ebba-4303-a98c-84e739a82053' before making global git config changes
+2026-12-28T18:24:29.5645576Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-28T18:24:29.5680824Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR
+2026-12-28T18:24:29.5751822Z Deleting the contents of '/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR'
+2026-12-28T18:24:29.5756473Z ##[group]Determining repository object format
+2026-12-28T18:24:29.5758946Z ##[endgroup]
+2026-12-28T18:24:29.5761575Z ##[group]Initializing the repository
+2026-12-28T18:24:29.5765850Z [command]/usr/bin/git init /home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR
+2026-12-28T18:24:29.5890486Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-28T18:24:29.5892471Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-28T18:24:29.5894253Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-28T18:24:29.5896065Z hint: call:
+2026-12-28T18:24:29.5897195Z hint:
+2026-12-28T18:24:29.5898479Z hint: 	git config --global init.defaultBranch <name>
+2026-12-28T18:24:29.5900346Z hint:
+2026-12-28T18:24:29.5901588Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-28T18:24:29.5903759Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-28T18:24:29.5904984Z hint:
+2026-12-28T18:24:29.5905701Z hint: 	git branch -m <name>
+2026-12-28T18:24:29.5906532Z hint:
+2026-12-28T18:24:29.5907439Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-28T18:24:29.5908806Z Initialized empty Git repository in /home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/.git/
+2026-12-28T18:24:29.5914627Z [command]/usr/bin/git remote add origin https://github.com/mic-ra/ScoreBridge-OMR
+2026-12-28T18:24:29.5992251Z ##[endgroup]
+2026-12-28T18:24:29.5994097Z ##[group]Disabling automatic garbage collection
+2026-12-28T18:24:29.6104001Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-28T18:24:29.6111689Z ##[endgroup]
+2026-12-28T18:24:29.6114058Z ##[group]Setting up auth
+2026-12-28T18:24:29.6115695Z Removing SSH command configuration
+2026-12-28T18:24:29.6117773Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-28T18:24:29.6124003Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-28T18:24:29.6598357Z Removing HTTP extra header
+2026-12-28T18:24:29.6607297Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-28T18:24:29.6647178Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-28T18:24:29.6928295Z Removing includeIf entries pointing to credentials config files
+2026-12-28T18:24:29.6935336Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-28T18:24:29.6973828Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-28T18:24:29.7268563Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-49c7c4c0-93cb-49fd-bedd-75c504107a73.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-28T18:24:29.7314914Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/.git.path /home/runner/work/_temp/git-credentials-49c7c4c0-93cb-49fd-bedd-75c504107a73.config
+2026-12-28T18:24:29.7350137Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-49c7c4c0-93cb-49fd-bedd-75c504107a73.config
+2026-12-28T18:24:29.7391273Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-49c7c4c0-93cb-49fd-bedd-75c504107a73.config
+2026-12-28T18:24:29.7428557Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-49c7c4c0-93cb-49fd-bedd-75c504107a73.config
+2026-12-28T18:24:29.7470019Z ##[endgroup]
+2026-12-28T18:24:29.7472313Z ##[group]Fetching the repository
+2026-12-28T18:24:29.7480759Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +7c8d1723c1fae115d3ff5e3b67689f220fcfad3c:refs/remotes/origin/Convert-to-Rust
+2026-12-28T18:24:30.2785073Z From https://github.com/mic-ra/ScoreBridge-OMR
+2026-12-28T18:24:30.2786498Z  * [new ref]         7c8d1723c1fae115d3ff5e3b67689f220fcfad3c -> origin/Convert-to-Rust
+2026-12-28T18:24:30.2796538Z [command]/usr/bin/git branch --list --remote origin/Convert-to-Rust
+2026-12-28T18:24:30.2824599Z   origin/Convert-to-Rust
+2026-12-28T18:24:30.2836249Z [command]/usr/bin/git rev-parse refs/remotes/origin/Convert-to-Rust
+2026-12-28T18:24:30.2862658Z 7c8d1723c1fae115d3ff5e3b67689f220fcfad3c
+2026-12-28T18:24:30.2869781Z ##[endgroup]
+2026-12-28T18:24:30.2871409Z ##[group]Determining the checkout info
+2026-12-28T18:24:30.2872862Z ##[endgroup]
+2026-12-28T18:24:30.2874617Z [command]/usr/bin/git sparse-checkout disable
+2026-12-28T18:24:30.2935540Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-28T18:24:30.2972170Z ##[group]Checking out the ref
+2026-12-28T18:24:30.2976441Z [command]/usr/bin/git checkout --progress --force -B Convert-to-Rust refs/remotes/origin/Convert-to-Rust
+2026-12-28T18:24:30.3242900Z Switched to a new branch 'Convert-to-Rust'
+2026-12-28T18:24:30.3246608Z branch 'Convert-to-Rust' set up to track 'origin/Convert-to-Rust'.
+2026-12-28T18:24:30.3255210Z ##[endgroup]
+2026-12-28T18:24:30.3306395Z [command]/usr/bin/git log -1 --format=%H
+2026-12-28T18:24:30.3335915Z 7c8d1723c1fae115d3ff5e3b67689f220fcfad3c
+2026-12-28T18:24:30.3351482Z ##[group]Removing auth
+2026-12-28T18:24:30.3352480Z Removing SSH command configuration
+2026-12-28T18:24:30.3353557Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-28T18:24:30.3386333Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-28T18:24:30.3675406Z Removing HTTP extra header
+2026-12-28T18:24:30.3679954Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-28T18:24:30.3718933Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-28T18:24:30.4008980Z Removing includeIf entries pointing to credentials config files
+2026-12-28T18:24:30.4014513Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-28T18:24:30.4052051Z includeif.gitdir:/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/.git.path
+2026-12-28T18:24:30.4054106Z includeif.gitdir:/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/.git/worktrees/*.path
+2026-12-28T18:24:30.4056246Z includeif.gitdir:/github/workspace/.git.path
+2026-12-28T18:24:30.4057349Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-28T18:24:30.4064628Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/.git.path
+2026-12-28T18:24:30.4093735Z /home/runner/work/_temp/git-credentials-49c7c4c0-93cb-49fd-bedd-75c504107a73.config
+2026-12-28T18:24:30.4106151Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/.git.path /home/runner/work/_temp/git-credentials-49c7c4c0-93cb-49fd-bedd-75c504107a73.config
+2026-12-28T18:24:30.4148772Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/.git/worktrees/*.path
+2026-12-28T18:24:30.4175592Z /home/runner/work/_temp/git-credentials-49c7c4c0-93cb-49fd-bedd-75c504107a73.config
+2026-12-28T18:24:30.4187748Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-49c7c4c0-93cb-49fd-bedd-75c504107a73.config
+2026-12-28T18:24:30.4232873Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-28T18:24:30.4262015Z /github/runner_temp/git-credentials-49c7c4c0-93cb-49fd-bedd-75c504107a73.config
+2026-12-28T18:24:30.4272412Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-49c7c4c0-93cb-49fd-bedd-75c504107a73.config
+2026-12-28T18:24:30.4311455Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-28T18:24:30.4337691Z /github/runner_temp/git-credentials-49c7c4c0-93cb-49fd-bedd-75c504107a73.config
+2026-12-28T18:24:30.4347228Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-49c7c4c0-93cb-49fd-bedd-75c504107a73.config
+2026-12-28T18:24:30.4384813Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-28T18:24:30.4674766Z Removing credentials config '/home/runner/work/_temp/git-credentials-49c7c4c0-93cb-49fd-bedd-75c504107a73.config'
+2026-12-28T18:24:30.4684464Z ##[endgroup]
+2026-12-28T18:24:30.5000232Z ##[group]Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+2026-12-28T18:24:30.5001383Z with:
+2026-12-28T18:24:30.5002070Z   node-version: 22
+2026-12-28T18:24:30.5002804Z   package-manager-cache: false
+2026-12-28T18:24:30.5003594Z   check-latest: false
+2026-12-28T18:24:30.5007628Z   token: ***
+2026-12-28T18:24:30.5008343Z ##[endgroup]
+2026-12-28T18:24:30.6564569Z Found in cache @ /opt/hostedtoolcache/node/22.24.0/x64
+2026-12-28T18:24:30.6567540Z ##[group]Environment details
+2026-12-28T18:24:31.0811253Z node: v22.24.0
+2026-12-28T18:24:31.0812759Z npm: 10.9.9
+2026-12-28T18:24:31.0813922Z yarn: 1.22.22
+2026-12-28T18:24:31.0815017Z ##[endgroup]
+2026-12-28T18:24:31.1409351Z ##[group]Run dtolnay/rust-toolchain@master
+2026-12-28T18:24:31.1410428Z with:
+2026-12-28T18:24:31.1410927Z   toolchain: stable
+2026-12-28T18:24:31.1411551Z   targets: wasm32-unknown-unknown
+2026-12-28T18:24:31.1412289Z ##[endgroup]
+2026-12-28T18:24:31.1496592Z ##[start-action display=Parse toolchain version;id=__dtolnay_rust-toolchain.parse]
+2026-12-28T18:24:31.1572965Z ##[group]Run if [[ -z $toolchain ]]; then
+2026-12-28T18:24:31.1574017Z [36;1mif [[ -z $toolchain ]]; then[0m
+2026-12-28T18:24:31.1575705Z [36;1m  # GitHub does not enforce `required: true` inputs itself. https://github.com/actions/runner/issues/1070[0m
+2026-12-28T18:24:31.1577524Z [36;1m  echo "'toolchain' is a required input" >&2[0m
+2026-12-28T18:24:31.1578437Z [36;1m  exit 1[0m
+2026-12-28T18:24:31.1579611Z [36;1melif [[ $toolchain =~ ^stable' '[0-9]+' '(year|month|week|day)s?' 'ago$ ]]; then[0m
+2026-12-28T18:24:31.1580945Z [36;1m  if [[ Linux == macOS ]]; then[0m
+2026-12-28T18:24:31.1582732Z [36;1m    echo "toolchain=1.$((($(date -v-$(sed 's/stable \([0-9]*\) \(.\).*/\1\2/' <<< $toolchain) +%s)/60/60/24-16569)/7/6))" >> $GITHUB_OUTPUT[0m
+2026-12-28T18:24:31.1584444Z [36;1m  else[0m
+2026-12-28T18:24:31.1585710Z [36;1m    echo "toolchain=1.$((($(date --date "${toolchain#stable }" +%s)/60/60/24-16569)/7/6))" >> $GITHUB_OUTPUT[0m
+2026-12-28T18:24:31.1587217Z [36;1m  fi[0m
+2026-12-28T18:24:31.1588091Z [36;1melif [[ $toolchain =~ ^stable' 'minus' '[0-9]+' 'releases?$ ]]; then[0m
+2026-12-28T18:24:31.1589961Z [36;1m  echo "toolchain=1.$((($(date +%s)/60/60/24-16569)/7/6-${toolchain//[^0-9]/}))" >> $GITHUB_OUTPUT[0m
+2026-12-28T18:24:31.1591482Z [36;1melif [[ $toolchain =~ ^1\.[0-9]+$ ]]; then[0m
+2026-12-28T18:24:31.1593234Z [36;1m  echo "toolchain=1.$((i=${toolchain#1.}, c=($(date +%s)/60/60/24-16569)/7/6, i+9*i*(10*i<=c)+90*i*(100*i<=c)))" >> $GITHUB_OUTPUT[0m
+2026-12-28T18:24:31.1594868Z [36;1melse[0m
+2026-12-28T18:24:31.1595404Z [36;1m  delimiter=EOF[0m
+2026-12-28T18:24:31.1596340Z [36;1m  while [[ $toolchain == *$delimiter* ]]; do delimiter+=_; done[0m
+2026-12-28T18:24:31.1598291Z [36;1m  printf 'toolchain<<%s\n%s\n%s\n' "$delimiter" "$toolchain" "$delimiter" >> $GITHUB_OUTPUT[0m
+2026-12-28T18:24:31.1599751Z [36;1mfi[0m
+2026-12-28T18:24:31.1652296Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-28T18:24:31.1653366Z env:
+2026-12-28T18:24:31.1653860Z   toolchain: stable
+2026-12-28T18:24:31.1654416Z ##[endgroup]
+2026-12-28T18:24:31.1800279Z ##[end-action id=__dtolnay_rust-toolchain.parse;outcome=success;conclusion=success;duration_ms=30]
+2026-12-28T18:24:31.1808335Z ##[start-action display=Set $CARGO_HOME;id=__dtolnay_rust-toolchain.__run]
+2026-12-28T18:24:31.1847137Z ##[group]Run echo CARGO_HOME=${CARGO_HOME:-"$HOME/.cargo"} >> $GITHUB_ENV
+2026-12-28T18:24:31.1848688Z [36;1mecho CARGO_HOME=${CARGO_HOME:-"$HOME/.cargo"} >> $GITHUB_ENV[0m
+2026-12-28T18:24:31.1889227Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-28T18:24:31.1890562Z ##[endgroup]
+2026-12-28T18:24:31.1986510Z ##[end-action id=__dtolnay_rust-toolchain.__run;outcome=success;conclusion=success;duration_ms=17]
+2026-12-28T18:24:31.1992492Z ##[start-action display=Install rustup if needed;id=__dtolnay_rust-toolchain.__run_2]
+2026-12-28T18:24:31.2037668Z ##[group]Run if ! command -v rustup &>/dev/null; then
+2026-12-28T18:24:31.2038938Z [36;1mif ! command -v rustup &>/dev/null; then[0m
+2026-12-28T18:24:31.2041835Z [36;1m  curl --proto '=https' --tlsv1.2 --retry 10 --retry-connrefused --location --silent --show-error --fail https://sh.rustup.rs | sh -s -- --default-toolchain none -y[0m
+2026-12-28T18:24:31.2044269Z [36;1m  echo "$CARGO_HOME/bin" >> $GITHUB_PATH[0m
+2026-12-28T18:24:31.2045175Z [36;1mfi[0m
+2026-12-28T18:24:31.2085396Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-28T18:24:31.2086439Z env:
+2026-12-28T18:24:31.2086979Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T18:24:31.2087714Z ##[endgroup]
+2026-12-28T18:24:31.2183278Z ##[end-action id=__dtolnay_rust-toolchain.__run_2;outcome=success;conclusion=success;duration_ms=18]
+2026-12-28T18:24:31.2189107Z ##[start-action display=Install rustup if needed on windows;id=__dtolnay_rust-toolchain.__run_3]
+2026-12-28T18:24:31.2201765Z ##[end-action id=__dtolnay_rust-toolchain.__run_3;outcome=skipped;conclusion=skipped;duration_ms=0]
+2026-12-28T18:24:31.2253650Z ##[start-action display=rustup toolchain install stable;id=__dtolnay_rust-toolchain.__run_4]
+2026-12-28T18:24:31.2290999Z ##[group]Run set -f  # split targets and components on commas and whitespace, without glob expansion
+2026-12-28T18:24:31.2293183Z [36;1mset -f  # split targets and components on commas and whitespace, without glob expansion[0m
+2026-12-28T18:24:31.2294609Z [36;1mflags=()[0m
+2026-12-28T18:24:31.2295402Z [36;1mfor t in ${targets//,/ }; do flags+=(--target "$t"); done[0m
+2026-12-28T18:24:31.2296721Z [36;1mfor c in ${components//,/ }; do flags+=(--component "$c"); done[0m
+2026-12-28T18:24:31.2298370Z [36;1mif [[ $toolchain == nightly && -n $components ]]; then flags+=(--allow-downgrade); fi[0m
+2026-12-28T18:24:31.2299960Z [36;1mlog=$(mktemp)[0m
+2026-12-28T18:24:31.2300617Z [36;1mtrap 'rm -f "$log"' EXIT[0m
+2026-12-28T18:24:31.2301377Z [36;1mfor attempt in 1 2 3 4 5; do[0m
+2026-12-28T18:24:31.2303215Z [36;1m  if rustup toolchain install "$toolchain" "${flags[@]}" --profile minimal --no-self-update --force-non-host 2>&1 | tee "$log"; then[0m
+2026-12-28T18:24:31.2305084Z [36;1m    break[0m
+2026-12-28T18:24:31.2305640Z [36;1m  else[0m
+2026-12-28T18:24:31.2306184Z [36;1m    status=$?[0m
+2026-12-28T18:24:31.2306786Z [36;1m  fi[0m
+2026-12-28T18:24:31.2307776Z [36;1m  if [[ $attempt == 5 ]] || ! grep -Fq 'checksum failed for ' "$log" \[0m
+2026-12-28T18:24:31.2309771Z [36;1m      || ! grep -Fq 'this is likely due to an ongoing update of the official release server' "$log"; then[0m
+2026-12-28T18:24:31.2311309Z [36;1m    exit "$status"[0m
+2026-12-28T18:24:31.2311960Z [36;1m  fi[0m
+2026-12-28T18:24:31.2313077Z [36;1m  echo "Retrying rustup toolchain install in 30 seconds (retry $attempt of 4)" >&2[0m
+2026-12-28T18:24:31.2314747Z [36;1m  sleep 30[0m
+2026-12-28T18:24:31.2315318Z [36;1mdone[0m
+2026-12-28T18:24:31.2356791Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-28T18:24:31.2357794Z env:
+2026-12-28T18:24:31.2358320Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T18:24:31.2359046Z   toolchain: stable
+2026-12-28T18:24:31.2359906Z   targets: wasm32-unknown-unknown
+2026-12-28T18:24:31.2360652Z   components: 
+2026-12-28T18:24:31.2361218Z   RUSTUP_PERMIT_COPY_RENAME: 1
+2026-12-28T18:24:31.2361887Z ##[endgroup]
+2026-12-28T18:24:31.4285555Z info: syncing channel updates for stable-x86_64-unknown-linux-gnu
+2026-12-28T18:24:31.7100895Z info: latest update on 2026-12-24 for version 1.101.0 (4fe83d837 2026-12-22)
+2026-12-28T18:24:31.7315910Z info: removing previous version of component rustfmt
+2026-12-28T18:24:31.7334361Z info: removing previous version of component clippy
+2026-12-28T18:24:31.7348067Z info: removing previous version of component cargo
+2026-12-28T18:24:31.7392642Z info: removing previous version of component rust-std
+2026-12-28T18:24:31.7512619Z info: removing previous version of component rustc
+2026-12-28T18:24:31.7559764Z info: downloading 6 components
+2026-12-28T18:24:42.1372410Z 
+2026-12-28T18:24:42.1441677Z   stable-x86_64-unknown-linux-gnu updated - rustc 1.101.0 (4fe83d837 2026-12-22) (from rustc 1.100.1 (20ddd0171 2026-11-25))
+2026-12-28T18:24:42.1442735Z 
+2026-12-28T18:24:42.1764124Z ##[end-action id=__dtolnay_rust-toolchain.__run_4;outcome=success;conclusion=success;duration_ms=10950]
+2026-12-28T18:24:42.1774047Z ##[start-action display=rustup default stable;id=__dtolnay_rust-toolchain.__run_5]
+2026-12-28T18:24:42.1796832Z ##[group]Run rustup default "$toolchain" --force-non-host
+2026-12-28T18:24:42.1797296Z [36;1mrustup default "$toolchain" --force-non-host[0m
+2026-12-28T18:24:42.1833915Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-28T18:24:42.1834288Z env:
+2026-12-28T18:24:42.1834711Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T18:24:42.1835015Z   toolchain: stable
+2026-12-28T18:24:42.1835237Z ##[endgroup]
+2026-12-28T18:24:42.1944870Z info: using existing install for stable-x86_64-unknown-linux-gnu
+2026-12-28T18:24:42.1951934Z info: default toolchain set to stable-x86_64-unknown-linux-gnu
+2026-12-28T18:24:42.1952324Z 
+2026-12-28T18:24:42.2016106Z   stable-x86_64-unknown-linux-gnu unchanged - rustc 1.101.0 (4fe83d837 2026-12-22)
+2026-12-28T18:24:42.2016566Z 
+2026-12-28T18:24:42.2035798Z ##[end-action id=__dtolnay_rust-toolchain.__run_5;outcome=success;conclusion=success;duration_ms=26]
+2026-12-28T18:24:42.2040318Z ##[start-action display=Create cachekey;id=__dtolnay_rust-toolchain.rustc-version]
+2026-12-28T18:24:42.2061334Z ##[group]Run DATE=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-date: \(20[0-9][0-9]\)-\([01][0-9]\)-\([0-3][0-9]\)$/\1\2\3/p')
+2026-12-28T18:24:42.2062279Z [36;1mDATE=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-date: \(20[0-9][0-9]\)-\([01][0-9]\)-\([0-3][0-9]\)$/\1\2\3/p')[0m
+2026-12-28T18:24:42.2062981Z [36;1mHASH=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-hash: //p')[0m
+2026-12-28T18:24:42.2063516Z [36;1mecho "cachekey=$(echo $DATE$HASH | head -c12)" >> $GITHUB_OUTPUT[0m
+2026-12-28T18:24:42.2099811Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-28T18:24:42.2100187Z env:
+2026-12-28T18:24:42.2100402Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T18:24:42.2100684Z   toolchain: stable
+2026-12-28T18:24:42.2100913Z ##[endgroup]
+2026-12-28T18:24:42.2451497Z ##[end-action id=__dtolnay_rust-toolchain.rustc-version;outcome=success;conclusion=success;duration_ms=41]
+2026-12-28T18:24:42.2454407Z ##[start-action display=Disable incremental compilation;id=__dtolnay_rust-toolchain.__run_6]
+2026-12-28T18:24:42.2476093Z ##[group]Run if [ -z "${CARGO_INCREMENTAL+set}" ]; then
+2026-12-28T18:24:42.2476517Z [36;1mif [ -z "${CARGO_INCREMENTAL+set}" ]; then[0m
+2026-12-28T18:24:42.2476901Z [36;1m  echo CARGO_INCREMENTAL=0 >> $GITHUB_ENV[0m
+2026-12-28T18:24:42.2477375Z [36;1mfi[0m
+2026-12-28T18:24:42.2513704Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-28T18:24:42.2514082Z env:
+2026-12-28T18:24:42.2514302Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T18:24:42.2514584Z ##[endgroup]
+2026-12-28T18:24:42.2584689Z ##[end-action id=__dtolnay_rust-toolchain.__run_6;outcome=success;conclusion=success;duration_ms=12]
+2026-12-28T18:24:42.2587247Z ##[start-action display=Enable colors in Cargo output;id=__dtolnay_rust-toolchain.__run_7]
+2026-12-28T18:24:42.2608023Z ##[group]Run if [ -z "${CARGO_TERM_COLOR+set}" ]; then
+2026-12-28T18:24:42.2608429Z [36;1mif [ -z "${CARGO_TERM_COLOR+set}" ]; then[0m
+2026-12-28T18:24:42.2608784Z [36;1m  echo CARGO_TERM_COLOR=always >> $GITHUB_ENV[0m
+2026-12-28T18:24:42.2609098Z [36;1mfi[0m
+2026-12-28T18:24:42.2644541Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-28T18:24:42.2644912Z env:
+2026-12-28T18:24:42.2645148Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T18:24:42.2645434Z   CARGO_INCREMENTAL: 0
+2026-12-28T18:24:42.2645659Z ##[endgroup]
+2026-12-28T18:24:42.2713993Z ##[end-action id=__dtolnay_rust-toolchain.__run_7;outcome=success;conclusion=success;duration_ms=12]
+2026-12-28T18:24:42.2718242Z ##[start-action display=Enable Cargo sparse registry;id=__dtolnay_rust-toolchain.__run_8]
+2026-12-28T18:24:42.2740680Z ##[group]Run # implemented in 1.66, stabilized in 1.68, made default in 1.70
+2026-12-28T18:24:42.2741235Z [36;1m# implemented in 1.66, stabilized in 1.68, made default in 1.70[0m
+2026-12-28T18:24:42.2741969Z [36;1mif [ -z "${CARGO_REGISTRIES_CRATES_IO_PROTOCOL+set}" -o -f "/home/runner/work/_temp"/.implicit_cargo_registries_crates_io_protocol ]; then[0m
+2026-12-28T18:24:42.2742732Z [36;1m  if rustc +"$toolchain" --version --verbose | grep -q '^release: 1\.6[89]\.'; then[0m
+2026-12-28T18:24:42.2743343Z [36;1m    touch "/home/runner/work/_temp"/.implicit_cargo_registries_crates_io_protocol || true[0m
+2026-12-28T18:24:42.2744075Z [36;1m    echo CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse >> $GITHUB_ENV[0m
+2026-12-28T18:24:42.2744648Z [36;1m  elif rustc +"$toolchain" --version --verbose | grep -q '^release: 1\.6[67]\.'; then[0m
+2026-12-28T18:24:42.2745287Z [36;1m    touch "/home/runner/work/_temp"/.implicit_cargo_registries_crates_io_protocol || true[0m
+2026-12-28T18:24:42.2745831Z [36;1m    echo CARGO_REGISTRIES_CRATES_IO_PROTOCOL=git >> $GITHUB_ENV[0m
+2026-12-28T18:24:42.2746194Z [36;1m  fi[0m
+2026-12-28T18:24:42.2746402Z [36;1mfi[0m
+2026-12-28T18:24:42.2781769Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-28T18:24:42.2782145Z env:
+2026-12-28T18:24:42.2782368Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T18:24:42.2782640Z   CARGO_INCREMENTAL: 0
+2026-12-28T18:24:42.2782872Z   CARGO_TERM_COLOR: always
+2026-12-28T18:24:42.2783106Z   toolchain: stable
+2026-12-28T18:24:42.2783327Z ##[endgroup]
+2026-12-28T18:24:42.3083019Z ##[end-action id=__dtolnay_rust-toolchain.__run_8;outcome=success;conclusion=success;duration_ms=36]
+2026-12-28T18:24:42.3087513Z ##[start-action display=Work around spurious network errors in curl 8.0;id=__dtolnay_rust-toolchain.__run_9]
+2026-12-28T18:24:42.3109335Z ##[group]Run # https://rust-lang.zulipchat.com/#narrow/stream/246057-t-cargo/topic/timeout.20investigation
+2026-12-28T18:24:42.3110359Z [36;1m# https://rust-lang.zulipchat.com/#narrow/stream/246057-t-cargo/topic/timeout.20investigation[0m
+2026-12-28T18:24:42.3111013Z [36;1mif rustc +"$toolchain" --version --verbose | grep -q '^release: 1\.7[01]\.'; then[0m
+2026-12-28T18:24:42.3111507Z [36;1m  echo CARGO_HTTP_MULTIPLEXING=false >> $GITHUB_ENV[0m
+2026-12-28T18:24:42.3111836Z [36;1mfi[0m
+2026-12-28T18:24:42.3147350Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-28T18:24:42.3147717Z env:
+2026-12-28T18:24:42.3147952Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T18:24:42.3148228Z   CARGO_INCREMENTAL: 0
+2026-12-28T18:24:42.3148463Z   CARGO_TERM_COLOR: always
+2026-12-28T18:24:42.3148711Z   toolchain: stable
+2026-12-28T18:24:42.3148923Z ##[endgroup]
+2026-12-28T18:24:42.3337535Z ##[end-action id=__dtolnay_rust-toolchain.__run_9;outcome=success;conclusion=success;duration_ms=24]
+2026-12-28T18:24:42.3343194Z ##[start-action display=rustc +stable --version --verbose;id=__dtolnay_rust-toolchain.__run_10]
+2026-12-28T18:24:42.3363571Z ##[group]Run rustc +"$toolchain" --version --verbose
+2026-12-28T18:24:42.3363977Z [36;1mrustc +"$toolchain" --version --verbose[0m
+2026-12-28T18:24:42.3399827Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-28T18:24:42.3400196Z env:
+2026-12-28T18:24:42.3400416Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T18:24:42.3400686Z   CARGO_INCREMENTAL: 0
+2026-12-28T18:24:42.3400924Z   CARGO_TERM_COLOR: always
+2026-12-28T18:24:42.3401173Z   toolchain: stable
+2026-12-28T18:24:42.3401390Z ##[endgroup]
+2026-12-28T18:24:42.3564439Z rustc 1.101.0 (4fe83d837 2026-12-22)
+2026-12-28T18:24:42.3565126Z binary: rustc
+2026-12-28T18:24:42.3565857Z commit-hash: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25
+2026-12-28T18:24:42.3566465Z commit-date: 2026-12-22
+2026-12-28T18:24:42.3566795Z host: x86_64-unknown-linux-gnu
+2026-12-28T18:24:42.3567068Z release: 1.101.0
+2026-12-28T18:24:42.3567356Z LLVM version: 23.1.8
+2026-12-28T18:24:42.3583097Z ##[end-action id=__dtolnay_rust-toolchain.__run_10;outcome=success;conclusion=success;duration_ms=23]
+2026-12-28T18:24:42.3733184Z ##[group]Run Swatinem/rust-cache@v2
+2026-12-28T18:24:42.3733515Z with:
+2026-12-28T18:24:42.3733727Z   workspaces: rust
+2026-12-28T18:24:42.3733959Z   prefix-key: v0-rust
+2026-12-28T18:24:42.3734196Z   add-job-id-key: true
+2026-12-28T18:24:42.3734452Z   add-rust-environment-hash-key: true
+2026-12-28T18:24:42.3734743Z   cache-targets: true
+2026-12-28T18:24:42.3734976Z   cache-all-crates: false
+2026-12-28T18:24:42.3735228Z   cache-workspace-crates: false
+2026-12-28T18:24:42.3735487Z   save-if: true
+2026-12-28T18:24:42.3735707Z   cache-provider: github
+2026-12-28T18:24:42.3735941Z   cache-bin: true
+2026-12-28T18:24:42.3736157Z   lookup-only: false
+2026-12-28T18:24:42.3736396Z   cmd-format: {0}
+2026-12-28T18:24:42.3736603Z env:
+2026-12-28T18:24:42.3736808Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T18:24:42.3737072Z   CARGO_INCREMENTAL: 0
+2026-12-28T18:24:42.3737305Z   CARGO_TERM_COLOR: always
+2026-12-28T18:24:42.3737587Z ##[endgroup]
+2026-12-28T18:24:42.6281995Z ##[group]Cache Configuration
+2026-12-28T18:24:42.6290561Z Cache Provider:
+2026-12-28T18:24:42.6300336Z     github
+2026-12-28T18:24:42.6301218Z Workspaces:
+2026-12-28T18:24:42.6302379Z     /home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/rust
+2026-12-28T18:24:42.6303557Z Cache Paths:
+2026-12-28T18:24:42.6305940Z     /home/runner/.cargo/bin
+2026-12-28T18:24:42.6306831Z     /home/runner/.cargo/.crates.toml
+2026-12-28T18:24:42.6307684Z     /home/runner/.cargo/.crates2.json
+2026-12-28T18:24:42.6308468Z     /home/runner/.cargo/registry
+2026-12-28T18:24:42.6309203Z     /home/runner/.cargo/git
+2026-12-28T18:24:42.6310373Z     /home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/rust/target
+2026-12-28T18:24:42.6311328Z Restore Key:
+2026-12-28T18:24:42.6312131Z     v0-rust-rust-omr-wasm-check-Linux-x64-15d7adf4
+2026-12-28T18:24:42.6312915Z Cache Key:
+2026-12-28T18:24:42.6313692Z     v0-rust-rust-omr-wasm-check-Linux-x64-15d7adf4-0dbf6277
+2026-12-28T18:24:42.6314502Z .. Prefix:
+2026-12-28T18:24:42.6315190Z   - v0-rust-rust-omr-wasm-check-Linux-x64
+2026-12-28T18:24:42.6315985Z .. Environment considered:
+2026-12-28T18:24:42.6316688Z   - Rust Versions:
+2026-12-28T18:24:42.6317615Z     - 1.101.0 x86_64-unknown-linux-gnu 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25
+2026-12-28T18:24:42.6318538Z   - CARGO_HOME
+2026-12-28T18:24:42.6319131Z   - CARGO_INCREMENTAL
+2026-12-28T18:24:42.6320107Z   - CARGO_TERM_COLOR
+2026-12-28T18:24:42.6320789Z .. Lockfiles considered:
+2026-12-28T18:24:42.6322302Z   - /home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/rust/crates/omr-core/Cargo.toml
+2026-12-28T18:24:42.6324112Z   - /home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/rust/crates/omr-wasm/Cargo.toml
+2026-12-28T18:24:42.6325469Z ##[endgroup]
+2026-12-28T18:24:42.6326265Z 
+2026-12-28T18:24:42.6326765Z ... Restoring cache ...
+2026-12-28T18:24:42.8122226Z No cache found.
+2026-12-28T18:24:42.8217708Z ##[group]Run curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+2026-12-28T18:24:42.8218384Z [36;1mcurl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh[0m
+2026-12-28T18:24:42.8255867Z shell: /usr/bin/bash -e {0}
+2026-12-28T18:24:42.8256147Z env:
+2026-12-28T18:24:42.8256373Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T18:24:42.8256657Z   CARGO_INCREMENTAL: 0
+2026-12-28T18:24:42.8256899Z   CARGO_TERM_COLOR: always
+2026-12-28T18:24:42.8257153Z   CACHE_ON_FAILURE: false
+2026-12-28T18:24:42.8257395Z ##[endgroup]
+2026-12-28T18:24:42.9844730Z info: downloading wasm-pack
+2026-12-28T18:24:43.3681682Z info: successfully installed wasm-pack to `/home/runner/.cargo/bin/wasm-pack`
+2026-12-28T18:24:43.3746229Z ##[group]Run cargo test --workspace
+2026-12-28T18:24:43.3746590Z [36;1mcargo test --workspace[0m
+2026-12-28T18:24:43.3783305Z shell: /usr/bin/bash -e {0}
+2026-12-28T18:24:43.3783588Z env:
+2026-12-28T18:24:43.3783800Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T18:24:43.3784068Z   CARGO_INCREMENTAL: 0
+2026-12-28T18:24:43.3784294Z   CARGO_TERM_COLOR: always
+2026-12-28T18:24:43.3784527Z   CACHE_ON_FAILURE: false
+2026-12-28T18:24:43.3784753Z ##[endgroup]
+2026-12-28T18:24:43.4149317Z [1m[92m    Updating[0m crates.io index
+2026-12-28T18:24:43.6844023Z [1m[92m     Locking[0m 35 packages to highest compatible versions
+2026-12-28T18:24:43.6866305Z [1m[92m      Adding[0m png v0.17.16 [1m[33m(available: v0.18.1)[0m
+2026-12-28T18:24:43.6967289Z [1m[92m Downloading[0m crates ...
+2026-12-28T18:24:43.8368768Z [1m[92m  Downloaded[0m adler2 v2.0.1
+2026-12-28T18:24:43.8610322Z [1m[92m  Downloaded[0m cfg-if v1.0.5
+2026-12-28T18:24:43.8630914Z [1m[92m  Downloaded[0m bitflags v1.3.2
+2026-12-28T18:24:43.8707438Z [1m[92m  Downloaded[0m wasm-bindgen-macro v0.2.131
+2026-12-28T18:24:43.8725454Z [1m[92m  Downloaded[0m adler32furious v0.1.2
+2026-12-28T18:24:43.8740161Z [1m[92m  Downloaded[0m bumpalo v3.20.4
+2026-12-28T18:24:43.8773632Z [1m[92m  Downloaded[0m futures-core v0.3.34
+2026-12-28T18:24:43.8869328Z [1m[92m  Downloaded[0m futures-task v0.3.34
+2026-12-28T18:24:43.8904364Z [1m[92m  Downloaded[0m wasm-bindgen-shared v0.2.131
+2026-12-28T18:24:43.9026846Z [1m[92m  Downloaded[0m rustversion v1.0.23
+2026-12-28T18:24:43.9057319Z [1m[92m  Downloaded[0m serde-wasm-bindgen v0.6.5
+2026-12-28T18:24:43.9076338Z [1m[92m  Downloaded[0m simd-adler32 v0.3.10
+2026-12-28T18:24:43.9095525Z [1m[92m  Downloaded[0m fdeflate v0.3.7
+2026-12-28T18:24:43.9112259Z [1m[92m  Downloaded[0m slab v0.4.12
+2026-12-28T18:24:43.9125306Z [1m[92m  Downloaded[0m pin-project-lite v0.2.19
+2026-12-28T18:24:43.9190628Z [1m[92m  Downloaded[0m quote v1.0.47
+2026-12-28T18:24:43.9218631Z [1m[92m  Downloaded[0m proc-macro2 v1.0.113
+2026-12-28T18:24:43.9250556Z [1m[92m  Downloaded[0m crc32fast v1.5.6
+2026-12-28T18:24:43.9273972Z [1m[92m  Downloaded[0m unicode-ident v1.0.27
+2026-12-28T18:24:43.9308143Z [1m[92m  Downloaded[0m serde_core v1.0.230
+2026-12-28T18:24:43.9338242Z [1m[92m  Downloaded[0m miniz_oxide v0.8.9
+2026-12-28T18:24:43.9361689Z [1m[92m  Downloaded[0m serde_derive v1.0.230
+2026-12-28T18:24:43.9396035Z [1m[92m  Downloaded[0m miniz_oxide v0.9.1
+2026-12-28T18:24:43.9419123Z [1m[92m  Downloaded[0m wasm-bindgen v0.2.131
+2026-12-28T18:24:43.9447647Z [1m[92m  Downloaded[0m serde v1.0.230
+2026-12-28T18:24:43.9480048Z [1m[92m  Downloaded[0m flate2 v1.2.0
+2026-12-28T18:24:43.9532368Z [1m[92m  Downloaded[0m js-sys v0.3.108
+2026-12-28T18:24:43.9567401Z [1m[92m  Downloaded[0m png v0.17.16
+2026-12-28T18:24:43.9602994Z [1m[92m  Downloaded[0m sirocco v0.4.3
+2026-12-28T18:24:43.9637221Z [1m[92m  Downloaded[0m wasm-bindgen-macro-support v0.2.131
+2026-12-28T18:24:43.9661490Z [1m[92m  Downloaded[0m futures-util v0.3.34
+2026-12-28T18:24:43.9785455Z [1m[92m  Downloaded[0m zlib-rs v0.6.10
+2026-12-28T18:24:43.9837176Z [1m[92m  Downloaded[0m syn v3.0.12
+2026-12-28T18:24:43.9941333Z [1m[92m  Downloaded[0m jpeg-decoder v0.3.2
+2026-12-28T18:24:44.0199904Z [1m[92m   Compiling[0m proc-macro2 v1.0.113
+2026-12-28T18:24:44.0201257Z [1m[92m   Compiling[0m unicode-ident v1.0.27
+2026-12-28T18:24:44.0241686Z [1m[92m   Compiling[0m quote v1.0.47
+2026-12-28T18:24:44.0272702Z [1m[92m   Compiling[0m cfg-if v1.0.5
+2026-12-28T18:24:44.0475990Z [1m[92m   Compiling[0m wasm-bindgen-shared v0.2.131
+2026-12-28T18:24:44.1040969Z [1m[92m   Compiling[0m simd-adler32 v0.3.10
+2026-12-28T18:24:44.2163539Z [1m[92m   Compiling[0m adler2 v2.0.1
+2026-12-28T18:24:44.2212561Z [1m[92m   Compiling[0m rustversion v1.0.23
+2026-12-28T18:24:44.2754038Z [1m[92m   Compiling[0m serde_core v1.0.230
+2026-12-28T18:24:44.2795587Z [1m[92m   Compiling[0m crc32fast v1.5.6
+2026-12-28T18:24:44.4261540Z [1m[92m   Compiling[0m serde v1.0.230
+2026-12-28T18:24:44.5991986Z [1m[92m   Compiling[0m miniz_oxide v0.9.1
+2026-12-28T18:24:45.1161201Z [1m[92m   Compiling[0m syn v3.0.12
+2026-12-28T18:24:45.3348611Z [1m[92m   Compiling[0m bumpalo v3.20.4
+2026-12-28T18:24:45.3511368Z [1m[92m   Compiling[0m wasm-bindgen v0.2.131
+2026-12-28T18:24:45.4771239Z [1m[92m   Compiling[0m flate2 v1.2.0
+2026-12-28T18:24:45.5343227Z [1m[92m   Compiling[0m miniz_oxide v0.8.9
+2026-12-28T18:24:45.9019710Z [1m[92m   Compiling[0m fdeflate v0.3.7
+2026-12-28T18:24:46.2334548Z [1m[92m   Compiling[0m bitflags v1.3.2
+2026-12-28T18:24:46.2651369Z [1m[92m   Compiling[0m png v0.17.16
+2026-12-28T18:24:46.3240507Z [1m[92m   Compiling[0m futures-task v0.3.34
+2026-12-28T18:24:46.4168724Z [1m[92m   Compiling[0m pin-project-lite v0.2.19
+2026-12-28T18:24:46.4573583Z [1m[92m   Compiling[0m slab v0.4.12
+2026-12-28T18:24:46.5671131Z [1m[92m   Compiling[0m jpeg-decoder v0.3.2
+2026-12-28T18:24:46.9339894Z [1m[92m   Compiling[0m futures-core v0.3.34
+2026-12-28T18:24:47.0220956Z [1m[92m   Compiling[0m futures-util v0.3.34
+2026-12-28T18:24:48.1665662Z [1m[92m   Compiling[0m wasm-bindgen-macro-support v0.2.131
+2026-12-28T18:24:48.9035400Z [1m[92m   Compiling[0m serde_derive v1.0.230
+2026-12-28T18:24:50.8671792Z [1m[92m   Compiling[0m omr-core v2.5.1 (/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/rust/crates/omr-core)
+2026-12-28T18:24:51.9592953Z [1m[92m   Compiling[0m wasm-bindgen-macro v0.2.131
+2026-12-28T18:24:53.5308340Z [1m[92m   Compiling[0m js-sys v0.3.108
+2026-12-28T18:24:59.4680986Z [1m[92m   Compiling[0m serde-wasm-bindgen v0.6.5
+2026-12-28T18:24:59.9131384Z [1m[92m   Compiling[0m omr-wasm v2.5.1 (/home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR/rust/crates/omr-wasm)
+2026-12-28T18:25:00.5256064Z [1m[92m    Finished[0m `test` profile [unoptimized + debuginfo] target(s) in 17.13s
+2026-12-28T18:25:00.5366573Z [1m[92m     Running[0m unittests src/lib.rs (target/debug/build/omr-core/3ae68167f72204c7/out/omr_core-3ae68167f72204c7)
+2026-12-28T18:25:00.5379551Z 
+2026-12-28T18:25:00.5379757Z running 28 tests
+2026-12-28T18:25:00.5396093Z test dots::tests::assigns_single_and_double_dots_to_noteheads ... ok
+2026-12-28T18:25:00.5397273Z test dots::tests::assigns_augmentation_dot_to_rest ... ok
+2026-12-28T18:25:00.5398408Z test geometry::tests::pitch_mapping_matches_treble_bass_alto ... ok
+2026-12-28T18:25:00.5410822Z test geometry::tests::staff_line_removal_clears_thin_staff_rows_only ... ok
+2026-12-28T18:25:00.5412150Z test dots::tests::rejects_collinear_thin_horizontal_stub_as_dot ... ok
+2026-12-28T18:25:00.5417796Z test noteheads::tests::extract_beams_keeps_straight_beam_and_rejects_curved_slur ... ok
+2026-12-28T18:25:00.5451342Z test noteheads::tests::ledger_line_prepass_accepts_ledger_and_rejects_slur_apex ... ok
+2026-12-28T18:25:00.5454158Z test barlines::tests::detects_single_repeat_and_final_barlines_while_ignoring_stems ... FAILED
+2026-12-28T18:25:00.5467558Z test header::tests::detects_bass_clef_and_flat_key ... ok
+2026-12-28T18:25:00.5501199Z test header::tests::detects_alto_clef_and_two_sharps_and_cut_time_c ... ok
+2026-12-28T18:25:00.5502976Z test preprocess::tests::js_round_matches_v8_positive_tie_breaking ... ok
+2026-12-28T18:25:00.5504371Z test preprocess::tests::rejects_empty_and_oversized_buffers ... ok
+2026-12-28T18:25:00.5505626Z test preprocess::tests::rejects_oversized_png_ihdr_dimensions ... ok
+2026-12-28T18:25:00.5506693Z test preprocess::tests::rejects_unsupported_format ... ok
+2026-12-28T18:25:00.6070439Z test preprocess::tests::triggers_sauvola_on_uneven_quadrant_lighting ... ok
+2026-12-28T18:25:00.6071769Z test rests::tests::detects_quarter_and_eighth_rests ... ok
+2026-12-28T18:25:00.6100288Z test rests::tests::distinguishes_whole_and_half_rests_in_space_2 ... ok
+2026-12-28T18:25:00.6130137Z test rests::tests::masks_horizontal_beam_so_it_is_not_misread_as_rest ... ok
+2026-12-28T18:25:00.6131608Z test session::tests::lru_evicts_oldest_when_exceeding_max_8 ... ok
+2026-12-28T18:25:00.6189976Z test staves::tests::detects_bracket_accolade ... ok
+2026-12-28T18:25:00.6250263Z test staves::tests::detects_single_and_grand_staff_systems ... FAILED
+2026-12-28T18:25:00.6274111Z test stems_beams::tests::beamed_eighth_pair_detects_beam_and_syncs_stems ... ok
+2026-12-28T18:25:00.6328912Z test stems_beams::tests::mixed_eighth_and_sixteenth_beam_group_preserves_per_note_levels ... ok
+2026-12-28T18:25:00.6360221Z test stems_beams::tests::stacked_two_voice_column_splits_up_and_down_stems_and_voices ... ok
+2026-12-28T18:25:00.6556894Z test preprocess::tests::estimates_and_corrects_skew_on_tilted_staff_lines ... ok
+2026-12-28T18:25:00.6777014Z test noteheads::tests::stacked_hollow_third_chord_suppresses_inter_note_phantoms ... ok
+2026-12-28T18:25:00.7687961Z test tests::pipeline_runs_steps_2_to_6_on_engraved_png ... ok
+2026-12-28T18:25:01.4596124Z test preprocess::tests::downscales_wide_images_to_1600_width ... ok
+2026-12-28T18:25:01.4596482Z 
+2026-12-28T18:25:01.4596608Z failures:
+2026-12-28T18:25:01.4596734Z 
+2026-12-28T18:25:01.4597141Z ---- barlines::tests::detects_single_repeat_and_final_barlines_while_ignoring_stems stdout ----
+2026-12-28T18:25:01.4597547Z 
+2026-12-28T18:25:01.4598893Z thread 'barlines::tests::detects_single_repeat_and_final_barlines_while_ignoring_stems' (3296) panicked at crates/omr-core/src/barlines.rs:737:9:
+2026-12-28T18:25:01.4600310Z assertion `left == right` failed
+2026-12-28T18:25:01.4600751Z   left: Double
+2026-12-28T18:25:01.4601107Z  right: RepeatStart
+2026-12-28T18:25:01.4601868Z note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+2026-12-28T18:25:01.4602393Z 
+2026-12-28T18:25:01.4602863Z ---- staves::tests::detects_single_and_grand_staff_systems stdout ----
+2026-12-28T18:25:01.4603350Z 
+2026-12-28T18:25:01.4603932Z thread 'staves::tests::detects_single_and_grand_staff_systems' (3319) panicked at crates/omr-core/src/staves.rs:509:9:
+2026-12-28T18:25:01.4604530Z assertion `left == right` failed
+2026-12-28T18:25:01.4604816Z   left: Some(Single)
+2026-12-28T18:25:01.4605054Z  right: Some(GrandStaff)
+2026-12-28T18:25:01.4605205Z 
+2026-12-28T18:25:01.4605211Z 
+2026-12-28T18:25:01.4605307Z failures:
+2026-12-28T18:25:01.4605715Z     barlines::tests::detects_single_repeat_and_final_barlines_while_ignoring_stems
+2026-12-28T18:25:01.4606228Z     staves::tests::detects_single_and_grand_staff_systems
+2026-12-28T18:25:01.4606470Z 
+2026-12-28T18:25:01.4606845Z test result: FAILED. 26 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.92s
+2026-12-28T18:25:01.4607209Z 
+2026-12-28T18:25:01.4641149Z [1m[91merror[0m: test failed, to rerun pass `-p omr-core --lib`
+2026-12-28T18:25:01.4686277Z ##[error]Process completed with exit code 101.
+2026-12-28T18:25:01.4842818Z Post job cleanup.
+2026-12-28T18:25:01.5705728Z [command]/usr/bin/git version
+2026-12-28T18:25:01.5749362Z git version 2.56.1
+2026-12-28T18:25:01.5793305Z Temporarily overriding HOME='/home/runner/work/_temp/9f96a91d-9333-4e6a-995d-aa6af8af4920' before making global git config changes
+2026-12-28T18:25:01.5795180Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-28T18:25:01.5799146Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/ScoreBridge-OMR/ScoreBridge-OMR
+2026-12-28T18:25:01.5835226Z Removing SSH command configuration
+2026-12-28T18:25:01.5842540Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-28T18:25:01.5881403Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-28T18:25:01.6191359Z Removing HTTP extra header
+2026-12-28T18:25:01.6193355Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-28T18:25:01.6240963Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-28T18:25:01.6553407Z Removing includeIf entries pointing to credentials config files
+2026-12-28T18:25:01.6560819Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-28T18:25:01.6636950Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-28T18:25:01.7137580Z Cleaning up orphan processes

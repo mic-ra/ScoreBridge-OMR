@@ -1,0 +1,11 @@
+﻿2026-12-28T16:00:36.9012516Z ##[group]Run curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+2026-12-28T16:00:36.9013028Z [36;1mcurl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh[0m
+2026-12-28T16:00:36.9046126Z shell: /usr/bin/bash -e {0}
+2026-12-28T16:00:36.9046338Z env:
+2026-12-28T16:00:36.9046505Z   CARGO_HOME: /home/runner/.cargo
+2026-12-28T16:00:36.9046721Z   CARGO_INCREMENTAL: 0
+2026-12-28T16:00:36.9046904Z   CARGO_TERM_COLOR: always
+2026-12-28T16:00:36.9047095Z   CACHE_ON_FAILURE: false
+2026-12-28T16:00:36.9047290Z ##[endgroup]
+2026-12-28T16:00:37.1625720Z info: downloading wasm-pack
+2026-12-28T16:00:37.4578403Z info: successfully installed wasm-pack to `/home/runner/.cargo/bin/wasm-pack`
