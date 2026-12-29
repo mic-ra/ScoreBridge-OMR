@@ -87,5 +87,10 @@ jobs:
             libayatana-appindicator3-dev \
             libssl-dev
 
+      - name: Verify version consistency & stage Tauri OCR resources
+        run: |
+          node scripts/check-version-sync.mjs
+          node scripts/prepare-tauri-resources.mjs
+
       - name: Check & test Tauri v2 app shell (src-tauri)
         run: cargo test --manifest-path src-tauri/Cargo.toml

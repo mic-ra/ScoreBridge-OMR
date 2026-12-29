@@ -31,8 +31,18 @@
     "active": true,
     "targets": "all",
     "icon": [
-      "../electron-resources/icon.png",
-      "../electron-resources/icon.ico"
-    ]
+      "icons/icon.png",
+      "icons/icon.ico"
+    ],
+    "resources": [
+      "resources/tessdata/*"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["English", "German"],
+        "displayLanguageSelector": true
+      }
+    }
   }
 }

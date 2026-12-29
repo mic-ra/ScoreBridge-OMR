@@ -145,5 +145,5 @@ Do **not** migrate prematurely. Only execute a phase when measurable thresholds 
 4. [x] **Increment 4:** Port Steps 7–9 (`noteheads`, `ledgerLines`, `beamSpans`, `stems`/`beams`, `dots`, `rests`) + parity check.
 5. [x] **Increment 5:** Port Steps 10–14 (`arcs`, `accidentals`, `lyric-bands`) + `classicalOmr.ts`, worker execution & runtime wiring *(CI green! Legacy TS CV modules remain as fallback only for environments without a built `pkg-omr-wasm/` until Phase 2 Tauri links `omr-core` natively)*.
 6. [x] **Increment 6:** Add `src/services/desktopBridge.ts` & scaffold `src-tauri/` shell (`paths`, `config`, splash, `--check`) *(CI green!)*.
-7. [x] **Increment 7:** Port MuseScore launcher, GitHub updater & connect native `omr-core` + offline OCR in Tauri *(implemented; pending CI check)*.
-8. [ ] **Increment 8:** Switch Windows CI packaging to Tauri (`Setup` + `Portable` + `.sha256`), verify cutover, remove Electron artifacts & sync docs.
+7. [x] **Increment 7:** Port MuseScore launcher, GitHub updater & connect native `omr-core` + offline OCR in Tauri *(CI green!)*.
+8. [x] **Increment 8:** Switch Windows CI packaging to Tauri (`Setup` + `Portable` + `.sha256`), verify cutover, remove Electron artifacts & sync docs *(implemented; pending CI check)*.

@@ -31,7 +31,9 @@ pub fn run_check_report(paths: &AppPaths, version: &str) -> Value {
     let tess_deu = has_traineddata(tess_dir, "deu");
     let tess_eng = has_traineddata(tess_dir, "eng");
     let dist_index = find_dist_index(&paths.app_dir);
-    let dist_ready = dist_index.is_some();
+    // In release Tauri binaries, `frontendDist` is compiled directly into the executable.
+    let dist_embedded = !cfg!(debug_assertions);
+    let dist_ready = dist_index.is_some() || dist_embedded;
     let runtime_config_ready = paths
         .runtime_config_path
         .parent()
@@ -53,6 +55,7 @@ pub fn run_check_report(paths: &AppPaths, version: &str) -> Value {
         "uiLanguage": cfg.ui_language,
         "musescorePath": cfg.musescore_path,
         "distReady": dist_ready,
+        "distEmbedded": dist_embedded,
         "tessdata": {
             "dir": tess_dir.display().to_string(),
             "deu": tess_deu,

@@ -4,28 +4,28 @@ ScoreBridge OMR is designed for **strictly local, offline processing**. No sheet
 
 ## Desktop Architecture & Isolation
 
-- **Isolated Electron Window:** Runs with `contextIsolation: true`, `nodeIntegration: false`, and `sandbox: true`.
-- **Localhost-Only Backend:** In desktop mode, the embedded server binds strictly to `127.0.0.1` on an ephemeral free port (`--port=0`), validates `Host` and `Origin` headers, and shuts down automatically when the window closes.
-- **Strict External Link Allowlist:** The Electron main process blocks navigation away from `127.0.0.1` and only opens allowlisted `https://github.com/...` / `githubusercontent.com` links externally.
+- **Minimal Tauri v2 Capabilities & Strict CSP:** Runs with minimal window permissions (`core:default`, `core:window:default`, `core:window:allow-close`), strict CSP (`'wasm-unsafe-eval'`, `worker-src 'self' blob:`, `object-src 'none'`, `frame-ancestors 'none'`), and single-instance locking.
+- **No Local HTTP Server in Desktop Mode:** All desktop operations run over Tauri IPC (`window.__TAURI_INTERNALS__.invoke`) and a read-only `tessdata://` protocol allowlisted strictly to `deu` and `eng` language files (blocking symlinks and path traversal).
+- **Strict External Link Allowlist:** Only allowlisted `https://github.com/...` / `githubusercontent.com` links can be opened externally.
 
 ## Safe MuseScore Export & Launch
 
-- MusicXML output is checked before writing (`<= 20 MB`, rejects `<!ENTITY` and internal `<!DOCTYPE ... [` declarations).
-- Exports are written safely into the local `exports/` folder inside the app data directory.
-- MuseScore is launched directly via `shell: false` (no command-line shell interpolation).
+- MusicXML output is validated before writing (`<= 20 MB`, rejects `<!ENTITY` and internal `<!DOCTYPE ... [` declarations, requires `<score-partwise`/`<score-timewise`).
+- Exports are written atomically into the local `exports/` folder inside the app data directory.
+- MuseScore executable paths must pass strict allowlist checks (absolute path, no symlinks, no `Downloads`/`Temp`/`tmp` segments, no shell metacharacters) and MuseScore is launched directly via `Command::new` without a shell.
 
 ## Packaging & CI Hardening
 
-- GitHub Actions runs `npm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund`.
-- `scripts/prepare-electron-app.mjs` generates `manifest.sha256` covering staged runtime files, verified during `--check`.
-- Every built `.exe` ships with a matching `.exe.sha256` checksum file.
+- GitHub Actions runs cross-manifest version verification (`scripts/check-version-sync.mjs`), pins actions (`checkout`, `setup-node`, `upload-artifact`) to commit SHAs, disables `persist-credentials`, and uses least-privilege `contents: read` permissions.
+- Staged portable builds pass `ScoreBridgeOMR.exe --check` before archiving.
+- Every built artifact (`.exe` / `.zip`) ships with a verified `.sha256` checksum file.
 
 ## External Applications & Bundled Components
 
 - **MuseScore (optional, user-installed):** Used solely when you click **In MuseScore öffnen** in Step 15.
-- **GitHub Releases API (optional):** Contacted solely for version checks against `mic-ra/ScoreBridge-OMR` (startup switch defaults to On and can be turned off completely).
-- **No Poppler / Audiveris / System Browser:** External PDF renderers, external OMR suites, and system browsers (Edge/Chrome) are **not** used.
-- **Bundled Runtime Libraries:** Electron, Node.js/Express, `pdfjs-dist` (PDF rasterization), `tesseract.js` + `@tesseract.js-data/deu` + `@tesseract.js-data/eng` (offline OCR), `pngjs`, `jpeg-js`, React, Tailwind CSS, and Lucide Icons.
+- **GitHub Releases API (optional):** Contacted solely for version checks against `mic-ra/ScoreBridge-OMR` via `reqwest` (`rustls-tls`, 8-second timeout; startup switch defaults to On and can be turned off completely).
+- **No Poppler / Audiveris / Electron / System Browser:** External PDF renderers, external OMR suites, and bundled Chromium/Electron runtimes are **not** used.
+- **Bundled / Native Runtime Components:** Rust + Tauri v2 (`omr-core`), OS WebView2, `pdfjs-dist` (PDF rasterization), `tesseract.js` + `@tesseract.js-data/deu` + `@tesseract.js-data/eng` (offline OCR), React, Tailwind CSS, and Lucide Icons.
 
 ## AI Disclaimer
 

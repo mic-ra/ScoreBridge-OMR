@@ -7,19 +7,19 @@ Current community builds are **not code-signed** with a commercial certificate. 
 1. First verify the file checksum against its `.sha256` file (see **[[Installation]]**).
 2. Click **More info → Run anyway** only if the SHA-256 hash matches the release artifact.
 
-## Portable EXE Settings Are Not Saved Next to the `.exe`
+## Portable Settings Are Not Saved Next to `ScoreBridgeOMR.exe`
 
-If you placed `ScoreBridgeOMR-Portable-v2.5.1-x64.exe` in a write-protected folder (for example `C:\Program Files`), ScoreBridge OMR automatically falls back to storing `ScoreBridgeOMR-data` inside `%LOCALAPPDATA%\ScoreBridgeOMR\data`. Move the `.exe` to a writable folder (Desktop, Downloads, or USB drive) if you want portable side-by-side storage.
+If you extracted `ScoreBridgeOMR-Portable-v2.5.1-x64.zip` into a write-protected folder (for example `C:\Program Files`), ScoreBridge OMR automatically falls back to storing data inside `%LOCALAPPDATA%\ScoreBridgeOMR\data`. Move the extracted folder to a writable location (Desktop, Downloads, or USB drive) and keep the `.portable` marker file beside `ScoreBridgeOMR.exe` for side-by-side storage in `data/`.
 
-## Portable Startup Banner Appears Before the Main Window
+## Startup Splash Screen Preview
 
-When launching the portable executable, Windows first shows the static `portable-splash.bmp` banner (with an empty progress bar track) while unpacking the bundled files into a temporary directory, followed by the Electron splash window while the local `127.0.0.1` engine starts. Developers can inspect the Electron splash window directly by launching with `--splash-preview` (`Esc` closes it).
+Developers can inspect the Tauri startup splash window directly by launching with `--splash-preview` (or `SCOREBRIDGE_SPLASH_HOLD=1`).
 
 ## "In MuseScore öffnen" Cannot Find MuseScore
 
 1. Open **Settings** in the top-right corner of the breadcrumb bar.
 2. Check whether MuseScore was auto-detected.
-3. If installed in a custom directory, paste the full path to `MuseScore4.exe` (or `MuseScore3.exe`) into the **MuseScore path** field and save.
+3. If installed in a custom directory, paste the full path to `MuseScore4.exe` (or `MuseScore3.exe`) into the **MuseScore path** field and save. Note that executable paths inside `Downloads`, `Temp`, or `tmp` and symlinks are blocked for security.
 
 You can always export `.musicxml` directly in Step 15 and open it manually in MuseScore.
 
@@ -41,10 +41,10 @@ Double-click the vertical drag separator on the left edge of the right step pane
 
 ## Running the Desktop Runtime Self-Check (`--check`)
 
-When running from source or troubleshooting a staged bundle:
+When troubleshooting a packaged or locally built Tauri executable:
 
-```bash
-SCOREBRIDGE_APP_DIR=dist-electron-app SCOREBRIDGE_TESSDATA_DIR=dist-electron-app/tessdata node dist-electron-app/scorebridge-desktop.mjs --check
+```powershell
+.\ScoreBridgeOMR.exe --check
 ```
 
-A healthy staged bundle returns `"ok": true`, `"distReady": true`, `"deu": true`, `"eng": true`, and `"integrity": { "ok": true }`.
+A healthy portable build returns `"ok": true`, `"mode": "tauri-check"`, `"isPortable": true`, `"distReady": true`, `"runtimeConfigReady": true`, `"deu": true`, and `"eng": true`.
