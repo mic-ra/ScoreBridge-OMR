@@ -77,6 +77,7 @@ export const LanguageFlagDropdown: React.FC<LanguageFlagDropdownProps> = ({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={ariaLabel}
+        title={ariaLabel}
         onClick={() => setOpen((prev) => !prev)}
         className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/40 cursor-pointer"
       >
@@ -107,6 +108,7 @@ export const LanguageFlagDropdown: React.FC<LanguageFlagDropdownProps> = ({
                 type="button"
                 role="option"
                 aria-selected={active}
+                title={opt.label}
                 onClick={() => {
                   onChange(opt.id);
                   setOpen(false);

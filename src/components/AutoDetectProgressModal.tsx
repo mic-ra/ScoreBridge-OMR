@@ -221,6 +221,7 @@ export const AutoDetectProgressModal: React.FC<AutoDetectProgressModalProps> = (
               type="button"
               disabled={state.isCancelling}
               onClick={onCancel}
+              title={state.isCancelling ? wt.autoDetectCancelling : wt.autoDetectCancel}
               className="px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-50 text-slate-800 cursor-pointer disabled:cursor-not-allowed"
             >
               {state.isCancelling ? wt.autoDetectCancelling : wt.autoDetectCancel}
@@ -231,6 +232,7 @@ export const AutoDetectProgressModal: React.FC<AutoDetectProgressModalProps> = (
                 <button
                   type="button"
                   onClick={() => onOpenLastStep(targetStepToOpen)}
+                  title={wt.autoDetectOpenLastStep(targetStepToOpen)}
                   className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-blue-700 hover:bg-blue-800 text-white cursor-pointer"
                 >
                   {wt.autoDetectOpenLastStep(targetStepToOpen)}
@@ -239,6 +241,7 @@ export const AutoDetectProgressModal: React.FC<AutoDetectProgressModalProps> = (
               <button
                 type="button"
                 onClick={onClose}
+                title={wt.autoDetectClose}
                 className="px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 cursor-pointer"
               >
                 {wt.autoDetectClose}

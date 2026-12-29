@@ -1,10 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ZoomIn,
   ZoomOut,
   RotateCcw,
-  Maximize,
-  Minimize,
   Maximize2,
   MoveHorizontal,
   MoveVertical,
@@ -12,7 +10,6 @@ import {
   Redo2,
   Hand,
   MousePointer2,
-  PanelRightClose,
   PanelRightOpen,
   Plus,
   Eraser,
@@ -282,8 +279,7 @@ interface GuidedOverlayCanvasProps {
     nav?: LyricCellNav
   ) => boolean;
   onCancelEditLyricCell?: () => void;
-  isFullscreen?: boolean;
-  onToggleFullscreen?: () => void;
+  fitCommand?: { mode: CanvasZoomMode; seq: number } | null;
   isFullscreenPanelOpen?: boolean;
   onToggleFullscreenPanel?: () => void;
 }
@@ -691,8 +687,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
   onStartEditLyricCell,
   onCommitEditLyricCell,
   onCancelEditLyricCell,
-  isFullscreen: controlledFullscreen,
-  onToggleFullscreen: onControlledToggleFullscreen,
+  fitCommand = null,
   isFullscreenPanelOpen = true,
   onToggleFullscreenPanel,
 }) => {
@@ -710,9 +705,6 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
   const [zoomMode, setZoomMode] = useState<CanvasZoomMode>('fit-width');
   const [customZoom, setCustomZoom] = useState(1);
   const [overlayOpacity, setOverlayOpacity] = useState(0.92);
-  const [internalFullscreen, setInternalFullscreen] = useState(false);
-  const isFullscreenControlled = controlledFullscreen !== undefined && onControlledToggleFullscreen !== undefined;
-  const isFullscreen = isFullscreenControlled ? controlledFullscreen : internalFullscreen;
   const [drag, setDrag] = useState<DragTarget | null>(null);
   const [hoverPt, setHoverPt] = useState<{ x: number; y: number } | null>(null);
   const [hoveredNoteheadId, setHoveredNoteheadId] = useState<string | null>(null);
@@ -1022,46 +1014,9 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
   }, [activeStep]);
 
   useEffect(() => {
-    if (isFullscreenControlled) return;
-    const onFsChange = () => {
-      if (!document.fullscreenElement) {
-        setInternalFullscreen((prev) => (prev ? false : prev));
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && internalFullscreen) {
-        setInternalFullscreen(false);
-        if (document.fullscreenElement) {
-          document.exitFullscreen().catch(() => {});
-        }
-      }
-    };
-    document.addEventListener('fullscreenchange', onFsChange);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('fullscreenchange', onFsChange);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [isFullscreenControlled, internalFullscreen]);
-
-  const toggleFullscreen = () => {
-    if (isFullscreenControlled) {
-      onControlledToggleFullscreen();
-      return;
-    }
-    if (internalFullscreen) {
-      setInternalFullscreen(false);
-      if (document.fullscreenElement) {
-        document.exitFullscreen().catch(() => {});
-      }
-    } else {
-      setInternalFullscreen(true);
-      const el = containerRef.current;
-      if (el && el.requestFullscreen) {
-        el.requestFullscreen().catch(() => {});
-      }
-    }
-  };
+    if (!fitCommand) return;
+    setZoomMode(fitCommand.mode);
+  }, [fitCommand]);
 
   useEffect(() => {
     const el = viewportRef.current;
@@ -1117,12 +1072,35 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
   }, [toolMode]);
 
   const pendingZoomCenterRef = useRef<{ x: number; y: number } | null>(null);
-  useEffect(() => {
-    const target = pendingZoomCenterRef.current;
-    if (!target) return;
+  const pendingZoomAnchorRef = useRef<{
+    imgX: number;
+    imgY: number;
+    vpOffsetX: number;
+    vpOffsetY: number;
+  } | null>(null);
+  const activeTouchPointersRef = useRef<Map<number, { clientX: number; clientY: number }>>(new Map());
+  const pinchSessionRef = useRef<{
+    initialDistance: number;
+    initialZoom: number;
+    prevMidX: number;
+    prevMidY: number;
+  } | null>(null);
+
+  useLayoutEffect(() => {
     const vp = viewportRef.current;
     const box = canvasBoxRef.current;
     if (!vp || !box) return;
+    const anchor = pendingZoomAnchorRef.current;
+    if (anchor) {
+      pendingZoomAnchorRef.current = null;
+      const px = box.offsetLeft + anchor.imgX * clampedZoom;
+      const py = box.offsetTop + anchor.imgY * clampedZoom;
+      vp.scrollLeft = Math.max(0, px - anchor.vpOffsetX);
+      vp.scrollTop = Math.max(0, py - anchor.vpOffsetY);
+      return;
+    }
+    const target = pendingZoomCenterRef.current;
+    if (!target) return;
     pendingZoomCenterRef.current = null;
     const px = box.offsetLeft + target.x * clampedZoom;
     const py = box.offsetTop + target.y * clampedZoom;
@@ -1166,7 +1144,22 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
-      adjustZoomBy(e.deltaY < 0 ? 1.12 : 1 / 1.12, clampedZoomRef.current);
+      const box = canvasBoxRef.current;
+      const curZoom = Math.max(0.01, clampedZoomRef.current);
+      if (box) {
+        const boxRect = box.getBoundingClientRect();
+        const vpRect = vp.getBoundingClientRect();
+        pendingZoomAnchorRef.current = {
+          imgX: (e.clientX - boxRect.left) / curZoom,
+          imgY: (e.clientY - boxRect.top) / curZoom,
+          vpOffsetX: e.clientX - vpRect.left,
+          vpOffsetY: e.clientY - vpRect.top,
+        };
+      }
+      const absDelta = Math.abs(e.deltaY);
+      const factor =
+        absDelta < 40 ? Math.exp(-e.deltaY * 0.008) : e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      adjustZoomBy(factor, curZoom);
     };
     vp.addEventListener('wheel', onWheel, { passive: false });
     return () => vp.removeEventListener('wheel', onWheel);
@@ -1192,7 +1185,92 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
     return () => window.removeEventListener('keydown', onZoomKeyDown);
   }, []);
 
+  const handleViewportPointerDownCapture = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'touch') return;
+    activeTouchPointersRef.current.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
+    if (activeTouchPointersRef.current.size === 2) {
+      const pts = Array.from(activeTouchPointersRef.current.values());
+      const dist = Math.hypot(pts[1].clientX - pts[0].clientX, pts[1].clientY - pts[0].clientY);
+      const midX = (pts[0].clientX + pts[1].clientX) / 2;
+      const midY = (pts[0].clientY + pts[1].clientY) / 2;
+      pinchSessionRef.current = {
+        initialDistance: Math.max(8, dist),
+        initialZoom: clampedZoomRef.current,
+        prevMidX: midX,
+        prevMidY: midY,
+      };
+      suppressNextClickRef.current = true;
+      for (const pid of activeTouchPointersRef.current.keys()) {
+        if (svgRef.current?.hasPointerCapture(pid)) {
+          svgRef.current.releasePointerCapture(pid);
+        }
+        if (viewportRef.current?.hasPointerCapture(pid)) {
+          viewportRef.current.releasePointerCapture(pid);
+        }
+      }
+      setDrag(null);
+      setPanDrag(null);
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+
+  const handleViewportPointerMoveCapture = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'touch' || !activeTouchPointersRef.current.has(e.pointerId)) return;
+    activeTouchPointersRef.current.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
+    const sessionPinch = pinchSessionRef.current;
+    if (activeTouchPointersRef.current.size >= 2 && sessionPinch) {
+      e.preventDefault();
+      e.stopPropagation();
+      const pts = Array.from(activeTouchPointersRef.current.values());
+      const dist = Math.max(
+        8,
+        Math.hypot(pts[1].clientX - pts[0].clientX, pts[1].clientY - pts[0].clientY)
+      );
+      const midX = (pts[0].clientX + pts[1].clientX) / 2;
+      const midY = (pts[0].clientY + pts[1].clientY) / 2;
+      const ratio = dist / sessionPinch.initialDistance;
+      const nextZoom = Math.max(
+        0.15,
+        Math.min(4.0, Number((sessionPinch.initialZoom * ratio).toFixed(3)))
+      );
+      const vp = viewportRef.current;
+      const box = canvasBoxRef.current;
+      if (vp && box) {
+        const curZoom = Math.max(0.01, clampedZoomRef.current);
+        const boxRect = box.getBoundingClientRect();
+        const vpRect = vp.getBoundingClientRect();
+        const imgX = (sessionPinch.prevMidX - boxRect.left) / curZoom;
+        const imgY = (sessionPinch.prevMidY - boxRect.top) / curZoom;
+        const vpOffsetX = midX - vpRect.left;
+        const vpOffsetY = midY - vpRect.top;
+        pendingZoomAnchorRef.current = { imgX, imgY, vpOffsetX, vpOffsetY };
+        if (nextZoom === curZoom) {
+          vp.scrollLeft = Math.max(0, vp.scrollLeft - (midX - sessionPinch.prevMidX));
+          vp.scrollTop = Math.max(0, vp.scrollTop - (midY - sessionPinch.prevMidY));
+          pendingZoomAnchorRef.current = null;
+        }
+      }
+      sessionPinch.prevMidX = midX;
+      sessionPinch.prevMidY = midY;
+      setZoomMode('custom');
+      setCustomZoom(nextZoom);
+    }
+  };
+
+  const handleViewportPointerEndCapture = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'touch') return;
+    activeTouchPointersRef.current.delete(e.pointerId);
+    if (pinchSessionRef.current !== null) {
+      if (activeTouchPointersRef.current.size < 2) {
+        pinchSessionRef.current = null;
+      }
+      e.stopPropagation();
+    }
+  };
+
   const handleViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pinchSessionRef.current) return;
     const isMiddlePan = e.button === 1;
     if (toolMode !== 'pan' && !isMiddlePan) return;
     const vp = viewportRef.current;
@@ -1210,7 +1288,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
   };
 
   const handleViewportPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!panDrag) return;
+    if (!panDrag || pinchSessionRef.current) return;
     const vp = viewportRef.current;
     if (!vp) return;
     const dx = e.clientX - panDrag.startClientX;
@@ -2897,14 +2975,10 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
   return (
     <div
       ref={containerRef}
-      className={
-        isFullscreen && !isFullscreenControlled
-          ? 'fixed inset-0 z-50 bg-white flex flex-col overflow-hidden'
-          : 'flex-1 min-h-0 h-full bg-white flex flex-col overflow-hidden'
-      }
+      className="flex-1 min-h-0 h-full bg-white flex flex-col overflow-hidden"
     >
       {/* Canvas Toolbar */}
-      <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+      <div className="min-h-12 px-4 py-2 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
         <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-600">
           <span className="font-medium text-slate-800 whitespace-nowrap">
             {uiLanguage === 'de' ? 'Überlagerungs-Editor' : 'Overlay Editor'}
@@ -3124,7 +3198,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
             </button>
           </div>
 
-          <label className="flex items-center gap-1.5 text-xs text-slate-600 whitespace-nowrap">
+          <label className="flex items-center gap-1.5 text-xs text-slate-600 whitespace-nowrap" title={wt.opacity}>
             <span>{wt.opacity}</span>
             <input
               type="range"
@@ -3132,6 +3206,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
               max={1}
               step={0.05}
               value={overlayOpacity}
+              title={wt.opacity}
               onChange={(e) => setOverlayOpacity(Number(e.target.value))}
               className="w-16 accent-blue-700"
             />
@@ -3264,11 +3339,11 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
               title={
                 activeStep <= 6 || activeStep === 9 || activeStep === 12
                   ? uiLanguage === 'de'
-                    ? 'Auswählen & Verschieben'
-                    : 'Select & Move'
+                    ? 'Auswählen & Verschieben (V)'
+                    : 'Select & Move (V)'
                   : uiLanguage === 'de'
-                    ? 'Auswählen'
-                    : 'Select'
+                    ? 'Auswählen (V)'
+                    : 'Select (V)'
               }
               aria-label={
                 activeStep <= 6 || activeStep === 9 || activeStep === 12
@@ -3292,7 +3367,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                 type="button"
                 onClick={() => onChangeToolMode('add')}
                 aria-pressed={toolMode === 'add'}
-                title={
+                title={`${
                   uiLanguage === 'de'
                     ? activeStep === 1
                       ? 'Zeile zeichnen'
@@ -3368,7 +3443,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                                                         ? 'Place chord symbol'
                                                         : 'Add note'
                                               : 'Apply accidental on click'
-                }
+                } (+)`}
                 aria-label={wt.inputModeAria}
                 className={`p-1 rounded cursor-pointer transition-colors ${
                   toolMode === 'add'
@@ -3384,7 +3459,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                 type="button"
                 onClick={() => onChangeToolMode('erase')}
                 aria-pressed={toolMode === 'erase'}
-                title={
+                title={`${
                   uiLanguage === 'de'
                     ? isEditingHarmonyBands
                       ? 'Lösch-Werkzeug (Klick auf Akkord-Suchbereich entfernt ihn)'
@@ -3416,7 +3491,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                                 : activeStep === 11
                                   ? 'Eraser tool (click a notehead to remove accidental)'
                                   : 'Eraser tool (click element to delete)'
-                }
+                } (D)`}
                 aria-label={wt.eraserToolAria}
                 className={`p-1 rounded cursor-pointer transition-colors ${
                   toolMode === 'erase'
@@ -3451,8 +3526,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
               onClick={onDeleteSelected}
               title={
                 selectedDeleteCount > 1
-                  ? `${deleteSelectedLabel} (${selectedDeleteCount})`
-                  : deleteSelectedLabel
+                  ? `${deleteSelectedLabel} (${selectedDeleteCount}) (${uiLanguage === 'de' ? 'Entf / Rücktaste' : 'Del / Backspace'})`
+                  : `${deleteSelectedLabel} (${uiLanguage === 'de' ? 'Entf / Rücktaste' : 'Del / Backspace'})`
               }
               aria-label={
                 selectedDeleteCount > 1
@@ -3465,45 +3540,17 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
             </button>
           )}
 
-          {/* Fullscreen Toggle Icon */}
-          <button
-            type="button"
-            onClick={toggleFullscreen}
-            aria-pressed={isFullscreen}
-            title={isFullscreen ? wt.exitFullscreenTitle : wt.enterFullscreenTitle}
-            aria-label={isFullscreen ? wt.exitFullscreenAria : wt.enterFullscreenAria}
-            className={`p-1.5 border rounded-md cursor-pointer transition-colors ${
-              isFullscreen
-                ? 'bg-blue-700 text-white border-blue-700'
-                : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-            }`}
-          >
-            {isFullscreen ? (
-              <Minimize className="w-3.5 h-3.5" aria-hidden="true" />
-            ) : (
-              <Maximize className="w-3.5 h-3.5" aria-hidden="true" />
-            )}
-          </button>
-
-          {/* Collapsible Step Panel Toggle (normal & fullscreen) */}
-          {onToggleFullscreenPanel && (
+          {/* Expand Step Panel Toggle (shown ONLY when panel is collapsed) */}
+          {onToggleFullscreenPanel && !isFullscreenPanelOpen && (
             <button
               type="button"
               onClick={onToggleFullscreenPanel}
-              aria-pressed={isFullscreenPanelOpen}
-              title={isFullscreenPanelOpen ? wt.collapsePanel : wt.expandPanel}
-              aria-label={isFullscreenPanelOpen ? wt.collapsePanel : wt.expandPanel}
-              className={`p-1.5 border rounded-md cursor-pointer transition-colors ${
-                isFullscreenPanelOpen
-                  ? 'bg-blue-700 text-white border-blue-700'
-                  : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
+              aria-pressed={false}
+              title={wt.expandPanel}
+              aria-label={wt.expandPanel}
+              className="p-1.5 border rounded-md cursor-pointer transition-colors bg-white border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100"
             >
-              {isFullscreenPanelOpen ? (
-                <PanelRightClose className="w-3.5 h-3.5" aria-hidden="true" />
-              ) : (
-                <PanelRightOpen className="w-3.5 h-3.5" aria-hidden="true" />
-              )}
+              <PanelRightOpen className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           )}
         </div>
@@ -3512,11 +3559,15 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
       {/* Scrollable Sheet + SVG Overlay Viewport */}
       <div
         ref={viewportRef}
+        onPointerDownCapture={handleViewportPointerDownCapture}
+        onPointerMoveCapture={handleViewportPointerMoveCapture}
+        onPointerUpCapture={handleViewportPointerEndCapture}
+        onPointerCancelCapture={handleViewportPointerEndCapture}
         onPointerDown={handleViewportPointerDown}
         onPointerMove={handleViewportPointerMove}
         onPointerUp={handleViewportPointerUp}
         onPointerCancel={handleViewportPointerUp}
-        className={`flex-1 min-h-0 overflow-auto bg-slate-100 p-3 ${
+        className={`relative flex-1 min-h-0 overflow-auto bg-slate-100 p-3 ${
           panDrag
             ? 'cursor-grabbing select-none'
             : toolMode === 'pan'

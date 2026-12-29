@@ -5,6 +5,7 @@ import {
   Download,
   ExternalLink,
   Globe,
+  Keyboard,
   RefreshCw,
   Settings,
   X,
@@ -32,6 +33,7 @@ import {
   updateDesktopSettings,
 } from './services/desktopBridge.ts';
 import { OmrScannerView } from './components/OmrScannerView.tsx';
+import { ShortcutCheatsheetModal } from './components/ShortcutCheatsheetModal.tsx';
 
 const FALLBACK_APP_VERSION =
   (import.meta.env.VITE_APP_VERSION || '3.0.0').replace(/^v/i, '');
@@ -39,6 +41,7 @@ const STORAGE_AUTO_CHECK_UPDATES_KEY = 'scorebridge_auto_check_updates_v1';
 
 export default function App() {
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
+  const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
   const settingsRef = useRef<HTMLDivElement | null>(null);
 
   const [uiLanguage, setUiLanguage] = useState<UiLanguage>(() => {
@@ -272,6 +275,7 @@ export default function App() {
         aria-haspopup="menu"
         aria-expanded={settingsMenuOpen}
         aria-label={t.settings}
+        title={t.settingsTitle}
         className={`h-8 px-3 text-xs font-medium rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
           settingsMenuOpen
             ? 'bg-slate-100 border-slate-300 text-slate-900'
@@ -298,6 +302,7 @@ export default function App() {
               onClick={() => setSettingsMenuOpen(false)}
               className="p-0.5 text-slate-400 hover:text-slate-700 cursor-pointer"
               aria-label={t.closeMenuAria}
+              title={t.closeMenuAria}
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -352,6 +357,7 @@ export default function App() {
                 type="button"
                 disabled={isSavingDesktopSettings}
                 onClick={handleSaveMuseScorePath}
+                title={t.musescorePathLabel}
                 className="px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-900 hover:bg-slate-800 disabled:bg-slate-400 text-white whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {isSavingDesktopSettings
@@ -366,6 +372,24 @@ export default function App() {
                 {desktopSettingsError}
               </p>
             )}
+          </div>
+
+          <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-slate-700 flex items-center gap-1.5">
+              <Keyboard className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+              {t.shortcutsSectionTitle}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setSettingsMenuOpen(false);
+                setShortcutsModalOpen(true);
+              }}
+              title={t.shortcutsOpenTitle}
+              className="px-2.5 py-1.5 text-[11px] font-medium rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {t.shortcutsOpenButton}
+            </button>
           </div>
 
           <div className="pt-3 border-t border-slate-100 space-y-2.5">
@@ -395,6 +419,7 @@ export default function App() {
                 role="switch"
                 aria-checked={autoCheckUpdates}
                 aria-labelledby="auto-update-switch-label"
+                title={t.updatesAutoLabel}
                 onClick={() => void handleToggleAutoCheckUpdates()}
                 className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
                   autoCheckUpdates
@@ -425,6 +450,7 @@ export default function App() {
                 type="button"
                 disabled={isCheckingUpdates}
                 onClick={() => void handleCheckForUpdates()}
+                title={t.updatesCheckButton}
                 className="px-2.5 py-1.5 text-[11px] font-medium rounded-lg bg-blue-700 hover:bg-blue-800 disabled:bg-blue-400 text-white inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <RefreshCw
@@ -597,6 +623,7 @@ export default function App() {
             onClick={() => setUpdateBannerDismissed(true)}
             className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
             aria-label={t.updatesDismissAria}
+            title={t.updatesDismissAria}
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -610,6 +637,11 @@ export default function App() {
         <main className="flex-1 min-h-0 flex flex-col w-full overflow-hidden">
           <OmrScannerView headerEndSlot={settingsControl} topBanner={updateBanner} />
         </main>
+        <ShortcutCheatsheetModal
+          isOpen={shortcutsModalOpen}
+          onClose={() => setShortcutsModalOpen(false)}
+          language={uiLanguage}
+        />
       </div>
     </UiLanguageProvider>
   );

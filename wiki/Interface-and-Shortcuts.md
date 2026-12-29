@@ -4,13 +4,13 @@ ScoreBridge OMR uses a **full-viewport layout** so the scanned sheet music gets 
 
 ## Layout Overview
 
-- **Top Breadcrumb Bar:** Spans the full window width with Steps `1` through `15` (auto-scrolls to keep the active step visible) and the **Settings** button docked on the right.
-- **Overlay Canvas (Center/Left):** Takes all remaining width and height beside the right panel. In Step 15 it is replaced by the full-size confirmed score preview.
+- **Top Breadcrumb Bar:** Spans the full window width with Steps `1` through `15` (auto-scrolls to keep the active step visible), with the **Fullscreen** toggle (`Shift+F`) directly to the left of the **Settings** button (which also includes the **Shortcut cheatsheet** dialog) docked on the right.
+- **Overlay Canvas (Center/Left):** Takes all remaining width and height beside the right panel. In Step 15 it is replaced by the full-size confirmed score preview. Supports **pinch-to-zoom** via trackpad gestures or 2-finger touchscreen pinch.
 - **Right Step Panel (`<aside>`):** Docked flush to the right edge at full height below the breadcrumb bar. Shows controls for the active step (scroll lists expand dynamically to use available vertical space) plus the **Auto-detection target bar** pinned above **`← Back` / `Next →`** at the bottom.
   - **Drag-to-Resize:** Drag the vertical separator on the left edge of the right panel to resize it smoothly between **`280 px`** and **`760 px`** (capped at `65%` of window width).
   - **Reset Width:** Double-click the separator (or press `Home` while it is focused) to reset to the default **`360 px`**.
   - **Persistence:** Your preferred width is saved locally in `localStorage` (`scorebridge_side_panel_width_v1`).
-  - **Collapse:** Toggle the panel open or closed via the header button when you want maximum canvas width.
+  - **Collapse / Expand:** Collapse the panel using the close control in its header for maximum canvas width; when collapsed, the **Expand step panel** button appears in the canvas/score toolbar to reopen it.
 
 ## 5-Color Overlay Convention
 
@@ -26,31 +26,43 @@ Every editor step follows the same five colors for fast visual scanning:
 
 ## Overlay Canvas Toolbar
 
-- **Undo / Redo:** Reverts or reapplies edits in the current workflow state.
+- **Undo (`Ctrl+Z`) / Redo (`Ctrl+Y` / `Ctrl+Shift+Z`):** Reverts or reapplies edits in the current workflow state.
 - **Opacity slider:** Adjusts overlay visibility against the original scan.
-- **Zoom controls:** Fit full page, fit width, fit height, zoom in (`Ctrl++`), zoom out (`Ctrl+-`), **Zoom area (`Ctrl+Z`)**, and reset.
+- **Zoom controls:** Fit whole page (`Ctrl+0`), Fit width (`Ctrl+1`), Fit height (`Ctrl+2`), Zoom out, Zoom in, **Zoom area (`Z`)**, Reset, plus **trackpad & touchscreen pinch-to-zoom**.
 - **Tools:**
-  - **Select / Move (`MousePointer2`):** Click to select, drag to move, `Shift`/`Ctrl` to multi-select, or hold `Shift` and drag a **marquee box**.
-  - **Add (`+`):** Places elements for the active step using the current tool settings in the right panel.
-  - **Eraser:** Click any element to remove it directly (or unlink beams / strip dots depending on step).
-  - **Pan:** Drag the viewport around when zoomed in.
-  - **Zoom area (`ScanSearch` / `Ctrl+Z`):** Drag a blue rectangle to zoom in and center that region; automatically returns to your previous tool right after zooming.
-  - **Delete (`Trash2`):** Removes all currently selected items *(separate from **Alle entfernen**, which resets the whole step)*.
-  - **Fullscreen:** Expands the workspace while keeping the top breadcrumb and toggleable right panel.
+  - **Select / Move (`V`):** Click to select, drag to move, `Shift`/`Ctrl` to multi-select, or hold `Shift` and drag a **marquee box**.
+  - **Add (`+`):** Places elements for the active step using the current tool settings in the right panel *(dedicated `+` shortcut with no double allocation)*.
+  - **Eraser (`D`):** Click any element to remove it directly (or unlink beams / strip dots depending on step).
+  - **Pan view (`M`):** Drag the viewport around when zoomed in.
+  - **Zoom area (`Z`):** Drag a blue rectangle to zoom in and center that region; automatically returns to your previous tool right after zooming.
+  - **Delete (`Delete` / `Backspace`):** Removes all currently selected items *(separate from **Remove all**, which resets the whole step)*.
+  - **Expand step panel:** Shown only when the right step panel is collapsed.
+- **Complete Tooltips:** Every interactive button across the header, canvas toolbar, step panels, modals, and confirmed score preview includes a descriptive tooltip (with its keyboard shortcut where applicable).
 
 ## Keyboard Shortcuts
 
 | Shortcut | Action |
 | :--- | :--- |
-| `Ctrl++` / `Ctrl+-` | Zoom in / Zoom out *(displayed in button tooltips)* |
-| `Ctrl+Z` | Toggle **Zoom area** box tool *(auto-restores previous tool after drag)* |
-| `Ctrl+Y` / `Ctrl+Shift+Z` | Redo edit *(Undo is available in the canvas toolbar)* |
+| `Ctrl+Z` / `Cmd+Z` | **Undo** edit *(swapped from Zoom area)* |
+| `Ctrl+Y` / `Ctrl+Shift+Z` | **Redo** edit |
+| `Z` | Toggle **Zoom area** box tool *(auto-restores previous tool after drag)* |
+| `Ctrl+0` / `Ctrl+1` / `Ctrl+2` | **Fit whole page** / **Fit width** / **Fit height** |
+| `Ctrl+←` / `Ctrl+→` | **Back** to previous step / **Next** step |
+| `Alt+←` / `Alt+→` | Select **Previous** / **Next** element |
+| `V` | **Select & move** tool |
+| `+` | **Add** tool *(dedicated single binding)* |
+| `D` | **Erase** tool |
+| `M` | **Pan view** tool |
+| `Shift+F` | Toggle **Fullscreen** *(Steps 2–15)* |
+| `#` / `B` *(Steps 11 Accidental & 13 Verify)* | Assign `#` (**sharp**) / `b` (**flat**) accidental to selected note(s) |
+| `.` / `,` *(Steps 8 Duration, 9 Dots, 10 Rests & 13 Verify)* | **Increase** / **Decrease** augmentation dots (`0` ↔ `1` ↔ `2`) on selected note(s) or rest(s) |
+| `Alt+↑` / `Alt+↓` *(contextual step adjustment)* | **Increase** / **Decrease** by step: Step 3 **Barline**: next/previous barline type · Step 4 **Clefs**: next/previous clef type · Step 5 **Key**: +/- accidentals · Step 7 **Noteheads**: pitch Up/Down · Step 8 **Duration**: increase/decrease Note value · Step 10 **Rests**: increase/decrease Rest value *(and corresponding Verify modes)* |
 | `Ctrl+A` / `Cmd+A` | Select all elements in the active step (respects voice filter in Step 13) |
-| `Delete` / `Backspace` | Delete selected element(s) |
+| `Delete` / `Backspace` | Delete selected element(s) *(ignored inside text fields, inline editors, or modals)* |
 | `Shift` + Drag | Marquee box selection (`Ctrl+Shift` adds to selection) |
 | `Alt` + Drag *(Step 3)* | Move a single barline without moving aligned accolade barlines |
 | `Enter` | Confirm inline edit (chord chips / lyric cells) |
-| `Esc` | Cancel inline edit, exit Zoom area tool, close Settings popover, or exit fullscreen |
+| `Esc` | Cancel inline edit, clear selection, close Settings popover, or exit fullscreen |
 | `-` *(Step 14 lyric cell)* | Mark syllable hyphenation and automatically jump to the next note |
 | `Ctrl+Enter` *(Step 14 verse box)* | Apply edited verse text 1:1 onto the note slots |
 | `←` / `→` *(on side-panel separator)* | Resize right panel by `16 px` (`Shift` + arrow for `32 px`) |

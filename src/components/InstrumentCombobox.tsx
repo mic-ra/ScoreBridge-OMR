@@ -244,6 +244,23 @@ export const InstrumentCombobox: React.FC<InstrumentComboboxProps> = ({
             type="button"
             tabIndex={-1}
             disabled={disabled}
+            title={
+              isAbbrMode
+                ? isOpen
+                  ? isEn
+                    ? 'Close abbreviation list'
+                    : 'Abkürzungsliste schließen'
+                  : isEn
+                    ? 'Open abbreviation list'
+                    : 'Abkürzungsliste öffnen'
+                : isOpen
+                  ? isEn
+                    ? 'Close instrument list'
+                    : 'Instrumentenliste schließen'
+                  : isEn
+                    ? 'Open instrument list'
+                    : 'Instrumentenliste öffnen'
+            }
             aria-label={
               isAbbrMode
                 ? isOpen

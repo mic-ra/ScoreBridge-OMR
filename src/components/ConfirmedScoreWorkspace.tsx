@@ -8,8 +8,6 @@ import {
   Download,
   ExternalLink,
   Loader2,
-  Maximize2,
-  Minimize2,
   PanelRightClose,
   PanelRightOpen,
   Play,
@@ -37,8 +35,6 @@ import {
 interface ConfirmedScoreWorkspaceProps {
   score: OmrScoreResult;
   onChangeScore: (nextScore: OmrScoreResult) => void;
-  isFullscreen: boolean;
-  onToggleFullscreen: () => void;
   isFullscreenPanelOpen: boolean;
   onToggleFullscreenPanel: () => void;
   sidePanelWidth?: number;
@@ -85,8 +81,6 @@ function pickDefaultNextPdfPage(
 export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = ({
   score,
   onChangeScore,
-  isFullscreen,
-  onToggleFullscreen,
   isFullscreenPanelOpen,
   onToggleFullscreenPanel,
   sidePanelWidth = DEFAULT_SIDE_PANEL_WIDTH,
@@ -411,40 +405,20 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={onToggleFullscreen}
-                title={isFullscreen ? wt.exitFullscreenTitle : wt.enterFullscreenTitle}
-                aria-label={isFullscreen ? wt.exitFullscreenAria : wt.enterFullscreenAria}
-                className="p-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 cursor-pointer transition-colors"
-              >
-                {isFullscreen ? (
-                  <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
-                ) : (
-                  <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={onToggleFullscreenPanel}
-                aria-pressed={isFullscreenPanelOpen}
-                title={isFullscreenPanelOpen ? wt.collapsePanel : wt.expandPanel}
-                aria-label={isFullscreenPanelOpen ? wt.collapsePanel : wt.expandPanel}
-                className={`p-1.5 border rounded-lg cursor-pointer transition-colors ${
-                  isFullscreenPanelOpen
-                    ? 'bg-blue-700 text-white border-blue-700'
-                    : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100'
-                }`}
-              >
-                {isFullscreenPanelOpen ? (
-                  <PanelRightClose className="w-3.5 h-3.5" aria-hidden="true" />
-                ) : (
+            {!isFullscreenPanelOpen && (
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={onToggleFullscreenPanel}
+                  aria-pressed={false}
+                  title={wt.expandPanel}
+                  aria-label={wt.expandPanel}
+                  className="p-1.5 border rounded-lg cursor-pointer transition-colors bg-white border-slate-300 text-slate-700 hover:bg-slate-100"
+                >
                   <PanelRightOpen className="w-3.5 h-3.5" aria-hidden="true" />
-                )}
-              </button>
-            </div>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Scrollable Preview Area */}
@@ -583,6 +557,7 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
                   <button
                     type="button"
                     onClick={copyMusicXml}
+                    title={wt.copyXml}
                     className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg flex items-center gap-1.5 cursor-pointer"
                   >
                     {copiedXml ? (
@@ -736,6 +711,7 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
                   type="button"
                   onClick={() => setShowExtraMetadata((prev) => !prev)}
                   aria-expanded={showExtraMetadata}
+                  title={wt.metaMoreToggle}
                   className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
                 >
                   {showExtraMetadata ? (
@@ -816,6 +792,7 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
                 <button
                   type="button"
                   onClick={togglePlayback}
+                  title={isPlaying ? wt.stop : wt.play}
                   className="flex-1 px-3 py-2 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                 >
                   {isPlaying ? (
@@ -835,6 +812,7 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
               <button
                 type="button"
                 onClick={() => setShowXmlDrawer((prev) => !prev)}
+                title={showXmlDrawer ? wt.hideXml : wt.showXml}
                 className="w-full px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 whitespace-nowrap cursor-pointer"
               >
                 {showXmlDrawer ? wt.hideXml : wt.showXml}
@@ -843,6 +821,7 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
               <button
                 type="button"
                 onClick={downloadMusicXml}
+                title={wt.exportXml}
                 className="w-full px-4 py-2 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" aria-hidden="true" />
@@ -853,6 +832,7 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
                 type="button"
                 disabled={isOpeningMuseScore}
                 onClick={openInMuseScore}
+                title={isOpeningMuseScore ? wt.openingMuseScore : wt.openInMuseScore}
                 className="w-full px-4 py-2.5 text-xs font-semibold rounded-lg bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 text-white flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed"
               >
                 {isOpeningMuseScore ? (
@@ -996,6 +976,7 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
                       disabled={pickerPage <= 1 || isNextPageLoading}
                       onClick={() => setPickerPage((p) => Math.max(1, p - 1))}
                       aria-label={wt.prevPdfPageAria}
+                      title={wt.prevPdfPageAria}
                       className="px-2 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                     >
                       ‹
@@ -1008,6 +989,7 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
                       disabled={pickerPage >= pdfPageCount || isNextPageLoading}
                       onClick={() => setPickerPage((p) => Math.min(pdfPageCount, p + 1))}
                       aria-label={wt.nextPdfPageAria}
+                      title={wt.nextPdfPageAria}
                       className="px-2 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                     >
                       ›
@@ -1065,6 +1047,7 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
                     type="button"
                     disabled={isNextPageLoading}
                     onClick={() => onConfirmNextPdfPage(pickerPage)}
+                    title={isPickerPageProcessed ? wt.openPage(pickerPage) : wt.confirmStartPage(pickerPage)}
                     className="w-full py-2.5 px-3 bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 text-white text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed"
                   >
                     {isNextPageLoading ? (
