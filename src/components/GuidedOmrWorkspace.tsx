@@ -10280,7 +10280,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                   )}
                                   {TRANSPOSE_PRESETS.map((preset) => (
                                     <option key={preset.key} value={preset.key}>
-                                      {preset.label}
+                                      {uiLanguage === 'en' ? preset.labelEn : preset.label}
                                     </option>
                                   ))}
                                 </select>

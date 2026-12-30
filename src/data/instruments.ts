@@ -1,4 +1,4 @@
-import type { InstrumentTranspose } from '../types/omr.ts';
+import type { InstrumentTranspose, UiLanguage } from '../types/omr.ts';
 
 export type InstrumentCategory =
   | 'Tasten'
@@ -119,22 +119,24 @@ export const COMMON_INSTRUMENTS: InstrumentOption[] = [
 export interface TransposePreset {
   key: string;
   label: string;
+  labelEn: string;
   shortLabel: string;
+  shortLabelEn: string;
   value?: InstrumentTranspose;
 }
 
 export const TRANSPOSE_PRESETS: TransposePreset[] = [
-  { key: 'concert', label: 'Klingend (C)', shortLabel: '' },
-  { key: 'bb', label: 'In B (−2 HT, Klar./Trp.)', shortLabel: 'in B', value: { diatonic: -1, chromatic: -2 } },
-  { key: 'a', label: 'In A (−3 HT, Klar. A / Ob. d’am.)', shortLabel: 'in A', value: { diatonic: -2, chromatic: -3 } },
-  { key: 'g', label: 'In G (−5 HT, Altflöte)', shortLabel: 'in G', value: { diatonic: -3, chromatic: -5 } },
-  { key: 'f', label: 'In F (−7 HT, Horn / Engl. H.)', shortLabel: 'in F', value: { diatonic: -4, chromatic: -7 } },
-  { key: 'eb', label: 'In Es (−9 HT, Alt-Sax.)', shortLabel: 'in Es', value: { diatonic: -5, chromatic: -9 } },
-  { key: 'bb-8vb', label: 'In B tief (−2 HT, −8va)', shortLabel: 'in B (-8va)', value: { diatonic: -1, chromatic: -2, octaveChange: -1 } },
-  { key: 'eb-8vb', label: 'In Es tief (−9 HT, −8va)', shortLabel: 'in Es (-8va)', value: { diatonic: -5, chromatic: -9, octaveChange: -1 } },
-  { key: '8vb', label: 'Oktave tiefer (−8va)', shortLabel: '-8va', value: { diatonic: 0, chromatic: 0, octaveChange: -1 } },
-  { key: '8va', label: 'Oktave höher (+8va)', shortLabel: '+8va', value: { diatonic: 0, chromatic: 0, octaveChange: 1 } },
-  { key: '15ma', label: '2 Oktaven höher (+15ma)', shortLabel: '+15ma', value: { diatonic: 0, chromatic: 0, octaveChange: 2 } },
+  { key: 'concert', label: 'Klingend (C)', labelEn: 'Concert pitch (C)', shortLabel: '', shortLabelEn: '' },
+  { key: 'bb', label: 'In B (−2 HT, Klar./Trp.)', labelEn: 'In Bb (−2 ST, Clar./Tpt.)', shortLabel: 'in B', shortLabelEn: 'in Bb', value: { diatonic: -1, chromatic: -2 } },
+  { key: 'a', label: 'In A (−3 HT, Klar. A / Ob. d’am.)', labelEn: 'In A (−3 ST, Clar. A / Ob. d’am.)', shortLabel: 'in A', shortLabelEn: 'in A', value: { diatonic: -2, chromatic: -3 } },
+  { key: 'g', label: 'In G (−5 HT, Altflöte)', labelEn: 'In G (−5 ST, Alto flute)', shortLabel: 'in G', shortLabelEn: 'in G', value: { diatonic: -3, chromatic: -5 } },
+  { key: 'f', label: 'In F (−7 HT, Horn / Engl. H.)', labelEn: 'In F (−7 ST, Horn / Engl. H.)', shortLabel: 'in F', shortLabelEn: 'in F', value: { diatonic: -4, chromatic: -7 } },
+  { key: 'eb', label: 'In Es (−9 HT, Alt-Sax.)', labelEn: 'In Eb (−9 ST, Alto sax.)', shortLabel: 'in Es', shortLabelEn: 'in Eb', value: { diatonic: -5, chromatic: -9 } },
+  { key: 'bb-8vb', label: 'In B tief (−2 HT, −8va)', labelEn: 'In Bb low (−2 ST, −8va)', shortLabel: 'in B (-8va)', shortLabelEn: 'in Bb (-8va)', value: { diatonic: -1, chromatic: -2, octaveChange: -1 } },
+  { key: 'eb-8vb', label: 'In Es tief (−9 HT, −8va)', labelEn: 'In Eb low (−9 ST, −8va)', shortLabel: 'in Es (-8va)', shortLabelEn: 'in Eb (-8va)', value: { diatonic: -5, chromatic: -9, octaveChange: -1 } },
+  { key: '8vb', label: 'Oktave tiefer (−8va)', labelEn: 'Octave lower (−8va)', shortLabel: '-8va', shortLabelEn: '-8va', value: { diatonic: 0, chromatic: 0, octaveChange: -1 } },
+  { key: '8va', label: 'Oktave höher (+8va)', labelEn: 'Octave higher (+8va)', shortLabel: '+8va', shortLabelEn: '+8va', value: { diatonic: 0, chromatic: 0, octaveChange: 1 } },
+  { key: '15ma', label: '2 Oktaven höher (+15ma)', labelEn: '2 octaves higher (+15ma)', shortLabel: '+15ma', shortLabelEn: '+15ma', value: { diatonic: 0, chromatic: 0, octaveChange: 2 } },
 ];
 
 export function normalizeInstrumentText(text: string): string {
@@ -309,7 +311,10 @@ export function parseTransposePresetKey(key: string): InstrumentTranspose | unde
   return preset?.value ? { ...preset.value } : undefined;
 }
 
-export function getTransposeLabel(t?: InstrumentTranspose | null): string | null {
+export function getTransposeLabel(
+  t?: InstrumentTranspose | null,
+  language: UiLanguage = 'de'
+): string | null {
   if (!isNonZeroTranspose(t)) return null;
   const preset = TRANSPOSE_PRESETS.find(
     (p) =>
@@ -318,9 +323,9 @@ export function getTransposeLabel(t?: InstrumentTranspose | null): string | null
       p.value.chromatic === t!.chromatic &&
       (p.value.octaveChange ?? 0) === (t!.octaveChange ?? 0)
   );
-  if (preset) return preset.shortLabel;
+  if (preset) return language === 'en' ? preset.shortLabelEn : preset.shortLabel;
   const totalSemi = t!.chromatic + (t!.octaveChange ?? 0) * 12;
-  return `${totalSemi > 0 ? '+' : ''}${totalSemi} HT`;
+  return `${totalSemi > 0 ? '+' : ''}${totalSemi} ${language === 'en' ? 'ST' : 'HT'}`;
 }
 
 /**

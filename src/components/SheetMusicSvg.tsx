@@ -94,7 +94,7 @@ export const SheetMusicSvg: React.FC<SheetMusicSvgProps> = ({
       const out: RenderStave[] = [];
       score.parts.forEach((part, partIdx) => {
         const sc = Math.max(1, part.staffCount || 1);
-        const tLabel = getTransposeLabel(part.transpose);
+        const tLabel = getTransposeLabel(part.transpose, uiLanguage);
         for (let s = 0; s < sc; s++) {
           out.push({
             key: `${part.id}-s${s + 1}`,

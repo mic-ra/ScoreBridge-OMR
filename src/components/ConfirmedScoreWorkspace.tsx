@@ -449,7 +449,7 @@ export const ConfirmedScoreWorkspace: React.FC<ConfirmedScoreWorkspaceProps> = (
                     {score.parts.map((p, idx) => {
                       const isMuted = mutedPartIds.includes(p.id);
                       const isSolo = soloPartIds.includes(p.id);
-                      const tLabel = getTransposeLabel(p.transpose);
+                      const tLabel = getTransposeLabel(p.transpose, uiLanguage);
                       const active = Math.min(tablePartIdx, score.parts!.length - 1) === idx;
                       return (
                         <div
