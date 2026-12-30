@@ -74,15 +74,23 @@ import {
 } from '../utils/lyricSyllableParser.ts';
 import {
   analyzeGuidedMeasures,
+  applyAccoladeChangeAction,
+  applySystemGroupAction,
+  applyTrackChangeAction,
+  applyTrackInstrumentAction,
   autoBeamFlaggedNotesByRules,
   buildBeamForNoteGroup,
   buildFinalScoreFromGuided,
+  buildTrackSlotEntries,
+  canApplySystemGroupAction,
   deriveNoteType,
   deriveStemDirectionFromVoices,
   detachNoteheadsFromBeams,
   findAlignedAccoladeBarlines,
   findNextArcTargetNote,
   formatPitchLabel,
+  formatStaffTrackBadge,
+  getAccoladeEditBounds,
   getArcVoices,
   getNoteheadStemX,
   getNoteheadVoice,
@@ -93,6 +101,7 @@ import {
   getSystemGeometryAtX,
   getSystemKeyFifths,
   getSystemVoiceCount,
+  getTrackEditBounds,
   clampVoicesForSystem,
   isSystemPolyphonicNotes,
   normalizeAccoladeSystems,
@@ -109,7 +118,6 @@ import {
 } from '../utils/musicXmlBuilder.ts';
 import {
   TRANSPOSE_PRESETS,
-  findInstrumentOption,
   getTransposePresetKey,
   parseTransposePresetKey,
 } from '../data/instruments.ts';
@@ -2458,6 +2466,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
       });
       const normalizedSession: GuidedOmrSessionState = {
         ...nextSession,
+        systems: normalizeAccoladeSystems(nextSession.systems),
         beams: nextSession.beams ?? [],
         rests: nextSession.rests ?? [],
         arcs: nextSession.arcs ?? [],
@@ -2564,13 +2573,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         const nextSession = await onInitializeSession();
         const normalizedSession: GuidedOmrSessionState = {
           ...nextSession,
+          systems: normalizeAccoladeSystems(nextSession.systems),
           beams: nextSession.beams ?? [],
           rests: nextSession.rests ?? [],
           arcs: nextSession.arcs ?? [],
         };
         setSession(normalizedSession);
         setInitializedSourceKey(currentSourceKey);
-        const firstSys = nextSession.systems[0]?.id ?? null;
+        const firstSys = normalizedSession.systems[0]?.id ?? null;
         clearSelectionStates();
         setSelectedSystemIds(firstSys ? [firstSys] : []);
         setAnchorSystemId(firstSys);
@@ -2999,6 +3009,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         const initSession = await onInitializeSession();
         currentSession = {
           ...initSession,
+          systems: normalizeAccoladeSystems(initSession.systems),
           beams: initSession.beams ?? [],
           rests: initSession.rests ?? [],
           arcs: initSession.arcs ?? [],
@@ -3721,7 +3732,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
       trackIndex: 1,
       staffGroupType: 'single',
     };
-    setSession((prev) => (prev ? { ...prev, systems: [...prev.systems, nextSys] } : prev));
+    setSession((prev) =>
+      prev ? { ...prev, systems: normalizeAccoladeSystems([...prev.systems, nextSys]) } : prev
+    );
     setSelectedSystemIds([nextSys.id]);
     setAnchorSystemId(nextSys.id);
   };
@@ -3742,42 +3755,36 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     if (!session || selectedSystemIds.length === 0 || isCurrentLocked) return;
     commitDiscreteMutation();
     const sel = new Set(selectedSystemIds);
-    const shouldNormalize =
-      patch.accoladeIndex !== undefined || patch.staffGroupType !== undefined;
     setSession((prev) => {
       if (!prev) return prev;
-      const mapped = prev.systems.map((s) => {
-        if (!sel.has(s.id)) return s;
-        const nextGroupType = patch.staffGroupType ?? s.staffGroupType ?? 'single';
-        return {
-          ...s,
-          accoladeIndex: patch.accoladeIndex ?? s.accoladeIndex,
-          trackIndex: patch.trackIndex ?? s.trackIndex,
-          partName: patch.partName !== undefined ? patch.partName : s.partName,
-          partAbbreviation:
-            patch.partAbbreviation !== undefined ? patch.partAbbreviation : s.partAbbreviation,
-          transpose:
-            patch.transpose === null
-              ? undefined
-              : patch.transpose !== undefined
-                ? patch.transpose
-                : s.transpose,
-          midiProgram:
-            patch.midiProgram === null
-              ? undefined
-              : patch.midiProgram !== undefined
-                ? patch.midiProgram
-                : s.midiProgram,
-          staffGroupType: nextGroupType,
-          grandStaffGroupId:
-            nextGroupType === 'single' || nextGroupType === 'system' || nextGroupType === 'bracket'
-              ? undefined
-              : s.grandStaffGroupId,
-          voiceCount: patch.voiceCount ?? s.voiceCount,
-        };
-      });
-      const nextSystems = shouldNormalize ? normalizeAccoladeSystems(mapped) : mapped;
+      let nextSystems = prev.systems;
+      const hasMetaPatch =
+        patch.partName !== undefined ||
+        patch.partAbbreviation !== undefined ||
+        patch.transpose !== undefined ||
+        patch.midiProgram !== undefined;
+
+      if (patch.accoladeIndex !== undefined) {
+        nextSystems = applyAccoladeChangeAction(nextSystems, selectedSystemIds, patch.accoladeIndex);
+      }
+      if (patch.staffGroupType !== undefined) {
+        nextSystems = applySystemGroupAction(nextSystems, selectedSystemIds, patch.staffGroupType);
+      }
+      if (patch.trackIndex !== undefined) {
+        nextSystems = applyTrackChangeAction(nextSystems, selectedSystemIds, patch.trackIndex);
+      }
+      if (hasMetaPatch) {
+        nextSystems = applyTrackInstrumentAction(nextSystems, selectedSystemIds, {
+          partName: patch.partName,
+          partAbbreviation: patch.partAbbreviation,
+          transpose: patch.transpose,
+          midiProgram: patch.midiProgram,
+        });
+      }
       if (patch.voiceCount !== undefined) {
+        nextSystems = nextSystems.map((s) =>
+          sel.has(s.id) ? { ...s, voiceCount: patch.voiceCount } : s
+        );
         const isSingle = patch.voiceCount === 1;
         const clampedNoteheads = prev.noteheads.map((nh) => {
           if (!sel.has(nh.systemId)) return nh;
@@ -3833,31 +3840,16 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
   const updateSelectedSystemsInstrumentName = (nextName: string) => {
     if (!session || selectedSystemIds.length === 0 || isCurrentLocked) return;
     commitDiscreteMutation();
-    const sel = new Set(selectedSystemIds);
-    const nextOpt = findInstrumentOption(nextName);
-    setSession((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        systems: prev.systems.map((s) => {
-          if (!sel.has(s.id)) return s;
-          if (!nextOpt) {
-            return { ...s, partName: nextName };
+    setSession((prev) =>
+      prev
+        ? {
+            ...prev,
+            systems: applyTrackInstrumentAction(prev.systems, selectedSystemIds, {
+              partName: nextName,
+            }),
           }
-          const prevAbbr = s.partAbbreviation?.trim() ?? '';
-          const prevCatalogAbbr = findInstrumentOption(s.partName)?.abbreviation ?? '';
-          const shouldSyncAbbr =
-            Boolean(nextOpt.abbreviation) && (!prevAbbr || prevAbbr === prevCatalogAbbr);
-          return {
-            ...s,
-            partName: nextName,
-            partAbbreviation: shouldSyncAbbr ? nextOpt.abbreviation : s.partAbbreviation,
-            transpose: nextOpt.transpose ? { ...nextOpt.transpose } : undefined,
-            midiProgram: nextOpt.midiProgram,
-          };
-        }),
-      };
-    });
+        : prev
+    );
   };
 
   const detectInstrumentsFromScore = async () => {
@@ -3880,7 +3872,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         throw new Error(data?.error || 'Instrumentennamen konnten nicht erkannt werden.');
       }
       commitDiscreteMutation();
-      setSession((prev) => (prev ? { ...prev, systems: data.systems! } : prev));
+      setSession((prev) =>
+        prev ? { ...prev, systems: normalizeAccoladeSystems(data.systems!) } : prev
+      );
       const count = data.detectedCount ?? 0;
       setInstrumentOcrHint(
         count === 0
@@ -3903,62 +3897,16 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
   ) => {
     const resolvedMode: 'system' | 'bracket' | 'grand-staff' =
       mode === true ? 'grand-staff' : mode === false ? 'bracket' : mode;
-    const asGrandStaff = resolvedMode === 'grand-staff';
     if (!session || selectedSystemIds.length < 2 || isCurrentLocked) return;
     commitDiscreteMutation();
-    const sel = new Set(selectedSystemIds);
-    setSession((prev) => {
-      if (!prev) return prev;
-      const selectedSorted = prev.systems
-        .filter((s) => sel.has(s.id))
-        .sort((a, b) => a.leftTopY - b.leftTopY);
-      const existingAccs = selectedSorted
-        .map((s) => s.accoladeIndex)
-        .filter((a): a is number => typeof a === 'number');
-      const targetAcc =
-        existingAccs.length > 0 ? Math.min(...existingAccs) : getNextAccoladeIndex(prev.systems);
-      const gsId = asGrandStaff ? `gs-${targetAcc}-${Date.now()}` : undefined;
-
-      // Preserve existing valid grand-staff pairs inside a broader accolade/bracket merge
-      const selectedGsCounts = new Map<string, number>();
-      if (!asGrandStaff) {
-        selectedSorted.forEach((s) => {
-          if (s.staffGroupType === 'grand-staff' && s.grandStaffGroupId) {
-            selectedGsCounts.set(
-              s.grandStaffGroupId,
-              (selectedGsCounts.get(s.grandStaffGroupId) ?? 0) + 1
-            );
+    setSession((prev) =>
+      prev
+        ? {
+            ...prev,
+            systems: applySystemGroupAction(prev.systems, selectedSystemIds, resolvedMode),
           }
-        });
-      }
-
-      const mapped = prev.systems.map((s) => {
-        if (!sel.has(s.id)) return s;
-        if (asGrandStaff) {
-          return {
-            ...s,
-            accoladeIndex: targetAcc,
-            staffGroupType: 'grand-staff' as const,
-            grandStaffGroupId: gsId,
-          };
-        }
-        const keepExistingGrand =
-          s.staffGroupType === 'grand-staff' &&
-          s.grandStaffGroupId &&
-          (selectedGsCounts.get(s.grandStaffGroupId) ?? 0) >= 2;
-        return {
-          ...s,
-          accoladeIndex: targetAcc,
-          staffGroupType: keepExistingGrand ? ('grand-staff' as const) : resolvedMode,
-          grandStaffGroupId: keepExistingGrand ? s.grandStaffGroupId : undefined,
-        };
-      });
-
-      return {
-        ...prev,
-        systems: normalizeAccoladeSystems(mapped),
-      };
-    });
+        : prev
+    );
   };
 
   const resetAllSystemGrouping = () => {
@@ -3971,13 +3919,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
       sorted.forEach((s, idx) => accById.set(s.id, idx + 1));
       return {
         ...prev,
-        systems: prev.systems.map((s) => ({
-          ...s,
-          accoladeIndex: accById.get(s.id) ?? 1,
-          trackIndex: 1,
-          staffGroupType: 'single',
-          grandStaffGroupId: undefined,
-        })),
+        systems: normalizeAccoladeSystems(
+          prev.systems.map((s) => ({
+            ...s,
+            accoladeIndex: accById.get(s.id) ?? 1,
+            staffGroupType: 'single',
+            grandStaffGroupId: undefined,
+          }))
+        ),
       };
     });
   };
@@ -6632,7 +6581,8 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     const accIdx = sys.accoladeIndex ?? (idx >= 0 ? idx + 1 : 1);
     const accCount = accoladeCountsByIndex.get(accIdx) ?? 1;
     if (accCount >= 2) {
-      return `S${sys.trackIndex ?? 1}${sys.partName ? ` · ${sys.partName}` : ''}`;
+      const badge = formatStaffTrackBadge(sys, allSystems);
+      return `${badge}${sys.partName ? ` · ${sys.partName}` : ''}`;
     }
     return sys.partName ? sys.partName : uiLanguage === 'en' ? 'Single staff' : 'Einzelzeile';
   };
@@ -7686,14 +7636,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     };
     const hasAnyActiveChordSystem = session.systems.some(isSystemChordActive);
     const hasExplicitChordToggle = session.systems.some((s) => s.chordsEnabled !== undefined);
-    const chordTrackMap = new Map<number, GuidedStaffSystem[]>();
-    for (const sys of [...session.systems].sort((a, b) => a.leftTopY - b.leftTopY)) {
-      const trackNum = sys.trackIndex ?? 1;
-      const list = chordTrackMap.get(trackNum) ?? [];
-      list.push(sys);
-      chordTrackMap.set(trackNum, list);
-    }
-    const chordTracks = Array.from(chordTrackMap.entries()).sort((a, b) => a[0] - b[0]);
+    const chordTracks = buildTrackSlotEntries(session.systems);
 
     const handleToggleChordTrack = (trackSystems: GuidedStaffSystem[], enable: boolean) => {
       if (isCurrentLocked || isHarmonyOcrLoading) return;
@@ -7899,7 +7842,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   <GroupedTrackList
                     tracks={chordTracks}
                     className="space-y-1 pr-0.5"
-                    renderRow={(trackNum, trackSystems) => {
+                    renderRow={(trackNum, trackSystems, rowIdx) => {
                       const enabledCount = trackSystems.filter(isSystemChordActive).length;
                       const allChecked = enabledCount === trackSystems.length;
                       const isMixed = enabledCount > 0 && !allChecked;
@@ -7910,11 +7853,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                             .filter((name): name is string => Boolean(name))
                         )
                       );
-                      const label = `S${trackNum}${partNames.length > 0 ? ` · ${partNames.join(' / ')}` : ''}`;
+                      const badge = trackSystems[0]
+                        ? formatStaffTrackBadge(trackSystems[0], session.systems)
+                        : `S${trackNum}`;
+                      const label = `${badge}${partNames.length > 0 ? ` · ${partNames.join(' / ')}` : ''}`;
                       const isLowerGrand = trackSystems.every((s) => lowerGrandIds.has(s.id));
                       return (
                         <label
-                          key={`chord-track-${trackNum}`}
+                          key={`chord-track-${trackNum}-${rowIdx}`}
                           className="flex items-center justify-between gap-2 px-1.5 py-1 rounded hover:bg-white cursor-pointer select-none"
                           title={
                             isMixed
@@ -9283,7 +9229,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   staffGroupType: 'single',
                 };
                 setSession((prev) =>
-                  prev ? { ...prev, systems: [...prev.systems, nextSys] } : prev
+                  prev
+                    ? { ...prev, systems: normalizeAccoladeSystems([...prev.systems, nextSys]) }
+                    : prev
                 );
                 setSelectedSystemIds([nextSys.id]);
                 setAnchorSystemId(nextSys.id);
@@ -10102,7 +10050,6 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                     )}
                     {!isCurrentLocked &&
                       (() => {
-                        const isMultiSystem = selectedSystems.length > 1;
                         const accoladeValues = selectedSystems.map(
                           (s) =>
                             s.accoladeIndex ??
@@ -10160,6 +10107,19 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                           ? null
                           : ([...distinctGroupTypes][0] ?? 'single');
 
+                        const accBounds = getAccoladeEditBounds(
+                          session.systems,
+                          selectedSystemIds
+                        );
+                        const trackBounds = getTrackEditBounds(
+                          session.systems,
+                          selectedSystemIds
+                        );
+                        const selectedTrackSet = new Set(trackValues);
+                        const sharedTrackStaffCount = session.systems.filter((s) =>
+                          selectedTrackSet.has(s.trackIndex ?? 1)
+                        ).length;
+
                         return (
                           <>
                             <div className="pt-2 border-t border-slate-200 space-y-2.5">
@@ -10167,11 +10127,18 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                 <span className="block font-semibold text-slate-800">
                                   Instrument
                                 </span>
-                                {isMultiSystem && (
-                                  <span className="text-[10px] text-slate-500">
+                                {sharedTrackStaffCount > 1 && (
+                                  <span
+                                    className="text-[10px] text-slate-500"
+                                    title={
+                                      uiLanguage === 'en'
+                                        ? 'Instrument changes automatically sync across all staves with the same track number'
+                                        : 'Instrumenten-Änderungen gelten automatisch für alle Zeilen derselben Spur'
+                                    }
+                                  >
                                     {uiLanguage === 'en'
-                                      ? `Applies to ${selectedSystems.length} staves`
-                                      : `Gilt für ${selectedSystems.length} Zeilen`}
+                                      ? `Syncs ${sharedTrackStaffCount} staves`
+                                      : `Synchron: ${sharedTrackStaffCount} Zeilen`}
                                   </span>
                                 )}
                               </div>
@@ -10348,11 +10315,11 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                     increaseTitle={
                                       uiLanguage === 'en' ? 'Increase accolade' : 'Akkolade erhöhen'
                                     }
-                                    min={1}
-                                    max={32}
+                                    min={accBounds.min}
+                                    max={accBounds.max}
                                     value={currentAccolade}
                                     isMixed={isMixedAccolade}
-                                    disabled={isCurrentLocked}
+                                    disabled={isCurrentLocked || accBounds.min === accBounds.max}
                                     onChange={(val) =>
                                       updateSelectedSystemsGrouping({ accoladeIndex: val })
                                     }
@@ -10376,8 +10343,8 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                     increaseTitle={
                                       uiLanguage === 'en' ? 'Increase track' : 'Spur erhöhen'
                                     }
-                                    min={1}
-                                    max={16}
+                                    min={trackBounds.min}
+                                    max={trackBounds.max}
                                     value={currentTrack}
                                     isMixed={isMixedTrack}
                                     disabled={isCurrentLocked}
@@ -10435,24 +10402,38 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                   ] as const
                                 ).map((opt) => {
                                   const active = sharedGroupType === opt.id;
+                                  const guard = canApplySystemGroupAction(
+                                    session.systems,
+                                    selectedSystemIds,
+                                    opt.id
+                                  );
+                                  const disabledReason =
+                                    guard.reason === 'min-two'
+                                      ? uiLanguage === 'en'
+                                        ? 'Requires at least 2 staves in the score'
+                                        : 'Benötigt mindestens 2 Notenzeilen'
+                                      : guard.reason === 'select-two'
+                                        ? uiLanguage === 'en'
+                                          ? 'Select at least 2 adjacent staves to group'
+                                          : 'Mindestens 2 benachbarte Zeilen zum Gruppieren auswählen'
+                                        : undefined;
                                   return (
                                     <button
                                       key={opt.id}
                                       type="button"
-                                      title={opt.label}
-                                      onClick={() => {
-                                        if (opt.id !== 'single' && selectedSystems.length >= 2) {
-                                          groupSelectedSystemsAsAccolade(opt.id);
-                                        } else {
-                                          updateSelectedSystemsGrouping({
-                                            staffGroupType: opt.id,
-                                          });
-                                        }
-                                      }}
-                                      className={`px-1.5 py-1 rounded text-[11px] font-medium border cursor-pointer transition-colors ${
-                                        active
-                                          ? 'bg-emerald-700 text-white border-emerald-700'
-                                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                                      disabled={!guard.enabled}
+                                      title={disabledReason ?? opt.label}
+                                      onClick={() =>
+                                        updateSelectedSystemsGrouping({
+                                          staffGroupType: opt.id,
+                                        })
+                                      }
+                                      className={`px-1.5 py-1 rounded text-[11px] font-medium border transition-colors ${
+                                        !guard.enabled
+                                          ? 'bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed'
+                                          : active
+                                            ? 'bg-emerald-700 text-white border-emerald-700 cursor-pointer'
+                                            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100 cursor-pointer'
                                       }`}
                                     >
                                       {opt.label}
@@ -10554,7 +10535,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                       <div className="space-y-1">
                         {accEntries.map(([accIdx, list]) => {
                           const sortedList = [...list].sort(
-                            (a, b) => (a.trackIndex ?? 1) - (b.trackIndex ?? 1)
+                            (a, b) => a.leftTopY - b.leftTopY
                           );
                           return (
                             <button
@@ -10577,7 +10558,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                   className="space-y-0.5"
                                   renderRow={(s) => (
                                     <div className="text-[11px] text-slate-600 truncate leading-tight py-0.5">
-                                      {list.length >= 2 ? `S${s.trackIndex ?? 1}` : ''}
+                                      {list.length >= 2
+                                        ? formatStaffTrackBadge(s, session.systems)
+                                        : ''}
                                       {s.partName
                                         ? `${list.length >= 2 ? ' · ' : ''}${s.partName}${
                                             s.partAbbreviation ? ` (${s.partAbbreviation})` : ''
@@ -12368,18 +12351,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
               const lyricOcrLanguage: LyricOcrLanguage = session.lyricOcrLanguage ?? 'deu+eng';
 
               const lowerGrandIds = getGrandStaffLowerSystemIds(sortedSystems);
-              const tracksMap = new Map<number, GuidedStaffSystem[]>();
-              const accPosCounter = new Map<number, number>();
-              for (const sys of sortedSystems) {
-                const accKey = sys.accoladeIndex ?? 1;
-                const posInAcc = (accPosCounter.get(accKey) ?? 0) + 1;
-                accPosCounter.set(accKey, posInAcc);
-                const trackNum = sys.trackIndex ?? posInAcc;
-                const list = tracksMap.get(trackNum) ?? [];
-                list.push(sys);
-                tracksMap.set(trackNum, list);
-              }
-              const lyricTracks = Array.from(tracksMap.entries()).sort((a, b) => a[0] - b[0]);
+              const lyricTracks = buildTrackSlotEntries(sortedSystems);
               const isSystemLyricActive = (sys: GuidedStaffSystem): boolean => {
                 if (sys.lyricsEnabled === false) return false;
                 if (sys.lyricsEnabled === true) return true;
@@ -12618,7 +12590,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                         <GroupedTrackList
                           tracks={lyricTracks}
                           className="space-y-1 pr-0.5"
-                          renderRow={(trackNum, trackSystems) => {
+                          renderRow={(trackNum, trackSystems, rowIdx) => {
                             const enabledCount = trackSystems.filter(isSystemLyricActive).length;
                             const allChecked = enabledCount === trackSystems.length;
                             const isMixed = enabledCount > 0 && !allChecked;
@@ -12629,11 +12601,14 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                                   .filter((name): name is string => Boolean(name))
                               )
                             );
-                            const label = `S${trackNum}${partNames.length > 0 ? ` · ${partNames.join(' / ')}` : ''}`;
+                            const badge = trackSystems[0]
+                              ? formatStaffTrackBadge(trackSystems[0], sortedSystems)
+                              : `S${trackNum}`;
+                            const label = `${badge}${partNames.length > 0 ? ` · ${partNames.join(' / ')}` : ''}`;
                             const isLowerGrand = trackSystems.every((s) => lowerGrandIds.has(s.id));
                             return (
                               <label
-                                key={`lyric-track-${trackNum}`}
+                                key={`lyric-track-${trackNum}-${rowIdx}`}
                                 className="flex items-center justify-between gap-2 px-1.5 py-1 rounded hover:bg-white cursor-pointer select-none"
                                 title={
                                   isMixed

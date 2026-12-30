@@ -1,5 +1,6 @@
 import {
   doInstrumentNamesMatch,
+  findInstrumentOption,
   getCanonicalInstrumentKey,
   getInstrumentAbbreviation,
   getInstrumentMidiProgram,
@@ -28,6 +29,7 @@ import type {
   OmrScorePart,
   OmrScoreResult,
   Pitch,
+  StaffGroupType,
   StemDirection,
   VoiceAssignment,
   VoiceNumber,
@@ -842,74 +844,891 @@ interface AccoladeBucket {
   systems: GuidedStaffSystem[];
 }
 
-function groupOrderedAccolades(systems: GuidedStaffSystem[]): AccoladeBucket[] {
-  const byAcc = new Map<number, GuidedStaffSystem[]>();
-  systems.forEach((sys, idx) => {
-    const aIdx = sys.accoladeIndex ?? idx + 1;
-    const list = byAcc.get(aIdx) ?? [];
-    list.push(sys);
-    byAcc.set(aIdx, list);
-  });
+export interface TrackMetadataPatch {
+  partName?: string;
+  partAbbreviation?: string;
+  transpose?: GuidedStaffSystem['transpose'] | null;
+  midiProgram?: number | null;
+}
 
-  return Array.from(byAcc.entries())
-    .map(([accoladeIndex, list]) => ({
-      accoladeIndex,
-      systems: [...list].sort((a, b) => {
-        const yDiff = a.leftTopY - b.leftTopY;
-        if (Math.abs(yDiff) > 4) return yDiff;
-        return (a.trackIndex ?? 1) - (b.trackIndex ?? 1);
-      }),
-    }))
-    .sort((a, b) => {
-      const topA = Math.min(...a.systems.map((s) => s.leftTopY));
-      const topB = Math.min(...b.systems.map((s) => s.leftTopY));
-      return topA - topB;
-    });
+interface CanonicalTrackMeta {
+  partName?: string;
+  partAbbreviation?: string;
+  transpose?: GuidedStaffSystem['transpose'];
+  midiProgram?: number;
+}
+
+export interface NormalizeAccoladeOptions {
+  /** System IDs whose metadata takes priority when merging conflicting metadata on the same track. */
+  preferredSystemIds?: string[];
+  /** Explicit per-track metadata overrides (including clearing fields to undefined). */
+  authoritativeTrackMeta?: Map<number, CanonicalTrackMeta>;
+}
+
+function sortSystemsVertically(systems: GuidedStaffSystem[]): GuidedStaffSystem[] {
+  const indexById = new Map<string, number>();
+  systems.forEach((s, idx) => indexById.set(s.id, idx));
+  return [...systems].sort((a, b) => {
+    const yDiff = a.leftTopY - b.leftTopY;
+    if (Math.abs(yDiff) > 4) return yDiff;
+    const idxDiff = (indexById.get(a.id) ?? 0) - (indexById.get(b.id) ?? 0);
+    if (idxDiff !== 0) return idxDiff;
+    return (a.trackIndex ?? 1) - (b.trackIndex ?? 1);
+  });
 }
 
 /**
- * Normalizes accoladeIndex (1..M top-to-bottom), trackIndex (1..N top-to-bottom per accolade),
- * and prunes single-staff orphan grandStaffGroupId / bracket flags.
+ * Partitions systems into strictly contiguous vertical runs sharing the same accoladeIndex.
+ * Assigns sequential 1..M accoladeIndex values so non-adjacent staves can never merge.
+ */
+function groupOrderedAccolades(systems: GuidedStaffSystem[]): AccoladeBucket[] {
+  const sorted = sortSystemsVertically(systems);
+  const buckets: AccoladeBucket[] = [];
+  let prevRawAcc: number | undefined;
+
+  for (const sys of sorted) {
+    const rawAcc =
+      typeof sys.accoladeIndex === 'number' && Number.isFinite(sys.accoladeIndex)
+        ? sys.accoladeIndex
+        : undefined;
+    const canJoinPrev =
+      buckets.length > 0 && rawAcc !== undefined && prevRawAcc !== undefined && rawAcc === prevRawAcc;
+    if (canJoinPrev) {
+      buckets[buckets.length - 1].systems.push(sys);
+    } else {
+      buckets.push({
+        accoladeIndex: buckets.length + 1,
+        systems: [sys],
+      });
+    }
+    prevRawAcc = rawAcc;
+  }
+
+  return buckets;
+}
+
+interface ResolvedPartUnit {
+  systems: GuidedStaffSystem[];
+  isGrand: boolean;
+  grandStaffGroupId?: string;
+  staffGroupType: StaffGroupType;
+}
+
+/**
+ * Splits a contiguous accolade bucket into Part Units:
+ * - Contiguous runs of >= 2 staves sharing the same grandStaffGroupId stay together as one '{ Brace' unit.
+ * - Single-staff brace remnants dissolve to 'system' (or 'single' if alone in the accolade).
+ * - Single-staff bracket remnants dissolve to 'system' (or 'single' if alone in the accolade).
+ * - In multi-staff accolades (size >= 2), 'single' staves are promoted to 'system'.
+ */
+function resolveBucketPartUnits(bucketSystems: GuidedStaffSystem[]): ResolvedPartUnit[] {
+  const n = bucketSystems.length;
+  if (n === 0) return [];
+  if (n === 1) {
+    return [
+      {
+        systems: [bucketSystems[0]],
+        isGrand: false,
+        grandStaffGroupId: undefined,
+        staffGroupType: 'single',
+      },
+    ];
+  }
+
+  const usedGsIds = new Set<string>();
+  const units: ResolvedPartUnit[] = [];
+
+  for (let i = 0; i < n; ) {
+    const sys = bucketSystems[i];
+    if (sys.staffGroupType === 'grand-staff' && sys.grandStaffGroupId) {
+      let j = i + 1;
+      while (
+        j < n &&
+        bucketSystems[j].staffGroupType === 'grand-staff' &&
+        bucketSystems[j].grandStaffGroupId === sys.grandStaffGroupId
+      ) {
+        j++;
+      }
+      const run = bucketSystems.slice(i, j);
+      if (run.length >= 2) {
+        let gsId = sys.grandStaffGroupId;
+        if (usedGsIds.has(gsId)) {
+          let suffix = 2;
+          while (usedGsIds.has(`${gsId}-${suffix}`)) suffix++;
+          gsId = `${gsId}-${suffix}`;
+        }
+        usedGsIds.add(gsId);
+        units.push({
+          systems: run,
+          isGrand: true,
+          grandStaffGroupId: gsId,
+          staffGroupType: 'grand-staff',
+        });
+        i = j;
+        continue;
+      }
+      // Orphan length-1 brace dissolves to 'system' in a multi-staff accolade
+      units.push({
+        systems: [sys],
+        isGrand: false,
+        grandStaffGroupId: undefined,
+        staffGroupType: 'system',
+      });
+      i++;
+      continue;
+    }
+
+    if (sys.staffGroupType === 'bracket') {
+      let j = i + 1;
+      while (
+        j < n &&
+        bucketSystems[j].staffGroupType === 'bracket' &&
+        !bucketSystems[j].grandStaffGroupId
+      ) {
+        j++;
+      }
+      const run = bucketSystems.slice(i, j);
+      const nextType: StaffGroupType = run.length >= 2 ? 'bracket' : 'system';
+      for (const s of run) {
+        units.push({
+          systems: [s],
+          isGrand: false,
+          grandStaffGroupId: undefined,
+          staffGroupType: nextType,
+        });
+      }
+      i = j;
+      continue;
+    }
+
+    // Any 'single' or 'system' inside a multi-staff accolade is 'system'
+    units.push({
+      systems: [sys],
+      isGrand: false,
+      grandStaffGroupId: undefined,
+      staffGroupType: 'system',
+    });
+    i++;
+  }
+
+  return units;
+}
+
+function sanitizeTrackNumber(val: number | undefined, fallback: number): number {
+  if (typeof val === 'number' && Number.isFinite(val) && val >= 1) {
+    return Math.round(val);
+  }
+  return Math.max(1, fallback);
+}
+
+/**
+ * Single Source of Truth normalizer enforcing MuseScore-aligned notation rules:
+ * 1. Only adjacent vertical staves can share an accoladeIndex.
+ * 2. Accolade numbers are contiguous 1..M top-to-bottom (+0 or +1).
+ * 3. Accolade size 1 ⇔ staffGroupType 'single'; size >= 2 has no 'single' (uses 'system').
+ * 4. '[ Bracket' and '{ Brace' require >= 2 contiguous staves in the same accolade.
+ * 5. Distinct Part Units inside an accolade have strictly ascending unique trackIndex values;
+ *    staves joined by '{ Brace' (grand-staff) share the same trackIndex (Option A).
+ * 6. Instrument metadata (partName, partAbbreviation, transpose, midiProgram) stays synchronized
+ *    across all staves sharing the same trackIndex.
  */
 export function normalizeAccoladeSystems(
-  systems: GuidedStaffSystem[]
+  systems: GuidedStaffSystem[],
+  options?: NormalizeAccoladeOptions
 ): GuidedStaffSystem[] {
   if (systems.length === 0) return systems;
   const buckets = groupOrderedAccolades(systems);
   const normById = new Map<string, GuidedStaffSystem>();
+  const orderedNorm: GuidedStaffSystem[] = [];
 
   buckets.forEach((bucket, bucketIdx) => {
     const normAcc = bucketIdx + 1;
-    const gsCounts = new Map<string, number>();
-    bucket.systems.forEach((sys) => {
-      if (sys.staffGroupType === 'grand-staff' && sys.grandStaffGroupId) {
-        gsCounts.set(sys.grandStaffGroupId, (gsCounts.get(sys.grandStaffGroupId) ?? 0) + 1);
+    const units = resolveBucketPartUnits(bucket.systems);
+    let prevUnitTrack = 0;
+
+    for (const unit of units) {
+      const rawTrack = unit.isGrand
+        ? sanitizeTrackNumber(unit.systems[0]?.trackIndex, prevUnitTrack + 1)
+        : sanitizeTrackNumber(unit.systems[0]?.trackIndex, prevUnitTrack + 1);
+      const assignedTrack = Math.max(rawTrack, prevUnitTrack + 1);
+      prevUnitTrack = assignedTrack;
+
+      for (const sys of unit.systems) {
+        const nextSys: GuidedStaffSystem = {
+          ...sys,
+          accoladeIndex: normAcc,
+          trackIndex: assignedTrack,
+          staffGroupType: unit.staffGroupType,
+          grandStaffGroupId: unit.isGrand ? unit.grandStaffGroupId : undefined,
+        };
+        normById.set(sys.id, nextSys);
+        orderedNorm.push(nextSys);
       }
-    });
-
-    bucket.systems.forEach((sys, slotIdx) => {
-      const hasValidGrand =
-        sys.staffGroupType === 'grand-staff' &&
-        Boolean(sys.grandStaffGroupId) &&
-        (gsCounts.get(sys.grandStaffGroupId!) ?? 0) >= 2;
-
-      const nextGroupType: GuidedStaffSystem['staffGroupType'] = hasValidGrand
-        ? 'grand-staff'
-        : bucket.systems.length >= 2 && (sys.staffGroupType === 'bracket' || sys.staffGroupType === 'system')
-          ? sys.staffGroupType
-          : 'single';
-
-      normById.set(sys.id, {
-        ...sys,
-        accoladeIndex: normAcc,
-        trackIndex: slotIdx + 1,
-        staffGroupType: nextGroupType,
-        grandStaffGroupId: hasValidGrand ? sys.grandStaffGroupId : undefined,
-      });
-    });
+    }
   });
 
+  // Synchronize instrument metadata across all staves sharing the same trackIndex
+  const preferredOrder = new Map<string, number>();
+  (options?.preferredSystemIds ?? []).forEach((id, idx) => preferredOrder.set(id, idx));
+
+  const byTrack = new Map<number, GuidedStaffSystem[]>();
+  for (const sys of orderedNorm) {
+    const t = sys.trackIndex ?? 1;
+    const list = byTrack.get(t) ?? [];
+    list.push(sys);
+    byTrack.set(t, list);
+  }
+
+  for (const [trackNum, trackStaves] of byTrack.entries()) {
+    const auth = options?.authoritativeTrackMeta?.get(trackNum);
+    let meta: CanonicalTrackMeta;
+    if (auth) {
+      meta = auth;
+    } else {
+      const prioritized = [...trackStaves].sort((a, b) => {
+        const pa = preferredOrder.get(a.id) ?? Number.MAX_SAFE_INTEGER;
+        const pb = preferredOrder.get(b.id) ?? Number.MAX_SAFE_INTEGER;
+        if (pa !== pb) return pa - pb;
+        return 0; // preserve reading order
+      });
+      const firstName = prioritized.find((s) => Boolean(s.partName?.trim()))?.partName;
+      const firstAbbr = prioritized.find((s) => Boolean(s.partAbbreviation?.trim()))?.partAbbreviation;
+      const firstTranspose = prioritized.find((s) => s.transpose !== undefined)?.transpose;
+      const firstMidi = prioritized.find((s) => typeof s.midiProgram === 'number')?.midiProgram;
+      meta = {
+        partName: firstName,
+        partAbbreviation: firstAbbr,
+        transpose: firstTranspose,
+        midiProgram: firstMidi,
+      };
+    }
+
+    for (const sys of trackStaves) {
+      normById.set(sys.id, {
+        ...sys,
+        partName: meta.partName,
+        partAbbreviation: meta.partAbbreviation,
+        transpose: meta.transpose,
+        midiProgram: meta.midiProgram,
+      });
+    }
+  }
+
   return systems.map((sys) => normById.get(sys.id) ?? sys);
+}
+
+/**
+ * Returns the track badge for a staff inside its accolade:
+ * - "S1.1", "S1.2", ... when 2+ staves in the same accolade share trackIndex ('{ Brace').
+ * - "S1", "S2", ... otherwise.
+ */
+export function formatStaffTrackBadge(
+  sys: GuidedStaffSystem,
+  allSystems: GuidedStaffSystem[]
+): string {
+  const trackNum = sys.trackIndex ?? 1;
+  const buckets = groupOrderedAccolades(allSystems);
+  const bucket = buckets.find((b) => b.systems.some((s) => s.id === sys.id));
+  if (!bucket) return `S${trackNum}`;
+  const siblings = bucket.systems.filter((s) => (s.trackIndex ?? 1) === trackNum);
+  if (siblings.length >= 2) {
+    const subIdx = siblings.findIndex((s) => s.id === sys.id);
+    if (subIdx >= 0) return `S${trackNum}.${subIdx + 1}`;
+  }
+  return `S${trackNum}`;
+}
+
+/**
+ * Groups staves across accolades into separate toggleable rows for Chord/Lyric track lists,
+ * splitting '{ Brace' staves sharing the same trackIndex into distinct upper/lower sub-rows
+ * so RH and LH can be toggled independently while keeping the '{' gutter in GroupedTrackList.
+ */
+export function buildTrackSlotEntries(
+  systems: GuidedStaffSystem[]
+): Array<[number, GuidedStaffSystem[]]> {
+  const buckets = groupOrderedAccolades(systems);
+  const slotMap = new Map<string, { trackNum: number; subSlot: number; systems: GuidedStaffSystem[] }>();
+
+  for (const bucket of buckets) {
+    const subCountByTrack = new Map<number, number>();
+    for (const sys of bucket.systems) {
+      const trackNum = sys.trackIndex ?? 1;
+      const subSlot = subCountByTrack.get(trackNum) ?? 0;
+      subCountByTrack.set(trackNum, subSlot + 1);
+      const key = `${trackNum}:${subSlot}`;
+      const existing = slotMap.get(key);
+      if (existing) {
+        existing.systems.push(sys);
+      } else {
+        slotMap.set(key, { trackNum, subSlot, systems: [sys] });
+      }
+    }
+  }
+
+  return Array.from(slotMap.values())
+    .sort((a, b) => a.trackNum - b.trackNum || a.subSlot - b.subSlot)
+    .map((entry) => [entry.trackNum, entry.systems]);
+}
+
+function getSelectedContiguousSpan(
+  ordered: GuidedStaffSystem[],
+  selectedIds: string[]
+): { firstIdx: number; lastIdx: number; selIndices: number[] } | null {
+  const sel = new Set(selectedIds);
+  const selIndices: number[] = [];
+  ordered.forEach((s, idx) => {
+    if (sel.has(s.id)) selIndices.push(idx);
+  });
+  if (selIndices.length === 0) return null;
+  return {
+    firstIdx: selIndices[0],
+    lastIdx: selIndices[selIndices.length - 1],
+    selIndices,
+  };
+}
+
+function findContiguousGroupRange(
+  ordered: GuidedStaffSystem[],
+  idx: number
+): [number, number] | null {
+  const sys = ordered[idx];
+  if (!sys) return null;
+  const acc = sys.accoladeIndex ?? 1;
+  if (sys.staffGroupType === 'grand-staff' && sys.grandStaffGroupId) {
+    let start = idx;
+    let end = idx;
+    while (
+      start > 0 &&
+      (ordered[start - 1].accoladeIndex ?? 1) === acc &&
+      ordered[start - 1].staffGroupType === 'grand-staff' &&
+      ordered[start - 1].grandStaffGroupId === sys.grandStaffGroupId
+    ) {
+      start--;
+    }
+    while (
+      end < ordered.length - 1 &&
+      (ordered[end + 1].accoladeIndex ?? 1) === acc &&
+      ordered[end + 1].staffGroupType === 'grand-staff' &&
+      ordered[end + 1].grandStaffGroupId === sys.grandStaffGroupId
+    ) {
+      end++;
+    }
+    return end > start ? [start, end] : null;
+  }
+  if (sys.staffGroupType === 'bracket') {
+    let start = idx;
+    let end = idx;
+    while (
+      start > 0 &&
+      (ordered[start - 1].accoladeIndex ?? 1) === acc &&
+      ordered[start - 1].staffGroupType === 'bracket' &&
+      !ordered[start - 1].grandStaffGroupId
+    ) {
+      start--;
+    }
+    while (
+      end < ordered.length - 1 &&
+      (ordered[end + 1].accoladeIndex ?? 1) === acc &&
+      ordered[end + 1].staffGroupType === 'bracket' &&
+      !ordered[end + 1].grandStaffGroupId
+    ) {
+      end++;
+    }
+    return end > start ? [start, end] : null;
+  }
+  return null;
+}
+
+export function canApplySystemGroupAction(
+  systems: GuidedStaffSystem[],
+  selectedIds: string[],
+  mode: StaffGroupType
+): { enabled: boolean; reason?: 'min-two' | 'select-two' } {
+  if (selectedIds.length === 0 || systems.length === 0) {
+    return { enabled: false, reason: 'min-two' };
+  }
+  if (mode === 'single') {
+    return { enabled: true };
+  }
+  const normalized = normalizeAccoladeSystems(systems);
+  const ordered = sortSystemsVertically(normalized);
+  if (ordered.length < 2) {
+    return { enabled: false, reason: 'min-two' };
+  }
+  if (mode === 'system') {
+    return { enabled: true };
+  }
+  // 'bracket' or 'grand-staff'
+  const span = getSelectedContiguousSpan(ordered, selectedIds);
+  if (!span) return { enabled: false, reason: 'select-two' };
+  if (span.selIndices.length >= 2) return { enabled: true };
+
+  const idx = span.firstIdx;
+  const sys = ordered[idx];
+  const acc = sys.accoladeIndex ?? 1;
+  const accIndices = ordered
+    .map((s, i) => ((s.accoladeIndex ?? 1) === acc ? i : -1))
+    .filter((i) => i >= 0);
+  if (accIndices.length <= 2) {
+    return { enabled: true };
+  }
+  // Inside a >= 3-staff accolade, allow 1-staff click only if converting an existing brace/bracket group
+  return findContiguousGroupRange(ordered, idx)
+    ? { enabled: true }
+    : { enabled: false, reason: 'select-two' };
+}
+
+/**
+ * Applies a Systems icon-bar action ('single' | 'system' | 'bracket' | 'grand-staff')
+ * and returns a fully normalized, MuseScore-compliant staff array.
+ */
+export function applySystemGroupAction(
+  systems: GuidedStaffSystem[],
+  selectedIds: string[],
+  mode: StaffGroupType
+): GuidedStaffSystem[] {
+  if (systems.length === 0 || selectedIds.length === 0) return systems;
+  const normalized = normalizeAccoladeSystems(systems);
+  const ordered = sortSystemsVertically(normalized);
+  const span = getSelectedContiguousSpan(ordered, selectedIds);
+  if (!span) return normalized;
+
+  if (mode === 'single') {
+    const sel = new Set(selectedIds);
+    let nextAcc = 0;
+    let prevWasDetached = false;
+    const updatedOrdered = ordered.map((s, i) => {
+      if (sel.has(s.id)) {
+        nextAcc++;
+        prevWasDetached = true;
+        return {
+          ...s,
+          accoladeIndex: nextAcc,
+          staffGroupType: 'single' as const,
+          grandStaffGroupId: undefined,
+        };
+      }
+      const sameOrigAcc =
+        i > 0 && (s.accoladeIndex ?? 1) === (ordered[i - 1].accoladeIndex ?? 1);
+      if (!sameOrigAcc || prevWasDetached) {
+        nextAcc++;
+      }
+      prevWasDetached = false;
+      return {
+        ...s,
+        accoladeIndex: nextAcc,
+      };
+    });
+    const byId = new Map(updatedOrdered.map((s) => [s.id, s]));
+    return normalizeAccoladeSystems(systems.map((s) => byId.get(s.id) ?? s));
+  }
+
+  if (ordered.length < 2) return normalized;
+
+  if (mode === 'system') {
+    if (span.selIndices.length === 1) {
+      const idx = span.firstIdx;
+      const sys = ordered[idx];
+      const acc = sys.accoladeIndex ?? 1;
+      const accSize = ordered.filter((s) => (s.accoladeIndex ?? 1) === acc).length;
+      if (accSize >= 2) {
+        const nextOrdered = ordered.map((s, i) =>
+          i === idx
+            ? { ...s, staffGroupType: 'system' as const, grandStaffGroupId: undefined }
+            : s
+        );
+        const byId = new Map(nextOrdered.map((s) => [s.id, s]));
+        return normalizeAccoladeSystems(systems.map((s) => byId.get(s.id) ?? s));
+      }
+      // Single staff: pair with adjacent neighbor (prefer below, else above)
+      const neighborIdx = idx < ordered.length - 1 ? idx + 1 : idx - 1;
+      const sStart = Math.min(idx, neighborIdx);
+      const sEnd = Math.max(idx, neighborIdx);
+      const targetAcc = ordered[sStart].accoladeIndex ?? 1;
+      const endOrigAcc = ordered[sEnd].accoladeIndex ?? 1;
+      const nextOrdered = ordered.map((s, i) => {
+        if (i >= sStart && i <= sEnd) {
+          return {
+            ...s,
+            accoladeIndex: targetAcc,
+            staffGroupType:
+              s.staffGroupType === 'grand-staff' && s.grandStaffGroupId
+                ? ('grand-staff' as const)
+                : ('system' as const),
+            grandStaffGroupId:
+              s.staffGroupType === 'grand-staff' && s.grandStaffGroupId
+                ? s.grandStaffGroupId
+                : undefined,
+          };
+        }
+        if (i > sEnd && (s.accoladeIndex ?? 1) === endOrigAcc) {
+          return { ...s, accoladeIndex: targetAcc };
+        }
+        return s;
+      });
+      const byId = new Map(nextOrdered.map((s) => [s.id, s]));
+      return normalizeAccoladeSystems(systems.map((s) => byId.get(s.id) ?? s));
+    }
+
+    // Multi-selection: merge contiguous span into one accolade; preserve nested valid braces
+    // only when the span is larger than a single brace group itself.
+    const { firstIdx, lastIdx } = span;
+    const targetAcc = ordered[firstIdx].accoladeIndex ?? 1;
+    const endOrigAcc = ordered[lastIdx].accoladeIndex ?? 1;
+    const spanSlice = ordered.slice(firstIdx, lastIdx + 1);
+    const gsCounts = new Map<string, number>();
+    for (const s of spanSlice) {
+      if (s.staffGroupType === 'grand-staff' && s.grandStaffGroupId) {
+        gsCounts.set(s.grandStaffGroupId, (gsCounts.get(s.grandStaffGroupId) ?? 0) + 1);
+      }
+    }
+    const isExactSingleBrace =
+      gsCounts.size === 1 && Array.from(gsCounts.values())[0] === spanSlice.length;
+
+    const nextOrdered = ordered.map((s, i) => {
+      if (i >= firstIdx && i <= lastIdx) {
+        const keepGrand =
+          !isExactSingleBrace &&
+          s.staffGroupType === 'grand-staff' &&
+          Boolean(s.grandStaffGroupId) &&
+          (gsCounts.get(s.grandStaffGroupId!) ?? 0) >= 2;
+        return {
+          ...s,
+          accoladeIndex: targetAcc,
+          staffGroupType: keepGrand ? ('grand-staff' as const) : ('system' as const),
+          grandStaffGroupId: keepGrand ? s.grandStaffGroupId : undefined,
+        };
+      }
+      if (i > lastIdx && (s.accoladeIndex ?? 1) === endOrigAcc) {
+        return { ...s, accoladeIndex: targetAcc };
+      }
+      return s;
+    });
+    const byId = new Map(nextOrdered.map((s) => [s.id, s]));
+    return normalizeAccoladeSystems(systems.map((s) => byId.get(s.id) ?? s));
+  }
+
+  // mode === 'bracket' || mode === 'grand-staff'
+  let spanStart = span.firstIdx;
+  let spanEnd = span.lastIdx;
+
+  if (span.selIndices.length === 1) {
+    const idx = span.firstIdx;
+    const acc = ordered[idx].accoladeIndex ?? 1;
+    const accIndices = ordered
+      .map((s, i) => ((s.accoladeIndex ?? 1) === acc ? i : -1))
+      .filter((i) => i >= 0);
+
+    if (accIndices.length === 2) {
+      spanStart = accIndices[0];
+      spanEnd = accIndices[1];
+    } else if (accIndices.length === 1) {
+      const neighborIdx = idx < ordered.length - 1 ? idx + 1 : idx - 1;
+      spanStart = Math.min(idx, neighborIdx);
+      spanEnd = Math.max(idx, neighborIdx);
+    } else {
+      const existingRange = findContiguousGroupRange(ordered, idx);
+      if (!existingRange) return normalized;
+      [spanStart, spanEnd] = existingRange;
+    }
+  }
+
+  const targetAcc = ordered[spanStart].accoladeIndex ?? 1;
+  const endOrigAcc = ordered[spanEnd].accoladeIndex ?? 1;
+  const spanSlice = ordered.slice(spanStart, spanEnd + 1);
+  const topStaff = spanSlice[0];
+
+  if (mode === 'grand-staff') {
+    const gsId = `gs-${targetAcc}-${Date.now()}`;
+    const sharedTrack = topStaff.trackIndex ?? 1;
+    const nextOrdered = ordered.map((s, i) => {
+      if (i >= spanStart && i <= spanEnd) {
+        return {
+          ...s,
+          accoladeIndex: targetAcc,
+          trackIndex: sharedTrack,
+          staffGroupType: 'grand-staff' as const,
+          grandStaffGroupId: gsId,
+        };
+      }
+      if (i > spanEnd && (s.accoladeIndex ?? 1) === endOrigAcc) {
+        return { ...s, accoladeIndex: targetAcc };
+      }
+      return s;
+    });
+    const byId = new Map(nextOrdered.map((s) => [s.id, s]));
+    return normalizeAccoladeSystems(
+      systems.map((s) => byId.get(s.id) ?? s),
+      { preferredSystemIds: [topStaff.id] }
+    );
+  }
+
+  // mode === 'bracket'
+  const gsCounts = new Map<string, number>();
+  for (const s of spanSlice) {
+    if (s.staffGroupType === 'grand-staff' && s.grandStaffGroupId) {
+      gsCounts.set(s.grandStaffGroupId, (gsCounts.get(s.grandStaffGroupId) ?? 0) + 1);
+    }
+  }
+  const isExactSingleBrace =
+    gsCounts.size === 1 && Array.from(gsCounts.values())[0] === spanSlice.length;
+
+  const nextOrdered = ordered.map((s, i) => {
+    if (i >= spanStart && i <= spanEnd) {
+      const keepGrand =
+        !isExactSingleBrace &&
+        s.staffGroupType === 'grand-staff' &&
+        Boolean(s.grandStaffGroupId) &&
+        (gsCounts.get(s.grandStaffGroupId!) ?? 0) >= 2;
+      return {
+        ...s,
+        accoladeIndex: targetAcc,
+        staffGroupType: keepGrand ? ('grand-staff' as const) : ('bracket' as const),
+        grandStaffGroupId: keepGrand ? s.grandStaffGroupId : undefined,
+      };
+    }
+    if (i > spanEnd && (s.accoladeIndex ?? 1) === endOrigAcc) {
+      return { ...s, accoladeIndex: targetAcc };
+    }
+    return s;
+  });
+  const byId = new Map(nextOrdered.map((s) => [s.id, s]));
+  return normalizeAccoladeSystems(systems.map((s) => byId.get(s.id) ?? s));
+}
+
+export function getAccoladeEditBounds(
+  systems: GuidedStaffSystem[],
+  selectedIds: string[]
+): { min: number; max: number } {
+  if (systems.length === 0 || selectedIds.length === 0) return { min: 1, max: 1 };
+  const normalized = normalizeAccoladeSystems(systems);
+  const ordered = sortSystemsVertically(normalized);
+  const span = getSelectedContiguousSpan(ordered, selectedIds);
+  if (!span) return { min: 1, max: 1 };
+  if (span.firstIdx === 0) return { min: 1, max: 1 };
+  const prevAcc = ordered[span.firstIdx - 1].accoladeIndex ?? 1;
+  return { min: prevAcc, max: prevAcc + 1 };
+}
+
+/**
+ * Changes the accolade index of the selected contiguous span while keeping
+ * accolade numbers contiguous and strictly non-decreasing top-to-bottom.
+ */
+export function applyAccoladeChangeAction(
+  systems: GuidedStaffSystem[],
+  selectedIds: string[],
+  targetAccolade: number
+): GuidedStaffSystem[] {
+  if (systems.length === 0 || selectedIds.length === 0) return systems;
+  const normalized = normalizeAccoladeSystems(systems);
+  const ordered = sortSystemsVertically(normalized);
+  const span = getSelectedContiguousSpan(ordered, selectedIds);
+  if (!span) return normalized;
+
+  const { min, max } = getAccoladeEditBounds(normalized, selectedIds);
+  const clamped = Math.max(min, Math.min(max, Math.round(targetAccolade)));
+  const origFirstAcc = ordered[span.firstIdx].accoladeIndex ?? 1;
+  if (clamped === origFirstAcc && span.firstIdx === span.lastIdx) {
+    return normalized;
+  }
+
+  let nextOrdered: GuidedStaffSystem[];
+  if (clamped > origFirstAcc) {
+    const delta = clamped - origFirstAcc;
+    nextOrdered = ordered.map((s, i) => {
+      if (i < span.firstIdx) return s;
+      if (i <= span.lastIdx) {
+        return { ...s, accoladeIndex: clamped };
+      }
+      return { ...s, accoladeIndex: (s.accoladeIndex ?? 1) + delta };
+    });
+  } else {
+    nextOrdered = ordered.map((s, i) => {
+      if (i >= span.firstIdx && i <= span.lastIdx) {
+        return { ...s, accoladeIndex: clamped };
+      }
+      return s;
+    });
+  }
+
+  const byId = new Map(nextOrdered.map((s) => [s.id, s]));
+  return normalizeAccoladeSystems(systems.map((s) => byId.get(s.id) ?? s));
+}
+
+function expandSelectionWithBraceSiblings(
+  ordered: GuidedStaffSystem[],
+  selectedIds: string[]
+): Set<string> {
+  const expanded = new Set(selectedIds);
+  const gsKeys = new Set<string>();
+  for (const s of ordered) {
+    if (expanded.has(s.id) && s.staffGroupType === 'grand-staff' && s.grandStaffGroupId) {
+      gsKeys.add(`${s.accoladeIndex ?? 1}:${s.grandStaffGroupId}`);
+    }
+  }
+  if (gsKeys.size > 0) {
+    for (const s of ordered) {
+      if (s.staffGroupType === 'grand-staff' && s.grandStaffGroupId) {
+        if (gsKeys.has(`${s.accoladeIndex ?? 1}:${s.grandStaffGroupId}`)) {
+          expanded.add(s.id);
+        }
+      }
+    }
+  }
+  return expanded;
+}
+
+export function getTrackEditBounds(
+  systems: GuidedStaffSystem[],
+  selectedIds: string[]
+): { min: number; max: number } {
+  if (systems.length === 0 || selectedIds.length === 0) return { min: 1, max: 32 };
+  const normalized = normalizeAccoladeSystems(systems);
+  const ordered = sortSystemsVertically(normalized);
+  const expanded = expandSelectionWithBraceSiblings(ordered, selectedIds);
+  const buckets = groupOrderedAccolades(normalized);
+
+  let requiredMin = 1;
+  for (const bucket of buckets) {
+    const units = resolveBucketPartUnits(bucket.systems);
+    const firstSelUnitIdx = units.findIndex((u) => u.systems.some((s) => expanded.has(s.id)));
+    if (firstSelUnitIdx > 0) {
+      const prevTrack = units[firstSelUnitIdx - 1].systems[0]?.trackIndex ?? 1;
+      requiredMin = Math.max(requiredMin, prevTrack + 1);
+    }
+  }
+
+  return { min: requiredMin, max: 32 };
+}
+
+/**
+ * Updates trackIndex on the selected Part Unit(s) (expanding '{ Brace' siblings together).
+ * Enforces strictly ascending trackIndex within each accolade and adopts existing instrument
+ * metadata when assigning a track number that already exists in another accolade.
+ */
+export function applyTrackChangeAction(
+  systems: GuidedStaffSystem[],
+  selectedIds: string[],
+  targetTrack: number
+): GuidedStaffSystem[] {
+  if (systems.length === 0 || selectedIds.length === 0) return systems;
+  const normalized = normalizeAccoladeSystems(systems);
+  const ordered = sortSystemsVertically(normalized);
+  const expanded = expandSelectionWithBraceSiblings(ordered, selectedIds);
+  const buckets = groupOrderedAccolades(normalized);
+  const { min, max } = getTrackEditBounds(normalized, selectedIds);
+  const clamped = Math.max(min, Math.min(max, Math.round(targetTrack)));
+
+  const updatedById = new Map<string, GuidedStaffSystem>();
+  const preferredSystemIds: string[] = [];
+
+  for (const bucket of buckets) {
+    const units = resolveBucketPartUnits(bucket.systems);
+    let nextAssignedForSel = clamped;
+    let prevTrack = 0;
+
+    for (const unit of units) {
+      const isUnitSelected = unit.systems.some((s) => expanded.has(s.id));
+      let nextTrack: number;
+      if (isUnitSelected) {
+        nextTrack = Math.max(nextAssignedForSel, prevTrack + 1);
+        nextAssignedForSel = nextTrack + 1;
+        // Prefer an existing named staff on this target track (if one exists elsewhere)
+        const existingOther = ordered.find(
+          (cand) =>
+            !expanded.has(cand.id) &&
+            (cand.trackIndex ?? 1) === nextTrack &&
+            Boolean(cand.partName?.trim() || cand.partAbbreviation?.trim())
+        );
+        if (existingOther) {
+          preferredSystemIds.push(existingOther.id);
+        } else {
+          preferredSystemIds.push(unit.systems[0].id);
+        }
+      } else {
+        const curTrack = unit.systems[0]?.trackIndex ?? prevTrack + 1;
+        nextTrack = Math.max(curTrack, prevTrack + 1);
+      }
+      prevTrack = nextTrack;
+      for (const s of unit.systems) {
+        updatedById.set(s.id, { ...s, trackIndex: nextTrack });
+      }
+    }
+  }
+
+  return normalizeAccoladeSystems(
+    systems.map((s) => updatedById.get(s.id) ?? s),
+    { preferredSystemIds }
+  );
+}
+
+/**
+ * Updates instrument metadata (name, abbreviation, transposition, MIDI program)
+ * and automatically propagates changes to ALL staves sharing each affected trackIndex.
+ */
+export function applyTrackInstrumentAction(
+  systems: GuidedStaffSystem[],
+  selectedIds: string[],
+  patch: TrackMetadataPatch
+): GuidedStaffSystem[] {
+  if (systems.length === 0 || selectedIds.length === 0) return systems;
+  const normalized = normalizeAccoladeSystems(systems);
+  const sel = new Set(selectedIds);
+  const affectedTracks = new Map<number, GuidedStaffSystem>();
+  for (const s of normalized) {
+    if (!sel.has(s.id)) continue;
+    const t = s.trackIndex ?? 1;
+    if (!affectedTracks.has(t)) affectedTracks.set(t, s);
+  }
+  if (affectedTracks.size === 0) return normalized;
+
+  const authoritativeTrackMeta = new Map<number, CanonicalTrackMeta>();
+  for (const [trackNum, rep] of affectedTracks.entries()) {
+    let nextName = rep.partName;
+    let nextAbbr = rep.partAbbreviation;
+    let nextTranspose = rep.transpose;
+    let nextMidi = rep.midiProgram;
+
+    if (patch.partName !== undefined) {
+      const trimmed = patch.partName.trim();
+      if (!trimmed) {
+        nextName = undefined;
+      } else {
+        const nextOpt = findInstrumentOption(patch.partName);
+        if (!nextOpt) {
+          nextName = patch.partName;
+        } else {
+          const prevAbbr = (rep.partAbbreviation ?? '').trim();
+          const prevCatalogAbbr = findInstrumentOption(rep.partName)?.abbreviation ?? '';
+          const shouldSyncAbbr =
+            Boolean(nextOpt.abbreviation) && (!prevAbbr || prevAbbr === prevCatalogAbbr);
+          nextName = patch.partName;
+          nextAbbr = shouldSyncAbbr ? nextOpt.abbreviation : rep.partAbbreviation;
+          nextTranspose = nextOpt.transpose ? { ...nextOpt.transpose } : undefined;
+          nextMidi = nextOpt.midiProgram;
+        }
+      }
+    }
+
+    if (patch.partAbbreviation !== undefined) {
+      nextAbbr = patch.partAbbreviation.trim() ? patch.partAbbreviation : undefined;
+    }
+    if (patch.transpose !== undefined) {
+      nextTranspose = patch.transpose === null ? undefined : patch.transpose;
+    }
+    if (patch.midiProgram !== undefined) {
+      nextMidi = patch.midiProgram === null ? undefined : patch.midiProgram;
+    }
+
+    authoritativeTrackMeta.set(trackNum, {
+      partName: nextName,
+      partAbbreviation: nextAbbr,
+      transpose: nextTranspose,
+      midiProgram: nextMidi,
+    });
+  }
+
+  return normalizeAccoladeSystems(normalized, { authoritativeTrackMeta });
 }
 
 /**
@@ -1668,6 +2487,7 @@ export function buildFinalScoreFromGuided(params: {
     // Group systems within each accolade into part candidates (keeping grand-staff pairs atomic)
     interface BucketPartCandidate {
       slotIndices: number[];
+      trackIndex: number;
       systems: GuidedStaffSystem[];
       isGrand: boolean;
       staffGroupType: GuidedStaffSystem['staffGroupType'];
@@ -1718,6 +2538,7 @@ export function buildFinalScoreFromGuided(params: {
 
         out.push({
           slotIndices,
+          trackIndex: sys.trackIndex ?? sIdx + 1,
           systems: unitSystems,
           isGrand: slotIndices.length >= 2,
           staffGroupType:
@@ -1745,6 +2566,7 @@ export function buildFinalScoreFromGuided(params: {
       abbreviation?: string;
       transpose?: GuidedStaffSystem['transpose'];
       midiProgram?: number;
+      trackIndex: number;
       staffCount: number;
       isGrand: boolean;
       slotIndices: number[];
@@ -1764,6 +2586,7 @@ export function buildFinalScoreFromGuided(params: {
         id: `P${idx + 1}`,
         name: initialName,
         abbreviation: initialAbbr || undefined,
+        trackIndex: cand.trackIndex,
         staffCount: cand.slotIndices.length,
         isGrand: cand.isGrand,
         slotIndices: cand.slotIndices,
@@ -1838,8 +2661,10 @@ export function buildFinalScoreFromGuided(params: {
           if (usedSpecIds.has(spec.id)) continue;
           if (!doesCandidateMatchSpec(cand, spec)) continue;
           const grandPenalty = cand.isGrand === spec.isGrand ? 0 : 100;
+          const trackPenalty =
+            cand.trackIndex === spec.trackIndex ? 0 : 25 + Math.abs(cand.trackIndex - spec.trackIndex);
           const distPenalty = Math.abs(cand.slotIndices[0] - spec.slotIndices[0]);
-          const penalty = grandPenalty + distPenalty;
+          const penalty = grandPenalty + trackPenalty + distPenalty;
           if (penalty < bestPenalty) {
             bestPenalty = penalty;
             bestSpec = spec;
@@ -1873,6 +2698,7 @@ export function buildFinalScoreFromGuided(params: {
             id: `P${partSpecs.length + 1}`,
             name: cand.names[0] ?? `Instrument ${partSpecs.length + 1}`,
             abbreviation: cand.abbreviations[0] || undefined,
+            trackIndex: cand.trackIndex,
             staffCount: cand.slotIndices.length,
             isGrand: cand.isGrand,
             slotIndices: cand.slotIndices,
@@ -1905,8 +2731,10 @@ export function buildFinalScoreFromGuided(params: {
             !doesCandidateMatchSpec(cand, spec);
           if (bothNamedConflict) continue;
           const grandPenalty = cand.isGrand === spec.isGrand ? 0 : 100;
+          const trackPenalty =
+            cand.trackIndex === spec.trackIndex ? 0 : 25 + Math.abs(cand.trackIndex - spec.trackIndex);
           const distPenalty = Math.abs(cand.slotIndices[0] - spec.slotIndices[0]);
-          const penalty = grandPenalty + distPenalty;
+          const penalty = grandPenalty + trackPenalty + distPenalty;
           if (penalty < bestPenalty) {
             bestPenalty = penalty;
             fallbackSpec = spec;
@@ -1924,6 +2752,7 @@ export function buildFinalScoreFromGuided(params: {
             id: `P${partSpecs.length + 1}`,
             name: cand.names[0] ?? `Instrument ${partSpecs.length + 1}`,
             abbreviation: cand.abbreviations[0] || undefined,
+            trackIndex: cand.trackIndex,
             staffCount: cand.slotIndices.length,
             isGrand: cand.isGrand,
             slotIndices: cand.slotIndices,

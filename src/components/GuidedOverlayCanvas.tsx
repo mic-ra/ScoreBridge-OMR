@@ -53,6 +53,7 @@ import {
   deriveStemDirectionFromVoices,
   findAlignedAccoladeBarlines,
   findNextArcTargetNote,
+  formatStaffTrackBadge,
   getNoteheadStemX,
   getNoteheadVoice,
   getNoteheadVoices,
@@ -3921,10 +3922,14 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                   systems.filter((x) => x.accoladeIndex === aIdx).length >= 2
                 );
               });
+              const trackBadge = formatStaffTrackBadge(sys, systems);
               const badgeText = hasMultiAcc
-                ? `A${sys.accoladeIndex ?? sIdx + 1}·S${sys.trackIndex ?? 1}`
+                ? `A${sys.accoladeIndex ?? sIdx + 1}·${trackBadge}`
                 : `Z${sIdx + 1}`;
-              const labelX = Math.max(4, sys.leftX - (hasMultiAcc ? 66 : 24));
+              const labelX = Math.max(
+                4,
+                sys.leftX - (hasMultiAcc ? (badgeText.length > 5 ? 78 : 66) : 24)
+              );
 
               return (
                 <g key={sys.id} opacity={lineOpacity}>

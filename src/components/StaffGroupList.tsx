@@ -264,7 +264,7 @@ export function GroupedStaffList<T extends GuidedStaffSystem>({
 export interface GroupedTrackListProps<T extends GuidedStaffSystem> {
   tracks: Array<[number, T[]]>;
   className?: string;
-  renderRow: (trackNum: number, trackSystems: T[]) => React.ReactNode;
+  renderRow: (trackNum: number, trackSystems: T[], rowIndex: number) => React.ReactNode;
 }
 
 /**
@@ -307,7 +307,7 @@ export function GroupedTrackList<T extends GuidedStaffSystem>({
         j++;
       }
       subgroups.push({
-        key: `tr-gs-${trackNum}`,
+        key: `tr-gs-${trackNum}-${i}`,
         kind: entries.length >= 2 ? 'grand-staff' : 'single',
         entries,
       });
@@ -324,7 +324,7 @@ export function GroupedTrackList<T extends GuidedStaffSystem>({
         j++;
       }
       subgroups.push({
-        key: `tr-br-${trackNum}`,
+        key: `tr-br-${trackNum}-${i}`,
         kind: entries.length >= 2 ? 'bracket' : 'single',
         entries,
       });
@@ -342,14 +342,14 @@ export function GroupedTrackList<T extends GuidedStaffSystem>({
         j++;
       }
       subgroups.push({
-        key: `tr-sy-${trackNum}`,
+        key: `tr-sy-${trackNum}-${i}`,
         kind: entries.length >= 2 ? 'accolade' : 'single',
         entries,
       });
       i = j;
     } else {
       subgroups.push({
-        key: `tr-sg-${trackNum}`,
+        key: `tr-sg-${trackNum}-${i}`,
         kind: 'single',
         entries: [[trackNum, trackSystems]],
       });
@@ -367,9 +367,9 @@ export function GroupedTrackList<T extends GuidedStaffSystem>({
             <div key={sg.key} className="flex items-stretch gap-0.5">
               <StaffGroupBraceGutter type={sg.kind} />
               <div className="flex-1 min-w-0 space-y-1">
-                {sg.entries.map(([trackNum, trackSystems]) => (
-                  <React.Fragment key={trackNum}>
-                    {renderRow(trackNum, trackSystems)}
+                {sg.entries.map(([trackNum, trackSystems], entryIdx) => (
+                  <React.Fragment key={`${trackNum}-${entryIdx}`}>
+                    {renderRow(trackNum, trackSystems, entryIdx)}
                   </React.Fragment>
                 ))}
               </div>
@@ -380,7 +380,7 @@ export function GroupedTrackList<T extends GuidedStaffSystem>({
         return (
           <div key={sg.key} className="flex items-stretch gap-0.5">
             {showAnyGutter && <div className="w-3.5 shrink-0" aria-hidden="true" />}
-            <div className="flex-1 min-w-0">{renderRow(trackNum, trackSystems)}</div>
+            <div className="flex-1 min-w-0">{renderRow(trackNum, trackSystems, 0)}</div>
           </div>
         );
       })}
