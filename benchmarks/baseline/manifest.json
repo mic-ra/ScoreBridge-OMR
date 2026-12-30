@@ -1,5 +1,5 @@
 {
-  "baselineVersion": "2.5.1",
+  "baselineVersion": "3.2.0",
   "nodeVersion": "v22.24.0",
   "platform": "linux",
   "arch": "x64",
@@ -10,7 +10,7 @@
       "sourceKind": "sample-sheet",
       "imageWidth": 1100,
       "imageHeight": 500,
-      "snapshotSha256": "8e3e7fa095bfb077ecb504e776b44d5f8820921dc726b18b2bcbf7ee4623bd60",
+      "snapshotSha256": "0009bdd5c9e11d90de471e6c71c69080e0e83c6e5debd71df3b2b230fe44afcf",
       "stepPayloads": {
         "staves": {
           "bytes": 470,
@@ -53,14 +53,14 @@
           "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "beams": {
-          "bytes": 20194,
+          "bytes": 20150,
           "count": 0,
-          "sha256": "8d437e2bcdbad6374373c1d380f7cdd47cb4ebebb69b03473ed9ce9cb06ba71e"
+          "sha256": "8520dc6106cc25e3bd9ecc6f26fdfccd1fabfd8f534fe3c6f3b942a28568d700"
         },
         "rests": {
-          "bytes": 117,
-          "count": 1,
-          "sha256": "6877b218ed799625860eed5846e7f83fd1d8652d62a6847d57cb4451605af509"
+          "bytes": 2,
+          "count": 0,
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "arcs": {
           "bytes": 2,
@@ -68,9 +68,9 @@
           "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "accidentals": {
-          "bytes": 10062,
+          "bytes": 10040,
           "count": 0,
-          "sha256": "698296b68606d2d5814503490a26e88d14467c17fd695bc94245ff30fbd580fb"
+          "sha256": "a099a1008bf0760bd1363d37f87d3d1041a51857acfc24835e82f9a55ec385df"
         },
         "lyric-bands": {
           "bytes": 91,
@@ -78,9 +78,9 @@
           "sha256": "34f947dc5a279ca1f3dcdb5c5b44aec1df403a3dd71c5951acf916a6f8cac62a"
         },
         "classicalSingleShot": {
-          "bytes": 4943,
+          "bytes": 5041,
           "count": 8,
-          "sha256": "e0a116a03f389073fa060a3aad24ccc598b832b199164126ff76f60ee72d2f8e"
+          "sha256": "8ddf1bb2fea6cfef27c4b618ae8c871c1dd54398c5a452994e8bfde6cc99fb4f"
         }
       }
     },
@@ -90,7 +90,7 @@
       "sourceKind": "sample-sheet",
       "imageWidth": 1100,
       "imageHeight": 480,
-      "snapshotSha256": "654822ad2f69559f5523eab9a0e45e0ed29d3fc3f1015ddaa528de22ebe7bfc9",
+      "snapshotSha256": "f106991bcfbef01d75007fb2ff17744f42851bc426c70b1937f67a76f283b4ed",
       "stepPayloads": {
         "staves": {
           "bytes": 470,
@@ -133,14 +133,14 @@
           "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "beams": {
-          "bytes": 20906,
+          "bytes": 20948,
           "count": 0,
-          "sha256": "fa3f897065a1792034ecc30d044486b8c8ac4180fb68b1ed463dcace304a9b54"
+          "sha256": "bc3ab0dcb7daada0d05e448e859beaee88b1f18d320a3f3a997487bf1a457724"
         },
         "rests": {
-          "bytes": 691,
-          "count": 6,
-          "sha256": "69860518db61495ecedfc5c235b80b1071c35a1b97b56e4afe1221062a6e1a4c"
+          "bytes": 116,
+          "count": 1,
+          "sha256": "0e9913834ee0de72c072719574dcfaf1a9254f0e61b57cf0bb995f88c57b1bd8"
         },
         "arcs": {
           "bytes": 2,
@@ -148,9 +148,9 @@
           "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "accidentals": {
-          "bytes": 10417,
+          "bytes": 10438,
           "count": 0,
-          "sha256": "88830b794b47860e8147a3fa3353349e8383dea6134aeb9a0f93c99b24063141"
+          "sha256": "3d0c5f844f486a687f5796000333906d98c6f855aa32054c2a41eab92edbc971"
         },
         "lyric-bands": {
           "bytes": 91,
@@ -158,9 +158,9 @@
           "sha256": "1c5a1d1d66db0a9ebd3e5dd9a7ba16da5e4fb294993b001c078dfd19abb5ec09"
         },
         "classicalSingleShot": {
-          "bytes": 5094,
+          "bytes": 4992,
           "count": 10,
-          "sha256": "aec20ecd0b842b655aebc6aaa0a145cde9e36594efaf75bd4af8411c7a83d966"
+          "sha256": "71064014985fda7b2aafca79314fb9922910986aeece90227acc6e199bac66e1"
         }
       }
     },
@@ -170,7 +170,7 @@
       "sourceKind": "pdf-300dpi",
       "imageWidth": 1600,
       "imageHeight": 2264,
-      "snapshotSha256": "68321bd1d23eb1649a3e6ef49bfefb9e745d59dc7e35dccc96288f17f4e81269",
+      "snapshotSha256": "ad966bbed929fd5b23084c495b8794cd10ec59d58079635e887e316c5b5135b7",
       "stepPayloads": {
         "staves": {
           "bytes": 866,
@@ -213,24 +213,24 @@
           "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "beams": {
-          "bytes": 36033,
+          "bytes": 36011,
           "count": 4,
-          "sha256": "60cc7781cdf8e5acb32dd2fa29562620dd618e9821db7d84e533bcc135824744"
+          "sha256": "e18a0c07ed60d0e52ff7e6eadaea0a4b6ab884718812bbd312d9cc2252474dd9"
         },
         "rests": {
-          "bytes": 2428,
-          "count": 21,
-          "sha256": "a62f028d3e0c9be75215da7efb6dfcf040e4bc878ad9cf0701909e095786adc9"
+          "bytes": 3121,
+          "count": 27,
+          "sha256": "5a5aa678b27a1eb4fc6f6e19279b747c7a5ce4e289286f5a117888700b1cf3a4"
         },
         "arcs": {
           "bytes": 331,
           "count": 2,
-          "sha256": "775232a80808e192fa6cb07e49fa0f4f10ba4cb9a415ba56f09f06aa2dee68a7"
+          "sha256": "094ceb4f72538e3e2939f6f59b3ba169332a7436f6cb889cbcea5a6749c74b79"
         },
         "accidentals": {
-          "bytes": 17411,
+          "bytes": 17400,
           "count": 16,
-          "sha256": "a817ca95cb8057f162173e75c3fffaa2cf35df579f5fe849c625effb9a0c198b"
+          "sha256": "1b83613eac342347d76a52eabf1067ce4ffe0c5c8ac4573435876fa89f6ea4bc"
         },
         "lyric-bands": {
           "bytes": 468,
@@ -238,9 +238,9 @@
           "sha256": "96895e445439463ddd84174c90b91bcb9a0ce8bc3e201a88b8f753ebf5e38cdf"
         },
         "classicalSingleShot": {
-          "bytes": 9892,
+          "bytes": 9744,
           "count": 31,
-          "sha256": "a78bbe06a0ffec4a7b8cfb177c031e0a13d0524d19ad5f41c1c242a3edbf9dba"
+          "sha256": "7ecb005a298964a760ba86d6a9a3df93f9eb7ddbbecd4942ca2b69ace0af2327"
         }
       }
     },
@@ -250,7 +250,7 @@
       "sourceKind": "pdf-300dpi",
       "imageWidth": 1600,
       "imageHeight": 2264,
-      "snapshotSha256": "9db18dbf7d2e90ad5d0054603065b2c1e348062fc48455e658819ce9b29a6049",
+      "snapshotSha256": "97d93cade4c75552b7c223a1e763d73faf9cc9aae3931defe86d2ee3bb340100",
       "stepPayloads": {
         "staves": {
           "bytes": 474,
@@ -293,9 +293,9 @@
           "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "beams": {
-          "bytes": 18613,
+          "bytes": 18605,
           "count": 2,
-          "sha256": "08b7f1a728682fa8078be9367b1fdbc1fcd57fe2963e766c668b32b996a7fb57"
+          "sha256": "118bd28694b9fcceedba7c0c2d400776c56225161eaf432bef51e0149df8ac08"
         },
         "rests": {
           "bytes": 1492,
@@ -305,12 +305,12 @@
         "arcs": {
           "bytes": 496,
           "count": 3,
-          "sha256": "ded1081dbab10f0f9f57f1188a518dc89cac023cbe848ead28e015e0d193fe2e"
+          "sha256": "354c029fe2dee19660f39303ac9e05978e59c12e099874410df9c7ff1c4ab247"
         },
         "accidentals": {
-          "bytes": 8989,
+          "bytes": 8985,
           "count": 8,
-          "sha256": "7eed2ee604fdacdb7e228dd5d112a55aef8f57c0819e1f382bd5be4fb3df4a64"
+          "sha256": "4c0b51f3697bc54c71da2b357b213d2ed379085656a0b440b6dea458dd78e53c"
         },
         "lyric-bands": {
           "bytes": 281,
@@ -318,9 +318,9 @@
           "sha256": "8628527ff4ae0f5feeee52c48c5a63d68dfb0ec7c3ebd535b7a7dbb5b6fdcc3e"
         },
         "classicalSingleShot": {
-          "bytes": 5536,
+          "bytes": 5488,
           "count": 15,
-          "sha256": "aaedc3fb663d6ba6b5a88137b24cee54e82612b85f8f828892f43a6a05678ad0"
+          "sha256": "94e840e6bc8e54fa0e959b73e3faca430d130ebc04aa8bc4049f6b49ab22f289"
         }
       }
     }

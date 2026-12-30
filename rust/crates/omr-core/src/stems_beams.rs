@@ -7,8 +7,7 @@ use crate::geometry::{
 };
 use crate::header::{mask_confirmed_header_regions, resolve_guided_content_start_x};
 use crate::noteheads::{
-    has_vertical_stem, mark_guided_system_beams, read_js_flat_pixel, RawDetectedBeamSpan,
-    StemDetection,
+    has_vertical_stem, mark_guided_system_beams, RawDetectedBeamSpan, StemDetection,
 };
 use crate::preprocess::js_round;
 use crate::types::{
@@ -33,108 +32,267 @@ pub fn detect_beam_level_for_tip(
     dir: BeamSide,
     line_gap: f64,
 ) -> u8 {
+    detect_beam_level_for_tip_with_note(no_staff, width, height, tip_y, stem_x, dir, line_gap, None)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn detect_beam_level_for_tip_with_note(
+    no_staff: &[u8],
+    width: u32,
+    height: u32,
+    tip_y: f64,
+    stem_x: f64,
+    dir: BeamSide,
+    line_gap: f64,
+    note_y: Option<f64>,
+) -> u8 {
     let w = width as i32;
     let h = height as i32;
     if w <= 0 || h <= 0 {
         return 0;
     }
+    let wu = width as usize;
+    let tip_y_int = js_round(tip_y) as i32;
+    let stem_x_int = js_round(stem_x) as i32;
+    let head_clearance = 4i32.max(js_round(line_gap * 0.55) as i32);
+    let note_y_int = note_y.map(|ny| js_round(ny) as i32);
 
-    let y0 = match dir {
-        BeamSide::Up => tip_y - 2.0,
-        BeamSide::Down => tip_y - js_round(line_gap * 1.15),
+    // Locate actual left/right edges of the stem shaft so thick (2-3px) stems do not leak into flag ink counts.
+    let mut shaft_y0 = match dir {
+        BeamSide::Up => tip_y_int + 3i32.max(js_round(line_gap * 0.35) as i32),
+        BeamSide::Down => tip_y_int - 6i32.max(js_round(line_gap * 1.15) as i32),
     };
-    let y1 = match dir {
-        BeamSide::Up => tip_y + js_round(line_gap * 1.15),
-        BeamSide::Down => tip_y + 2.0,
+    let mut shaft_y1 = match dir {
+        BeamSide::Up => tip_y_int + 6i32.max(js_round(line_gap * 1.15) as i32),
+        BeamSide::Down => tip_y_int - 3i32.max(js_round(line_gap * 0.35) as i32),
+    };
+    if let Some(ny) = note_y_int {
+        match dir {
+            BeamSide::Up => shaft_y1 = shaft_y1.min(ny - 3),
+            BeamSide::Down => shaft_y0 = shaft_y0.max(ny + 3),
+        }
+    }
+    shaft_y0 = shaft_y0.max(0);
+    shaft_y1 = shaft_y1.min(h - 1);
+
+    let is_shaft_col = |cx: i32| -> bool {
+        if cx < 0 || cx >= w || shaft_y1 - shaft_y0 + 1 < 4 {
+            return false;
+        }
+        let mut ink = 0usize;
+        let total = (shaft_y1 - shaft_y0 + 1) as usize;
+        let xu = cx as usize;
+        for y in shaft_y0..=shaft_y1 {
+            let idx = (y as usize) * wu + xu;
+            if idx < no_staff.len() && no_staff[idx] == 1 {
+                ink += 1;
+            }
+        }
+        (ink as f64) / (total as f64) >= 0.8
     };
 
-    let right_box = count_region_ink(
-        no_staff,
-        width,
-        height,
-        stem_x + 1.0,
-        y0,
-        stem_x + js_round(line_gap * 1.05),
-        y1,
-    );
-    let left_box = count_region_ink(
-        no_staff,
-        width,
-        height,
-        stem_x - js_round(line_gap * 1.05),
-        y0,
-        stem_x - 1.0,
-        y1,
-    );
+    let mut stem_right_edge = stem_x_int;
+    for dx in 1..=2i32 {
+        if is_shaft_col(stem_x_int + dx) {
+            stem_right_edge = stem_x_int + dx;
+        } else {
+            break;
+        }
+    }
+    let mut stem_left_edge = stem_x_int;
+    for dx in 1..=2i32 {
+        if is_shaft_col(stem_x_int - dx) {
+            stem_left_edge = stem_x_int - dx;
+        } else {
+            break;
+        }
+    }
+
+    let outer_pad = 2i32.max(js_round(line_gap * 0.22) as i32);
+    let raw_y0 = match dir {
+        BeamSide::Up => tip_y_int - outer_pad,
+        BeamSide::Down => tip_y_int - (js_round(line_gap * 1.65) as i32),
+    };
+    let raw_y1 = match dir {
+        BeamSide::Up => tip_y_int + (js_round(line_gap * 1.65) as i32),
+        BeamSide::Down => tip_y_int + outer_pad,
+    };
+    let y0 = 0i32.max(match (dir, note_y_int) {
+        (BeamSide::Down, Some(ny)) => raw_y0.max(ny + head_clearance),
+        _ => raw_y0,
+    });
+    let y1 = (h - 1).min(match (dir, note_y_int) {
+        (BeamSide::Up, Some(ny)) => raw_y1.min(ny - head_clearance),
+        _ => raw_y1,
+    });
+    if y1 - y0 < 4 {
+        return 0;
+    }
+
+    let tip_band_y0 = match dir {
+        BeamSide::Up => y0,
+        BeamSide::Down => y0.max(tip_y_int - (js_round(line_gap * 0.95) as i32)),
+    };
+    let tip_band_y1 = match dir {
+        BeamSide::Up => y1.min(tip_y_int + (js_round(line_gap * 0.95) as i32)),
+        BeamSide::Down => y1,
+    };
+
+    let right_x0 = 0i32.max(stem_right_edge + 1);
+    let right_x1 = (w - 1).min(stem_right_edge + 5i32.max(js_round(line_gap * 1.05) as i32));
+    let right_box = if right_x0 <= right_x1 {
+        count_region_ink(
+            no_staff,
+            width,
+            height,
+            right_x0 as f64,
+            y0 as f64,
+            right_x1 as f64,
+            y1 as f64,
+        )
+    } else {
+        crate::geometry::RegionInk { ink: 0, total: 0 }
+    };
+    let right_near_tip = if right_x0 <= right_x1 && tip_band_y0 <= tip_band_y1 {
+        count_region_ink(
+            no_staff,
+            width,
+            height,
+            right_x0 as f64,
+            tip_band_y0 as f64,
+            right_x1.min(stem_right_edge + 4i32.max(js_round(line_gap * 0.85) as i32)) as f64,
+            tip_band_y1 as f64,
+        )
+    } else {
+        crate::geometry::RegionInk { ink: 0, total: 0 }
+    };
+    let mut right_active_cols = 0usize;
+    if right_x0 <= right_x1 {
+        for x in right_x0..=right_x1 {
+            let xu = x as usize;
+            for y in y0..=y1 {
+                let idx = (y as usize) * wu + xu;
+                if idx < no_staff.len() && no_staff[idx] == 1 {
+                    right_active_cols += 1;
+                    break;
+                }
+            }
+        }
+    }
+
+    let left_x0 = 0i32.max(stem_left_edge - 5i32.max(js_round(line_gap * 1.05) as i32));
+    let left_x1 = (w - 1).min(stem_left_edge - 1);
+    let left_tip_box = if left_x0 <= left_x1 && tip_band_y0 <= tip_band_y1 {
+        count_region_ink(
+            no_staff,
+            width,
+            height,
+            left_x0 as f64,
+            tip_band_y0 as f64,
+            left_x1 as f64,
+            tip_band_y1 as f64,
+        )
+    } else {
+        crate::geometry::RegionInk { ink: 0, total: 0 }
+    };
+    let left_near_tip = if left_x0 <= left_x1 && tip_band_y0 <= tip_band_y1 {
+        count_region_ink(
+            no_staff,
+            width,
+            height,
+            left_x0.max(stem_left_edge - 3i32.max(js_round(line_gap * 0.35) as i32)) as f64,
+            tip_band_y0 as f64,
+            left_x1 as f64,
+            tip_band_y1 as f64,
+        )
+    } else {
+        crate::geometry::RegionInk { ink: 0, total: 0 }
+    };
 
     let right_ratio = if right_box.total > 0 {
         right_box.ink as f64 / right_box.total as f64
     } else {
         0.0
     };
-    let left_ratio = if left_box.total > 0 {
-        left_box.ink as f64 / left_box.total as f64
+    let left_tip_ratio = if left_tip_box.total > 0 {
+        left_tip_box.ink as f64 / left_tip_box.total as f64
     } else {
         0.0
     };
-    let max_ratio = right_ratio.max(left_ratio);
-    let max_ink = right_box.ink.max(left_box.ink);
 
-    if max_ratio >= 0.085 && max_ink >= 7 {
-        let dir_sign: i32 = if right_ratio >= left_ratio { 1 } else { -1 };
-        let min_run: usize = if line_gap < 9.0 { 1 } else { 2 };
-        let max_dx = (4.0f64).max(js_round(line_gap * 0.85)) as i32;
-        let mut total_cols = 0usize;
-        let mut sec_cols = 0usize;
-        let y_start = y0.max(0.0);
-        let y_end = y1.min((h - 1) as f64);
-        let stem_x_i = stem_x.round() as i32;
+    let min_right_cols = 3usize.max(js_round(line_gap * 0.22) as usize);
+    let min_right_ink = 5usize.max(js_round(line_gap * 0.5) as usize);
+    let right_hit = right_near_tip.ink >= 2
+        && right_active_cols >= min_right_cols
+        && right_box.ink >= min_right_ink
+        && right_ratio >= 0.055;
 
-        if y_start <= y_end {
-            for dx in 2..=max_dx {
-                let check_x = stem_x_i + dir_sign * dx;
-                if check_x < 0 || check_x >= w {
-                    continue;
-                }
-                total_cols += 1;
-                let mut sig_runs = 0usize;
-                let mut has_merged_double = false;
-                let mut cur_run = 0usize;
-                let mut y = y_start;
-                while y <= y_end {
-                    if read_js_flat_pixel(no_staff, y, width, check_x) {
-                        cur_run += 1;
-                    } else if cur_run > 0 {
-                        if cur_run >= min_run {
-                            sig_runs += 1;
-                            if (cur_run as f64) >= (4.0f64).max(line_gap * 0.92) {
-                                has_merged_double = true;
-                            }
-                        }
-                        cur_run = 0;
-                    }
-                    y += 1.0;
-                }
-                if cur_run > 0 && cur_run >= min_run {
+    let min_left_ink = 7usize.max(js_round(line_gap * 0.65) as usize);
+    let left_hit = left_near_tip.ink >= 2 && left_tip_box.ink >= min_left_ink && left_tip_ratio >= 0.14;
+
+    if !right_hit && !left_hit {
+        return 0;
+    }
+
+    let dir_sign: i32 = if right_hit && (!left_hit || right_ratio >= left_tip_ratio) {
+        1
+    } else {
+        -1
+    };
+    let base_edge = if dir_sign == 1 {
+        stem_right_edge
+    } else {
+        stem_left_edge
+    };
+    let chosen_ratio = if dir_sign == 1 {
+        right_ratio
+    } else {
+        left_tip_ratio
+    };
+    let min_run: usize = if line_gap < 9.0 { 1 } else { 2 };
+    let max_dx = 4i32.max(js_round(line_gap * 0.9) as i32);
+    let mut total_cols = 0usize;
+    let mut sec_cols = 0usize;
+    for dx in 1..=max_dx {
+        let check_x = base_edge + dir_sign * dx;
+        if check_x < 0 || check_x >= w {
+            continue;
+        }
+        total_cols += 1;
+        let mut sig_runs = 0usize;
+        let mut has_merged_double = false;
+        let mut cur_run = 0usize;
+        let xu = check_x as usize;
+        for y in y0..=y1 {
+            let idx = (y as usize) * wu + xu;
+            if idx < no_staff.len() && no_staff[idx] == 1 {
+                cur_run += 1;
+            } else if cur_run > 0 {
+                if cur_run >= min_run {
                     sig_runs += 1;
                     if (cur_run as f64) >= (4.0f64).max(line_gap * 0.92) {
                         has_merged_double = true;
                     }
                 }
-                if (sig_runs >= 2 || has_merged_double) && max_ratio >= 0.22 {
-                    sec_cols += 1;
-                }
+                cur_run = 0;
             }
         }
-
-        let needed = (2usize).max((total_cols as f64 * 0.55).ceil() as usize);
-        if total_cols >= 3 && sec_cols >= needed {
-            return 2;
+        if cur_run > 0 && cur_run >= min_run {
+            sig_runs += 1;
+            if (cur_run as f64) >= (4.0f64).max(line_gap * 0.92) {
+                has_merged_double = true;
+            }
         }
-        return 1;
+        if (sig_runs >= 2 || has_merged_double) && chosen_ratio >= 0.18 {
+            sec_cols += 1;
+        }
     }
 
-    0
+    let needed = 2usize.max(((total_cols as f64) * 0.55).ceil() as usize);
+    if total_cols >= 3 && sec_cols >= needed {
+        return 2;
+    }
+    1
 }
 
 pub fn is_system_polyphonic(sys: &GuidedStaffSystem, sys_notes: &[GuidedNotehead]) -> bool {
@@ -647,7 +805,7 @@ pub fn detect_guided_step4_stems(
 
             if stem.direction == StemDirection::Both {
                 let up_beam = if detected_fill == NoteheadFill::Filled {
-                    detect_beam_level_for_tip(
+                    detect_beam_level_for_tip_with_note(
                         &no_staff,
                         width,
                         height,
@@ -655,12 +813,13 @@ pub fn detect_guided_step4_stems(
                         stem.stem_x,
                         BeamSide::Up,
                         geom.line_gap,
+                        Some(nh.y),
                     )
                 } else {
                     0
                 };
                 let down_beam = if detected_fill == NoteheadFill::Filled {
-                    detect_beam_level_for_tip(
+                    detect_beam_level_for_tip_with_note(
                         &no_staff,
                         width,
                         height,
@@ -668,6 +827,7 @@ pub fn detect_guided_step4_stems(
                         stem.down_stem_x.unwrap_or(nh.x),
                         BeamSide::Down,
                         geom.line_gap,
+                        Some(nh.y),
                     )
                 } else {
                     0
@@ -736,7 +896,7 @@ pub fn detect_guided_step4_stems(
 
             let beam_level = match stem.direction {
                 StemDirection::Up if detected_fill == NoteheadFill::Filled => {
-                    detect_beam_level_for_tip(
+                    detect_beam_level_for_tip_with_note(
                         &no_staff,
                         width,
                         height,
@@ -744,10 +904,11 @@ pub fn detect_guided_step4_stems(
                         stem.stem_x,
                         BeamSide::Up,
                         geom.line_gap,
+                        Some(nh.y),
                     )
                 }
                 StemDirection::Down if detected_fill == NoteheadFill::Filled => {
-                    detect_beam_level_for_tip(
+                    detect_beam_level_for_tip_with_note(
                         &no_staff,
                         width,
                         height,
@@ -755,6 +916,7 @@ pub fn detect_guided_step4_stems(
                         stem.stem_x,
                         BeamSide::Down,
                         geom.line_gap,
+                        Some(nh.y),
                     )
                 }
                 _ => 0,
@@ -1725,5 +1887,107 @@ mod tests {
         assert_eq!(res.noteheads[0].voice, Some(VoiceAssignment::Single(1)));
         assert_eq!(res.noteheads[1].stem_direction, StemDirection::Down);
         assert_eq!(res.noteheads[1].voice, Some(VoiceAssignment::Single(2)));
+    }
+
+    #[test]
+    fn thick_quarter_stem_is_not_misclassified_as_eighth_flag() {
+        let width = 160u32;
+        let height = 160u32;
+        let wu = width as usize;
+        let mut no_staff = vec![0u8; wu * (height as usize)];
+        // 3px-wide vertical quarter-note stem shaft from y=40..90 at x=80,81,82.
+        for y in 40..=90usize {
+            for x in 80..=82usize {
+                no_staff[y * wu + x] = 1;
+            }
+        }
+        let level = detect_beam_level_for_tip_with_note(
+            &no_staff,
+            width,
+            height,
+            40.0,
+            80.0,
+            BeamSide::Up,
+            12.0,
+            Some(92.0),
+        );
+        assert_eq!(level, 0);
+    }
+
+    #[test]
+    fn isolated_eighth_flags_detected_for_up_down_and_staff_broken_flags() {
+        let width = 160u32;
+        let height = 180u32;
+        let wu = width as usize;
+        let line_gap = 12.0;
+
+        // Up-stem eighth note with a curved flag broken by a removed staff line near the tip.
+        let mut up_buf = vec![0u8; wu * (height as usize)];
+        for y in 44..=96usize {
+            up_buf[y * wu + 80] = 1;
+            up_buf[y * wu + 81] = 1;
+        }
+        for (dx, y0, y1) in [(2usize, 46usize, 48usize), (5, 49, 53), (6, 52, 57), (7, 55, 61)] {
+            for y in y0..=y1 {
+                up_buf[y * wu + (80 + dx)] = 1;
+            }
+        }
+        let up_level = detect_beam_level_for_tip_with_note(
+            &up_buf,
+            width,
+            height,
+            44.0,
+            80.0,
+            BeamSide::Up,
+            line_gap,
+            Some(98.0),
+        );
+        assert_eq!(up_level, 1);
+
+        // Down-stem eighth note with curved flag to the right of the stem.
+        let mut down_buf = vec![0u8; wu * (height as usize)];
+        for y in 64..=118usize {
+            down_buf[y * wu + 60] = 1;
+            down_buf[y * wu + 61] = 1;
+        }
+        for (dx, y0, y1) in [(2usize, 114usize, 117usize), (4, 110, 115), (6, 105, 111), (7, 101, 106)] {
+            for y in y0..=y1 {
+                down_buf[y * wu + (60 + dx)] = 1;
+            }
+        }
+        let down_level = detect_beam_level_for_tip_with_note(
+            &down_buf,
+            width,
+            height,
+            118.0,
+            60.0,
+            BeamSide::Down,
+            line_gap,
+            Some(62.0),
+        );
+        assert_eq!(down_level, 1);
+    }
+
+    #[test]
+    fn guided_step4_stems_handles_fractional_notehead_y() {
+        let width = 320u32;
+        let height = 220u32;
+        let wu = width as usize;
+        let sys = sample_system(width as f64, 1);
+        let mut bin = vec![0u8; wu * (height as usize)];
+        draw_staff(&mut bin, width, &sys);
+
+        draw_filled_oval(&mut bin, width, height, 120.0, 110.5, 6.2, 4.7);
+        for y in 68..=110usize {
+            bin[y * wu + 125] = 1;
+            bin[y * wu + 126] = 1;
+        }
+
+        let notes = vec![make_note("frac", 120.0, 110.5, 3)];
+        let res = detect_guided_step4_stems(
+            &bin, width, height, &[sys], &notes, &[], &[], &[], None, None, None,
+        );
+        assert_eq!(res.noteheads[0].stem_direction, StemDirection::Up);
+        assert_eq!(res.noteheads[0].note_type, NoteType::Quarter);
     }
 }

@@ -1512,91 +1512,159 @@ function hasVerticalStem(
   downTipY?: number;
   downStemX?: number;
 } {
+  const cyInt = Math.round(cy);
+  if (width <= 0 || height <= 0 || cyInt < 0 || cyInt >= height) {
+    return { hasStem: false, direction: 'none', stemLength: 0, tipY: cy, stemX: cx };
+  }
+
   const minStemLen = Math.round(lineGap * 1.75);
-  const maxStemScan = Math.round(lineGap * 4.2);
+  const maxStemScan = Math.round(lineGap * 5.2);
   const startTolerance = Math.max(5, Math.round(lineGap * 0.55));
+  const maxGap = Math.min(3, Math.max(2, Math.round(lineGap * 0.18)));
+  const maxDrift = Math.max(2, Math.round(lineGap * 0.2));
+
+  const traceStemSide = (
+    bandStart: number,
+    bandEnd: number,
+    dirSign: -1 | 1
+  ): { len: number; inkCount: number; tipX: number; stemX: number } => {
+    const xMinBound = Math.max(0, bandStart - 1);
+    const xMaxBound = Math.min(width - 1, bandEnd + 1);
+    let bestLen = 0;
+    let bestInk = 0;
+    let bestTipX = bandStart;
+    let bestBaseX = bandStart;
+
+    for (let x0 = Math.max(0, bandStart); x0 <= bandEnd && x0 < width; x0++) {
+      let curX = x0;
+      let started = false;
+      let firstInkDy = 0;
+      let lastInkDy = 0;
+      let inkCount = 0;
+      let gapRun = 0;
+      let tipX = x0;
+
+      for (let dy = 2; dy <= maxStemScan; dy++) {
+        const y = cyInt + dirSign * dy;
+        if (y < 0 || y >= height) break;
+
+        let hit = false;
+        let nextX = curX;
+        if (curX >= 0 && curX < width && noStaff[y * width + curX] === 1) {
+          hit = true;
+        } else if (started) {
+          const yNext = y + dirSign;
+          const hasNextY = yNext >= 0 && yNext < height;
+          let bestCandScore = -1;
+          for (const step of [-1, 1]) {
+            const candX = curX + step;
+            if (candX < xMinBound || candX > xMaxBound) continue;
+            if (Math.abs(candX - x0) > maxDrift) continue;
+            if (noStaff[y * width + candX] !== 1) continue;
+            const continuesNext = hasNextY && noStaff[yNext * width + candX] === 1 ? 2 : 0;
+            const closeToBase = Math.abs(candX - x0) <= Math.abs(curX - x0) ? 1 : 0;
+            const score = continuesNext + closeToBase;
+            if (score > bestCandScore) {
+              bestCandScore = score;
+              nextX = candX;
+              hit = true;
+            }
+          }
+        }
+
+        if (hit) {
+          curX = nextX;
+          if (!started) {
+            started = true;
+            firstInkDy = dy;
+            inkCount = 1;
+          } else {
+            inkCount++;
+          }
+          lastInkDy = dy;
+          tipX = curX;
+          gapRun = 0;
+        } else if (!started) {
+          if (dy >= startTolerance) break;
+        } else {
+          gapRun++;
+          if (inkCount <= 3) {
+            if (dy < startTolerance) {
+              started = false;
+              firstInkDy = 0;
+              lastInkDy = 0;
+              inkCount = 0;
+              gapRun = 0;
+              curX = x0;
+            } else {
+              break;
+            }
+          } else if (gapRun > maxGap) {
+            break;
+          }
+        }
+      }
+
+      if (started && lastInkDy >= minStemLen && inkCount >= minStemLen) {
+        const activeSpan = Math.max(1, lastInkDy - firstInkDy + 1);
+        if (inkCount / activeSpan >= 0.65) {
+          if (inkCount > bestInk || (inkCount === bestInk && lastInkDy > bestLen)) {
+            bestInk = inkCount;
+            bestLen = lastInkDy;
+            bestTipX = tipX;
+            bestBaseX = x0;
+          }
+        }
+      }
+    }
+
+    return {
+      len: bestLen,
+      inkCount: bestInk,
+      tipX: bestLen > 0 ? bestTipX : bandStart,
+      stemX: bestLen > 0 ? bestBaseX : bandStart,
+    };
+  };
 
   const rightXStart = Math.round(cx + lineGap * 0.25);
   const rightXEnd = Math.round(cx + lineGap * 0.8);
-
-  let bestUpLen = 0;
-  let bestUpX = rightXStart;
-  for (let x = rightXStart; x <= rightXEnd && x < width; x++) {
-    let len = 0;
-    for (let dy = 2; dy <= maxStemScan && cy - dy >= 0; dy++) {
-      if (noStaff[(cy - dy) * width + x] === 1) {
-        len++;
-      } else if (len === 0) {
-        if (dy >= startTolerance) break;
-      } else if (len > 3) {
-        if (cy - dy - 1 >= 0 && noStaff[(cy - dy - 1) * width + x] === 1) len++;
-        else break;
-      } else {
-        break;
-      }
-    }
-    if (len > bestUpLen) {
-      bestUpLen = len;
-      bestUpX = x;
-    }
-  }
+  const upTrace = traceStemSide(rightXStart, rightXEnd, -1);
 
   const leftXStart = Math.round(cx - lineGap * 0.8);
   const leftXEnd = Math.round(cx - lineGap * 0.25);
+  const downTrace = traceStemSide(leftXStart, leftXEnd, 1);
 
-  let bestDownLen = 0;
-  let bestDownX = leftXStart;
-  for (let x = Math.max(0, leftXStart); x <= leftXEnd && x < width; x++) {
-    let len = 0;
-    for (let dy = 2; dy <= maxStemScan && cy + dy < height; dy++) {
-      if (noStaff[(cy + dy) * width + x] === 1) {
-        len++;
-      } else if (len === 0) {
-        if (dy >= startTolerance) break;
-      } else if (len > 3) {
-        if (cy + dy + 1 < height && noStaff[(cy + dy + 1) * width + x] === 1) len++;
-        else break;
-      } else {
-        break;
-      }
-    }
-    if (len > bestDownLen) {
-      bestDownLen = len;
-      bestDownX = x;
-    }
-  }
-
-  const hasUp = bestUpLen >= minStemLen;
-  const hasDown = bestDownLen >= minStemLen;
+  const hasUp = upTrace.len >= minStemLen;
+  const hasDown = downTrace.len >= minStemLen;
 
   if (hasUp && hasDown) {
     return {
       hasStem: true,
       direction: 'both',
-      stemLength: bestUpLen,
-      tipY: Math.max(0, cy - bestUpLen),
-      stemX: bestUpX,
-      downStemLength: bestDownLen,
-      downTipY: Math.min(height - 1, cy + bestDownLen),
-      downStemX: bestDownX,
+      stemLength: upTrace.len,
+      tipY: Math.max(0, cyInt - upTrace.len),
+      stemX: upTrace.tipX,
+      downStemLength: downTrace.len,
+      downTipY: Math.min(height - 1, cyInt + downTrace.len),
+      downStemX: downTrace.tipX,
     };
   }
   if (hasUp) {
     return {
       hasStem: true,
       direction: 'up',
-      stemLength: bestUpLen,
-      tipY: Math.max(0, cy - bestUpLen),
-      stemX: bestUpX,
+      stemLength: upTrace.len,
+      tipY: Math.max(0, cyInt - upTrace.len),
+      stemX: upTrace.tipX,
     };
   }
   if (hasDown) {
     return {
       hasStem: true,
       direction: 'down',
-      stemLength: bestDownLen,
-      tipY: Math.min(height - 1, cy + bestDownLen),
-      stemX: bestDownX,
+      stemLength: downTrace.len,
+      tipY: Math.min(height - 1, cyInt + downTrace.len),
+      stemX: downTrace.tipX,
     };
   }
   return { hasStem: false, direction: 'none', stemLength: 0, tipY: cy, stemX: cx };
@@ -3028,70 +3096,166 @@ function detectBeamLevelForTip(
   tipY: number,
   stemX: number,
   dir: 'up' | 'down',
-  lineGap: number
+  lineGap: number,
+  noteY?: number
 ): 0 | 1 | 2 {
-  const y0 = dir === 'up' ? tipY - 2 : tipY - Math.round(lineGap * 1.15);
-  const y1 = dir === 'up' ? tipY + Math.round(lineGap * 1.15) : tipY + 2;
+  if (width <= 0 || height <= 0) return 0;
+  const tipYInt = Math.round(tipY);
+  const stemXInt = Math.round(stemX);
+  const headClearance = Math.max(4, Math.round(lineGap * 0.55));
+  const noteYInt = noteY !== undefined ? Math.round(noteY) : undefined;
 
-  const rightBox = countRegionInk(
-    noStaff,
-    width,
-    height,
-    stemX + 1,
-    y0,
-    stemX + Math.round(lineGap * 1.05),
-    y1
+  // Locate actual left/right edges of the stem shaft so thick (2-3px) stems do not leak into flag ink counts.
+  let shaftY0 =
+    dir === 'up'
+      ? tipYInt + Math.max(3, Math.round(lineGap * 0.35))
+      : tipYInt - Math.max(6, Math.round(lineGap * 1.15));
+  let shaftY1 =
+    dir === 'up'
+      ? tipYInt + Math.max(6, Math.round(lineGap * 1.15))
+      : tipYInt - Math.max(3, Math.round(lineGap * 0.35));
+  if (noteYInt !== undefined) {
+    if (dir === 'up') shaftY1 = Math.min(shaftY1, noteYInt - 3);
+    else shaftY0 = Math.max(shaftY0, noteYInt + 3);
+  }
+  shaftY0 = Math.max(0, shaftY0);
+  shaftY1 = Math.min(height - 1, shaftY1);
+
+  const isShaftCol = (cx: number): boolean => {
+    if (cx < 0 || cx >= width || shaftY1 - shaftY0 + 1 < 4) return false;
+    let ink = 0;
+    const total = shaftY1 - shaftY0 + 1;
+    for (let y = shaftY0; y <= shaftY1; y++) {
+      if (noStaff[y * width + cx] === 1) ink++;
+    }
+    return ink / total >= 0.8;
+  };
+
+  let stemRightEdge = stemXInt;
+  for (let dx = 1; dx <= 2; dx++) {
+    if (isShaftCol(stemXInt + dx)) stemRightEdge = stemXInt + dx;
+    else break;
+  }
+  let stemLeftEdge = stemXInt;
+  for (let dx = 1; dx <= 2; dx++) {
+    if (isShaftCol(stemXInt - dx)) stemLeftEdge = stemXInt - dx;
+    else break;
+  }
+
+  const outerPad = Math.max(2, Math.round(lineGap * 0.22));
+  const rawY0 = dir === 'up' ? tipYInt - outerPad : tipYInt - Math.round(lineGap * 1.65);
+  const rawY1 = dir === 'up' ? tipYInt + Math.round(lineGap * 1.65) : tipYInt + outerPad;
+  const y0 = Math.max(
+    0,
+    dir === 'down' && noteYInt !== undefined ? Math.max(rawY0, noteYInt + headClearance) : rawY0
   );
-  const leftBox = countRegionInk(
-    noStaff,
-    width,
-    height,
-    stemX - Math.round(lineGap * 1.05),
-    y0,
-    stemX - 1,
-    y1
+  const y1 = Math.min(
+    height - 1,
+    dir === 'up' && noteYInt !== undefined ? Math.min(rawY1, noteYInt - headClearance) : rawY1
   );
+  if (y1 - y0 < 4) return 0;
+
+  const tipBandY0 =
+    dir === 'up' ? y0 : Math.max(y0, tipYInt - Math.round(lineGap * 0.95));
+  const tipBandY1 =
+    dir === 'up' ? Math.min(y1, tipYInt + Math.round(lineGap * 0.95)) : y1;
+
+  const rightX0 = Math.max(0, stemRightEdge + 1);
+  const rightX1 = Math.min(width - 1, stemRightEdge + Math.max(5, Math.round(lineGap * 1.05)));
+  const rightBox =
+    rightX0 <= rightX1
+      ? countRegionInk(noStaff, width, height, rightX0, y0, rightX1, y1)
+      : { ink: 0, total: 0 };
+  const rightNearTip =
+    rightX0 <= rightX1 && tipBandY0 <= tipBandY1
+      ? countRegionInk(
+          noStaff,
+          width,
+          height,
+          rightX0,
+          tipBandY0,
+          Math.min(rightX1, stemRightEdge + Math.max(4, Math.round(lineGap * 0.85))),
+          tipBandY1
+        )
+      : { ink: 0, total: 0 };
+  let rightActiveCols = 0;
+  for (let x = rightX0; x <= rightX1; x++) {
+    for (let y = y0; y <= y1; y++) {
+      if (noStaff[y * width + x] === 1) {
+        rightActiveCols++;
+        break;
+      }
+    }
+  }
+
+  const leftX0 = Math.max(0, stemLeftEdge - Math.max(5, Math.round(lineGap * 1.05)));
+  const leftX1 = Math.min(width - 1, stemLeftEdge - 1);
+  const leftTipBox =
+    leftX0 <= leftX1 && tipBandY0 <= tipBandY1
+      ? countRegionInk(noStaff, width, height, leftX0, tipBandY0, leftX1, tipBandY1)
+      : { ink: 0, total: 0 };
+  const leftNearTip =
+    leftX0 <= leftX1 && tipBandY0 <= tipBandY1
+      ? countRegionInk(
+          noStaff,
+          width,
+          height,
+          Math.max(leftX0, stemLeftEdge - Math.max(3, Math.round(lineGap * 0.35))),
+          tipBandY0,
+          leftX1,
+          tipBandY1
+        )
+      : { ink: 0, total: 0 };
 
   const rightRatio = rightBox.total > 0 ? rightBox.ink / rightBox.total : 0;
-  const leftRatio = leftBox.total > 0 ? leftBox.ink / leftBox.total : 0;
-  const maxRatio = Math.max(rightRatio, leftRatio);
-  const maxInk = Math.max(rightBox.ink, leftBox.ink);
+  const leftTipRatio = leftTipBox.total > 0 ? leftTipBox.ink / leftTipBox.total : 0;
 
-  if (maxRatio >= 0.085 && maxInk >= 7) {
-    const dirSign = rightRatio >= leftRatio ? 1 : -1;
-    const minRun = lineGap < 9 ? 1 : 2;
-    const maxDx = Math.max(4, Math.round(lineGap * 0.85));
-    let totalCols = 0;
-    let secCols = 0;
-    const yStart = Math.max(0, y0);
-    const yEnd = Math.min(height - 1, y1);
-    for (let dx = 2; dx <= maxDx; dx++) {
-      const checkX = stemX + dirSign * dx;
-      if (checkX < 0 || checkX >= width) continue;
-      totalCols++;
-      const runs: number[] = [];
-      let curRun = 0;
-      for (let y = yStart; y <= yEnd; y++) {
-        if (noStaff[y * width + checkX] === 1) {
-          curRun++;
-        } else if (curRun > 0) {
-          runs.push(curRun);
-          curRun = 0;
-        }
-      }
-      if (curRun > 0) runs.push(curRun);
-      const sigRuns = runs.filter((len) => len >= minRun);
-      const hasMergedDouble = sigRuns.some((len) => len >= Math.max(4, lineGap * 0.92));
-      if ((sigRuns.length >= 2 || hasMergedDouble) && maxRatio >= 0.22) {
-        secCols++;
+  const minRightCols = Math.max(3, Math.round(lineGap * 0.22));
+  const minRightInk = Math.max(5, Math.round(lineGap * 0.5));
+  const rightHit =
+    rightNearTip.ink >= 2 &&
+    rightActiveCols >= minRightCols &&
+    rightBox.ink >= minRightInk &&
+    rightRatio >= 0.055;
+
+  const minLeftInk = Math.max(7, Math.round(lineGap * 0.65));
+  const leftHit =
+    leftNearTip.ink >= 2 && leftTipBox.ink >= minLeftInk && leftTipRatio >= 0.14;
+
+  if (!rightHit && !leftHit) return 0;
+
+  const dirSign = rightHit && (!leftHit || rightRatio >= leftTipRatio) ? 1 : -1;
+  const baseEdge = dirSign === 1 ? stemRightEdge : stemLeftEdge;
+  const chosenRatio = dirSign === 1 ? rightRatio : leftTipRatio;
+  const minRun = lineGap < 9 ? 1 : 2;
+  const maxDx = Math.max(4, Math.round(lineGap * 0.9));
+  let totalCols = 0;
+  let secCols = 0;
+  for (let dx = 1; dx <= maxDx; dx++) {
+    const checkX = baseEdge + dirSign * dx;
+    if (checkX < 0 || checkX >= width) continue;
+    totalCols++;
+    const runs: number[] = [];
+    let curRun = 0;
+    for (let y = y0; y <= y1; y++) {
+      if (noStaff[y * width + checkX] === 1) {
+        curRun++;
+      } else if (curRun > 0) {
+        runs.push(curRun);
+        curRun = 0;
       }
     }
-    if (totalCols >= 3 && secCols >= Math.max(2, Math.ceil(totalCols * 0.55))) {
-      return 2;
+    if (curRun > 0) runs.push(curRun);
+    const sigRuns = runs.filter((len) => len >= minRun);
+    const hasMergedDouble = sigRuns.some((len) => len >= Math.max(4, lineGap * 0.92));
+    if ((sigRuns.length >= 2 || hasMergedDouble) && chosenRatio >= 0.18) {
+      secCols++;
     }
-    return 1;
   }
-  return 0;
+  if (totalCols >= 3 && secCols >= Math.max(2, Math.ceil(totalCols * 0.55))) {
+    return 2;
+  }
+  return 1;
 }
 
 function isSystemPolyphonic(sys: GuidedStaffSystem, sysNotes: GuidedNotehead[]): boolean {
@@ -3428,7 +3592,7 @@ export function detectGuidedStep4Stems(
     if (stem.direction === 'both') {
       const upBeam =
         detectedFill === 'filled'
-          ? detectBeamLevelForTip(noStaff, width, height, stem.tipY, stem.stemX, 'up', geom.lineGap)
+          ? detectBeamLevelForTip(noStaff, width, height, stem.tipY, stem.stemX, 'up', geom.lineGap, nh.y)
           : 0;
       const downBeam =
         detectedFill === 'filled'
@@ -3439,7 +3603,8 @@ export function detectGuidedStep4Stems(
               stem.downTipY ?? nh.y,
               stem.downStemX ?? nh.x,
               'down',
-              geom.lineGap
+              geom.lineGap,
+              nh.y
             )
           : 0;
       rawStemByNoteId.set(nh.id, { stem, upBeam, downBeam, lineGap: geom.lineGap });
@@ -3502,7 +3667,8 @@ export function detectGuidedStep4Stems(
             stem.tipY,
             stem.stemX,
             stem.direction,
-            geom.lineGap
+            geom.lineGap,
+            nh.y
           )
         : 0;
 

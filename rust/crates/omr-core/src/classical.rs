@@ -842,85 +842,177 @@ fn has_vertical_stem(
     let w = width as i32;
     let h = height as i32;
     let wu = width as usize;
+    let cy_int = cy;
+    if w <= 0 || h <= 0 || cy_int < 0 || cy_int >= h {
+        return StemInfo {
+            has_stem: false,
+            direction: None,
+            tip_y: cy_int,
+            stem_x: cx,
+        };
+    }
+
     let min_stem_len = js_round(line_gap * 1.75) as i32;
-    let max_stem_scan = js_round(line_gap * 4.2) as i32;
+    let max_stem_scan = js_round(line_gap * 5.2) as i32;
+    let start_tolerance = 5i32.max(js_round(line_gap * 0.55) as i32);
+    let max_gap = 3i32.min(2i32.max(js_round(line_gap * 0.18) as i32));
+    let max_drift = 2i32.max(js_round(line_gap * 0.2) as i32);
+
+    let pixel_on = |y: i32, x: i32| -> bool {
+        if y < 0 || y >= h || x < 0 || x >= w {
+            return false;
+        }
+        let idx = (y as usize) * wu + (x as usize);
+        idx < no_staff.len() && no_staff[idx] == 1
+    };
+
+    let trace_stem_side = |band_start: i32, band_end: i32, dir_sign: i32| -> (i32, i32, i32) {
+        let x_min_bound = 0i32.max(band_start - 1);
+        let x_max_bound = (w - 1).min(band_end + 1);
+        let mut best_len = 0i32;
+        let mut best_ink = 0i32;
+        let mut best_tip_x = band_start;
+
+        let loop_start = band_start.max(0);
+        let loop_end = band_end.min(w - 1);
+        if loop_start <= loop_end {
+            for x0 in loop_start..=loop_end {
+                let mut cur_x = x0;
+                let mut started = false;
+                let mut first_ink_dy = 0i32;
+                let mut last_ink_dy = 0i32;
+                let mut ink_count = 0i32;
+                let mut gap_run = 0i32;
+                let mut tip_x = x0;
+
+                for dy in 2..=max_stem_scan {
+                    let y = cy_int + dir_sign * dy;
+                    if y < 0 || y >= h {
+                        break;
+                    }
+
+                    let mut hit = false;
+                    let mut next_x = cur_x;
+                    if pixel_on(y, cur_x) {
+                        hit = true;
+                    } else if started {
+                        let y_next = y + dir_sign;
+                        let has_next_y = y_next >= 0 && y_next < h;
+                        let mut best_cand_score = -1i32;
+                        for step in [-1i32, 1i32] {
+                            let cand_x = cur_x + step;
+                            if cand_x < x_min_bound || cand_x > x_max_bound {
+                                continue;
+                            }
+                            if (cand_x - x0).abs() > max_drift {
+                                continue;
+                            }
+                            if !pixel_on(y, cand_x) {
+                                continue;
+                            }
+                            let continues_next = if has_next_y && pixel_on(y_next, cand_x) {
+                                2
+                            } else {
+                                0
+                            };
+                            let close_to_base = if (cand_x - x0).abs() <= (cur_x - x0).abs() {
+                                1
+                            } else {
+                                0
+                            };
+                            let score = continues_next + close_to_base;
+                            if score > best_cand_score {
+                                best_cand_score = score;
+                                next_x = cand_x;
+                                hit = true;
+                            }
+                        }
+                    }
+
+                    if hit {
+                        cur_x = next_x;
+                        if !started {
+                            started = true;
+                            first_ink_dy = dy;
+                            ink_count = 1;
+                        } else {
+                            ink_count += 1;
+                        }
+                        last_ink_dy = dy;
+                        tip_x = cur_x;
+                        gap_run = 0;
+                    } else if !started {
+                        if dy >= start_tolerance {
+                            break;
+                        }
+                    } else {
+                        gap_run += 1;
+                        if ink_count <= 3 {
+                            if dy < start_tolerance {
+                                started = false;
+                                first_ink_dy = 0;
+                                last_ink_dy = 0;
+                                ink_count = 0;
+                                gap_run = 0;
+                                cur_x = x0;
+                            } else {
+                                break;
+                            }
+                        } else if gap_run > max_gap {
+                            break;
+                        }
+                    }
+                }
+
+                if started && last_ink_dy >= min_stem_len && ink_count >= min_stem_len {
+                    let active_span = (last_ink_dy - first_ink_dy + 1).max(1);
+                    if (ink_count as f64) / (active_span as f64) >= 0.65
+                        && (ink_count > best_ink
+                            || (ink_count == best_ink && last_ink_dy > best_len))
+                    {
+                        best_ink = ink_count;
+                        best_len = last_ink_dy;
+                        best_tip_x = tip_x;
+                    }
+                }
+            }
+        }
+
+        (
+            best_len,
+            best_ink,
+            if best_len > 0 { best_tip_x } else { band_start },
+        )
+    };
 
     let right_x_start = js_round(cx as f64 + line_gap * 0.26) as i32;
     let right_x_end = js_round(cx as f64 + line_gap * 0.78) as i32;
-
-    let mut best_up_len = 0i32;
-    let mut best_up_x = right_x_start;
-    let mut x = right_x_start;
-    while x <= right_x_end && x < w {
-        let mut len = 0i32;
-        let mut dy = 2i32;
-        while dy <= max_stem_scan && cy - dy >= 0 {
-            if x >= 0 && no_staff[((cy - dy) as usize) * wu + (x as usize)] == 1 {
-                len += 1;
-            } else if len > 3 {
-                if x >= 0 && cy - dy - 1 >= 0 && no_staff[((cy - dy - 1) as usize) * wu + (x as usize)] == 1 {
-                    len += 1;
-                } else {
-                    break;
-                }
-            }
-            dy += 1;
-        }
-        if len > best_up_len {
-            best_up_len = len;
-            best_up_x = x;
-        }
-        x += 1;
-    }
+    let (up_len, _up_ink, up_tip_x) = trace_stem_side(right_x_start, right_x_end, -1);
 
     let left_x_start = js_round(cx as f64 - line_gap * 0.78) as i32;
     let left_x_end = js_round(cx as f64 - line_gap * 0.26) as i32;
+    let (down_len, _down_ink, down_tip_x) = trace_stem_side(left_x_start, left_x_end, 1);
 
-    let mut best_down_len = 0i32;
-    let mut best_down_x = left_x_start;
-    let mut x = left_x_start.max(0);
-    while x <= left_x_end && x < w {
-        let mut len = 0i32;
-        let mut dy = 2i32;
-        while dy <= max_stem_scan && cy + dy < h {
-            if no_staff[((cy + dy) as usize) * wu + (x as usize)] == 1 {
-                len += 1;
-            } else if len > 3 {
-                if cy + dy + 1 < h && no_staff[((cy + dy + 1) as usize) * wu + (x as usize)] == 1 {
-                    len += 1;
-                } else {
-                    break;
-                }
-            }
-            dy += 1;
-        }
-        if len > best_down_len {
-            best_down_len = len;
-            best_down_x = x;
-        }
-        x += 1;
-    }
-
-    if best_up_len >= min_stem_len && best_up_len >= best_down_len {
+    if up_len >= min_stem_len && up_len >= down_len {
         return StemInfo {
             has_stem: true,
             direction: Some(StemDir::Up),
-            tip_y: (cy - best_up_len).max(0),
-            stem_x: best_up_x,
+            tip_y: (cy_int - up_len).max(0),
+            stem_x: up_tip_x,
         };
     }
-    if best_down_len >= min_stem_len {
+    if down_len >= min_stem_len {
         return StemInfo {
             has_stem: true,
             direction: Some(StemDir::Down),
-            tip_y: (cy + best_down_len).min(h - 1),
-            stem_x: best_down_x,
+            tip_y: (cy_int + down_len).min(h - 1),
+            stem_x: down_tip_x,
         };
     }
     StemInfo {
         has_stem: false,
         direction: None,
-        tip_y: cy,
+        tip_y: cy_int,
         stem_x: cx,
     }
 }
@@ -937,66 +1029,194 @@ fn detect_beam_or_flag_level(
     let Some(dir) = direction else {
         return (0, 0.0);
     };
+    let w = width as i32;
+    let h = height as i32;
+    if w <= 0 || h <= 0 {
+        return (0, 0.0);
+    }
+    let wu = width as usize;
+    let tip_y_int = tip_y;
+    let stem_x_int = stem_x;
 
-    let y0 = match dir {
-        StemDir::Up => (tip_y - 2) as f64,
-        StemDir::Down => (tip_y as f64) - js_round(line_gap * 1.15),
-    };
-    let y1 = match dir {
-        StemDir::Up => (tip_y as f64) + js_round(line_gap * 1.15),
-        StemDir::Down => (tip_y + 2) as f64,
+    let shaft_y0 = 0i32.max(match dir {
+        StemDir::Up => tip_y_int + 3i32.max(js_round(line_gap * 0.35) as i32),
+        StemDir::Down => tip_y_int - 6i32.max(js_round(line_gap * 1.15) as i32),
+    });
+    let shaft_y1 = (h - 1).min(match dir {
+        StemDir::Up => tip_y_int + 6i32.max(js_round(line_gap * 1.15) as i32),
+        StemDir::Down => tip_y_int - 3i32.max(js_round(line_gap * 0.35) as i32),
+    });
+
+    let is_shaft_col = |cx: i32| -> bool {
+        if cx < 0 || cx >= w || shaft_y1 - shaft_y0 + 1 < 4 {
+            return false;
+        }
+        let mut ink = 0usize;
+        let total = (shaft_y1 - shaft_y0 + 1) as usize;
+        let xu = cx as usize;
+        for y in shaft_y0..=shaft_y1 {
+            let idx = (y as usize) * wu + xu;
+            if idx < no_staff.len() && no_staff[idx] == 1 {
+                ink += 1;
+            }
+        }
+        (ink as f64) / (total as f64) >= 0.8
     };
 
-    let right_box = count_region_ink(
-        no_staff,
-        width,
-        height,
-        (stem_x + 1) as f64,
-        y0,
-        (stem_x as f64) + js_round(line_gap * 1.05),
-        y1,
-    );
-    let left_box = count_region_ink(
-        no_staff,
-        width,
-        height,
-        (stem_x as f64) - js_round(line_gap * 1.05),
-        y0,
-        (stem_x - 1) as f64,
-        y1,
-    );
+    let mut stem_right_edge = stem_x_int;
+    for dx in 1..=2i32 {
+        if is_shaft_col(stem_x_int + dx) {
+            stem_right_edge = stem_x_int + dx;
+        } else {
+            break;
+        }
+    }
+    let mut stem_left_edge = stem_x_int;
+    for dx in 1..=2i32 {
+        if is_shaft_col(stem_x_int - dx) {
+            stem_left_edge = stem_x_int - dx;
+        } else {
+            break;
+        }
+    }
+
+    let outer_pad = 2i32.max(js_round(line_gap * 0.22) as i32);
+    let y0 = 0i32.max(match dir {
+        StemDir::Up => tip_y_int - outer_pad,
+        StemDir::Down => tip_y_int - (js_round(line_gap * 1.65) as i32),
+    });
+    let y1 = (h - 1).min(match dir {
+        StemDir::Up => tip_y_int + (js_round(line_gap * 1.65) as i32),
+        StemDir::Down => tip_y_int + outer_pad,
+    });
+    if y1 - y0 < 4 {
+        return (0, 0.0);
+    }
+
+    let tip_band_y0 = match dir {
+        StemDir::Up => y0,
+        StemDir::Down => y0.max(tip_y_int - (js_round(line_gap * 0.95) as i32)),
+    };
+    let tip_band_y1 = match dir {
+        StemDir::Up => y1.min(tip_y_int + (js_round(line_gap * 0.95) as i32)),
+        StemDir::Down => y1,
+    };
+
+    let right_x0 = 0i32.max(stem_right_edge + 1);
+    let right_x1 = (w - 1).min(stem_right_edge + 5i32.max(js_round(line_gap * 1.05) as i32));
+    let right_box = if right_x0 <= right_x1 {
+        count_region_ink(
+            no_staff,
+            width,
+            height,
+            right_x0 as f64,
+            y0 as f64,
+            right_x1 as f64,
+            y1 as f64,
+        )
+    } else {
+        crate::geometry::RegionInk { ink: 0, total: 0 }
+    };
+    let right_near_tip = if right_x0 <= right_x1 && tip_band_y0 <= tip_band_y1 {
+        count_region_ink(
+            no_staff,
+            width,
+            height,
+            right_x0 as f64,
+            tip_band_y0 as f64,
+            right_x1.min(stem_right_edge + 4i32.max(js_round(line_gap * 0.85) as i32)) as f64,
+            tip_band_y1 as f64,
+        )
+    } else {
+        crate::geometry::RegionInk { ink: 0, total: 0 }
+    };
+    let mut right_active_cols = 0usize;
+    if right_x0 <= right_x1 {
+        for x in right_x0..=right_x1 {
+            let xu = x as usize;
+            for y in y0..=y1 {
+                let idx = (y as usize) * wu + xu;
+                if idx < no_staff.len() && no_staff[idx] == 1 {
+                    right_active_cols += 1;
+                    break;
+                }
+            }
+        }
+    }
+
+    let left_x0 = 0i32.max(stem_left_edge - 5i32.max(js_round(line_gap * 1.05) as i32));
+    let left_x1 = (w - 1).min(stem_left_edge - 1);
+    let left_tip_box = if left_x0 <= left_x1 && tip_band_y0 <= tip_band_y1 {
+        count_region_ink(
+            no_staff,
+            width,
+            height,
+            left_x0 as f64,
+            tip_band_y0 as f64,
+            left_x1 as f64,
+            tip_band_y1 as f64,
+        )
+    } else {
+        crate::geometry::RegionInk { ink: 0, total: 0 }
+    };
+    let left_near_tip = if left_x0 <= left_x1 && tip_band_y0 <= tip_band_y1 {
+        count_region_ink(
+            no_staff,
+            width,
+            height,
+            left_x0.max(stem_left_edge - 3i32.max(js_round(line_gap * 0.35) as i32)) as f64,
+            tip_band_y0 as f64,
+            left_x1 as f64,
+            tip_band_y1 as f64,
+        )
+    } else {
+        crate::geometry::RegionInk { ink: 0, total: 0 }
+    };
 
     let right_ratio = if right_box.total > 0 {
         (right_box.ink as f64) / (right_box.total as f64)
     } else {
         0.0
     };
-    let left_ratio = if left_box.total > 0 {
-        (left_box.ink as f64) / (left_box.total as f64)
+    let left_tip_ratio = if left_tip_box.total > 0 {
+        (left_tip_box.ink as f64) / (left_tip_box.total as f64)
     } else {
         0.0
     };
-    let max_ratio = right_ratio.max(left_ratio);
-    let max_ink = right_box.ink.max(left_box.ink);
 
-    if max_ratio < 0.085 || max_ink < 7 {
-        return (0, max_ratio);
+    let min_right_cols = 3usize.max(js_round(line_gap * 0.22) as usize);
+    let min_right_ink = 5usize.max(js_round(line_gap * 0.5) as usize);
+    let right_hit = right_near_tip.ink >= 2
+        && right_active_cols >= min_right_cols
+        && right_box.ink >= min_right_ink
+        && right_ratio >= 0.055;
+
+    let min_left_ink = 7usize.max(js_round(line_gap * 0.65) as usize);
+    let left_hit = left_near_tip.ink >= 2 && left_tip_box.ink >= min_left_ink && left_tip_ratio >= 0.14;
+
+    let score = right_ratio.max(left_tip_ratio);
+    if !right_hit && !left_hit {
+        return (0, score);
     }
 
-    let check_x = if right_ratio >= left_ratio {
-        stem_x + js_round(line_gap * 0.45) as i32
+    let dir_sign: i32 = if right_hit && (!left_hit || right_ratio >= left_tip_ratio) {
+        1
     } else {
-        stem_x - js_round(line_gap * 0.45) as i32
+        -1
     };
-    if check_x >= 0 && check_x < (width as i32) {
+    let base_edge = if dir_sign == 1 {
+        stem_right_edge
+    } else {
+        stem_left_edge
+    };
+    let check_x = base_edge + dir_sign * (js_round(line_gap * 0.45) as i32);
+    if check_x >= 0 && check_x < w {
         let mut transitions = 0usize;
         let mut in_ink = false;
-        let ys = (y0 as i32).max(0);
-        let ye = (y1 as i32).min((height as i32) - 1);
-        let wu = width as usize;
         let xu = check_x as usize;
-        for y in ys..=ye {
-            let val = no_staff[(y as usize) * wu + xu] == 1;
+        for y in y0..=y1 {
+            let idx = (y as usize) * wu + xu;
+            let val = idx < no_staff.len() && no_staff[idx] == 1;
             if val && !in_ink {
                 transitions += 1;
                 in_ink = true;
@@ -1004,12 +1224,12 @@ fn detect_beam_or_flag_level(
                 in_ink = false;
             }
         }
-        if transitions >= 2 && max_ratio >= 0.25 {
-            return (2, max_ratio);
+        if transitions >= 2 && score >= 0.22 {
+            return (2, score);
         }
     }
 
-    (1, max_ratio)
+    (1, score)
 }
 
 fn has_augmentation_dot(

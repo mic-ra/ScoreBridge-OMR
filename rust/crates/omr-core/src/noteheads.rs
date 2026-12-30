@@ -51,17 +51,6 @@ pub struct NoteheadsResult {
     pub beam_spans: Vec<GuidedBeamSpan>,
 }
 
-#[inline]
-pub(crate) fn read_js_flat_pixel(buf: &[u8], y: f64, width: u32, x: i32) -> bool {
-    let idx_f = y * (width as f64) + (x as f64);
-    if idx_f >= 0.0 && idx_f.is_finite() && idx_f.fract() == 0.0 {
-        let idx = idx_f as usize;
-        idx < buf.len() && buf[idx] == 1
-    } else {
-        false
-    }
-}
-
 pub fn has_vertical_stem(
     no_staff: &[u8],
     width: u32,
@@ -72,7 +61,9 @@ pub fn has_vertical_stem(
 ) -> StemDetection {
     let w = width as i32;
     let h = height as i32;
-    if w <= 0 || h <= 0 {
+    let wu = width as usize;
+    let cy_int = js_round(cy) as i32;
+    if w <= 0 || h <= 0 || cy_int < 0 || cy_int >= h {
         return StemDetection {
             has_stem: false,
             direction: StemDirection::None,
@@ -85,103 +76,168 @@ pub fn has_vertical_stem(
         };
     }
 
-    let min_stem_len = js_round(line_gap * 1.75);
-    let max_stem_scan = js_round(line_gap * 4.2) as i32;
-    let start_tolerance = (5.0f64).max(js_round(line_gap * 0.55)) as i32;
+    let min_stem_len = js_round(line_gap * 1.75) as i32;
+    let max_stem_scan = js_round(line_gap * 5.2) as i32;
+    let start_tolerance = 5i32.max(js_round(line_gap * 0.55) as i32);
+    let max_gap = 3i32.min(2i32.max(js_round(line_gap * 0.18) as i32));
+    let max_drift = 2i32.max(js_round(line_gap * 0.2) as i32);
+
+    let pixel_on = |y: i32, x: i32| -> bool {
+        if y < 0 || y >= h || x < 0 || x >= w {
+            return false;
+        }
+        let idx = (y as usize) * wu + (x as usize);
+        idx < no_staff.len() && no_staff[idx] == 1
+    };
+
+    let trace_stem_side = |band_start: i32, band_end: i32, dir_sign: i32| -> (i32, i32, i32) {
+        let x_min_bound = 0i32.max(band_start - 1);
+        let x_max_bound = (w - 1).min(band_end + 1);
+        let mut best_len = 0i32;
+        let mut best_ink = 0i32;
+        let mut best_tip_x = band_start;
+
+        let loop_start = band_start.max(0);
+        let loop_end = band_end.min(w - 1);
+        if loop_start <= loop_end {
+            for x0 in loop_start..=loop_end {
+                let mut cur_x = x0;
+                let mut started = false;
+                let mut first_ink_dy = 0i32;
+                let mut last_ink_dy = 0i32;
+                let mut ink_count = 0i32;
+                let mut gap_run = 0i32;
+                let mut tip_x = x0;
+
+                for dy in 2..=max_stem_scan {
+                    let y = cy_int + dir_sign * dy;
+                    if y < 0 || y >= h {
+                        break;
+                    }
+
+                    let mut hit = false;
+                    let mut next_x = cur_x;
+                    if pixel_on(y, cur_x) {
+                        hit = true;
+                    } else if started {
+                        let y_next = y + dir_sign;
+                        let has_next_y = y_next >= 0 && y_next < h;
+                        let mut best_cand_score = -1i32;
+                        for step in [-1i32, 1i32] {
+                            let cand_x = cur_x + step;
+                            if cand_x < x_min_bound || cand_x > x_max_bound {
+                                continue;
+                            }
+                            if (cand_x - x0).abs() > max_drift {
+                                continue;
+                            }
+                            if !pixel_on(y, cand_x) {
+                                continue;
+                            }
+                            let continues_next = if has_next_y && pixel_on(y_next, cand_x) {
+                                2
+                            } else {
+                                0
+                            };
+                            let close_to_base = if (cand_x - x0).abs() <= (cur_x - x0).abs() {
+                                1
+                            } else {
+                                0
+                            };
+                            let score = continues_next + close_to_base;
+                            if score > best_cand_score {
+                                best_cand_score = score;
+                                next_x = cand_x;
+                                hit = true;
+                            }
+                        }
+                    }
+
+                    if hit {
+                        cur_x = next_x;
+                        if !started {
+                            started = true;
+                            first_ink_dy = dy;
+                            ink_count = 1;
+                        } else {
+                            ink_count += 1;
+                        }
+                        last_ink_dy = dy;
+                        tip_x = cur_x;
+                        gap_run = 0;
+                    } else if !started {
+                        if dy >= start_tolerance {
+                            break;
+                        }
+                    } else {
+                        gap_run += 1;
+                        if ink_count <= 3 {
+                            if dy < start_tolerance {
+                                started = false;
+                                first_ink_dy = 0;
+                                last_ink_dy = 0;
+                                ink_count = 0;
+                                gap_run = 0;
+                                cur_x = x0;
+                            } else {
+                                break;
+                            }
+                        } else if gap_run > max_gap {
+                            break;
+                        }
+                    }
+                }
+
+                if started && last_ink_dy >= min_stem_len && ink_count >= min_stem_len {
+                    let active_span = (last_ink_dy - first_ink_dy + 1).max(1);
+                    if (ink_count as f64) / (active_span as f64) >= 0.65
+                        && (ink_count > best_ink
+                            || (ink_count == best_ink && last_ink_dy > best_len))
+                    {
+                        best_ink = ink_count;
+                        best_len = last_ink_dy;
+                        best_tip_x = tip_x;
+                    }
+                }
+            }
+        }
+
+        (
+            best_len,
+            best_ink,
+            if best_len > 0 { best_tip_x } else { band_start },
+        )
+    };
 
     let right_x_start = js_round(cx + line_gap * 0.25) as i32;
     let right_x_end = js_round(cx + line_gap * 0.8) as i32;
-
-    let mut best_up_len = 0i32;
-    let mut best_up_x = right_x_start;
-    let mut x = right_x_start;
-    while x <= right_x_end && x < w {
-        let mut len = 0i32;
-        let mut dy = 2i32;
-        while dy <= max_stem_scan && cy - (dy as f64) >= 0.0 {
-            let y_f = cy - (dy as f64);
-            if read_js_flat_pixel(no_staff, y_f, width, x) {
-                len += 1;
-            } else if len == 0 {
-                if dy >= start_tolerance {
-                    break;
-                }
-            } else if len > 3 {
-                let y_next = cy - (dy as f64) - 1.0;
-                if y_next >= 0.0 && read_js_flat_pixel(no_staff, y_next, width, x) {
-                    len += 1;
-                } else {
-                    break;
-                }
-            } else {
-                break;
-            }
-            dy += 1;
-        }
-        if len > best_up_len {
-            best_up_len = len;
-            best_up_x = x;
-        }
-        x += 1;
-    }
+    let (up_len, _up_ink, up_tip_x) = trace_stem_side(right_x_start, right_x_end, -1);
 
     let left_x_start = js_round(cx - line_gap * 0.8) as i32;
     let left_x_end = js_round(cx - line_gap * 0.25) as i32;
+    let (down_len, _down_ink, down_tip_x) = trace_stem_side(left_x_start, left_x_end, 1);
 
-    let mut best_down_len = 0i32;
-    let mut best_down_x = left_x_start;
-    let mut lx = left_x_start.max(0);
-    while lx <= left_x_end && lx < w {
-        let mut len = 0i32;
-        let mut dy = 2i32;
-        while dy <= max_stem_scan && cy + (dy as f64) < (h as f64) {
-            let y_f = cy + (dy as f64);
-            if read_js_flat_pixel(no_staff, y_f, width, lx) {
-                len += 1;
-            } else if len == 0 {
-                if dy >= start_tolerance {
-                    break;
-                }
-            } else if len > 3 {
-                let y_next = cy + (dy as f64) + 1.0;
-                if y_next < (h as f64) && read_js_flat_pixel(no_staff, y_next, width, lx) {
-                    len += 1;
-                } else {
-                    break;
-                }
-            } else {
-                break;
-            }
-            dy += 1;
-        }
-        if len > best_down_len {
-            best_down_len = len;
-            best_down_x = lx;
-        }
-        lx += 1;
-    }
-
-    let has_up = (best_up_len as f64) >= min_stem_len;
-    let has_down = (best_down_len as f64) >= min_stem_len;
+    let has_up = up_len >= min_stem_len;
+    let has_down = down_len >= min_stem_len;
 
     if has_up && has_down {
         StemDetection {
             has_stem: true,
             direction: StemDirection::Both,
-            stem_length: best_up_len as f64,
-            tip_y: (cy - best_up_len as f64).max(0.0),
-            stem_x: best_up_x as f64,
-            down_stem_length: Some(best_down_len as f64),
-            down_tip_y: Some((cy + best_down_len as f64).min((h - 1) as f64)),
-            down_stem_x: Some(best_down_x as f64),
+            stem_length: up_len as f64,
+            tip_y: (cy_int - up_len).max(0) as f64,
+            stem_x: up_tip_x as f64,
+            down_stem_length: Some(down_len as f64),
+            down_tip_y: Some((cy_int + down_len).min(h - 1) as f64),
+            down_stem_x: Some(down_tip_x as f64),
         }
     } else if has_up {
         StemDetection {
             has_stem: true,
             direction: StemDirection::Up,
-            stem_length: best_up_len as f64,
-            tip_y: (cy - best_up_len as f64).max(0.0),
-            stem_x: best_up_x as f64,
+            stem_length: up_len as f64,
+            tip_y: (cy_int - up_len).max(0) as f64,
+            stem_x: up_tip_x as f64,
             down_stem_length: None,
             down_tip_y: None,
             down_stem_x: None,
@@ -190,9 +246,9 @@ pub fn has_vertical_stem(
         StemDetection {
             has_stem: true,
             direction: StemDirection::Down,
-            stem_length: best_down_len as f64,
-            tip_y: (cy + best_down_len as f64).min((h - 1) as f64),
-            stem_x: best_down_x as f64,
+            stem_length: down_len as f64,
+            tip_y: (cy_int + down_len).min(h - 1) as f64,
+            stem_x: down_tip_x as f64,
             down_stem_length: None,
             down_tip_y: None,
             down_stem_x: None,
@@ -2052,27 +2108,37 @@ mod tests {
     }
 
     #[test]
-    fn has_vertical_stem_matches_js_fractional_indexing() {
-        // Odd-ish width 101 so cy = 80.5 gives non-integer flat index (returns false like JS undefined),
-        // while even width 100 wraps by +50 columns to an integer flat index.
+    fn has_vertical_stem_rounds_fractional_y_and_traces_tilt_and_gaps() {
         let height = 140u32;
         let line_gap = 12.0;
 
-        let width_odd = 101u32;
-        let mut buf_odd = vec![0u8; (width_odd * height) as usize];
-        for y in 40..=80usize {
-            buf_odd[y * (width_odd as usize) + 36] = 1;
+        // Fractional cy values (.5, .25, .875) on both odd and even widths must find the true stem.
+        for &(width, cy) in &[(101u32, 80.5), (100u32, 80.25), (110u32, 80.875)] {
+            let mut buf = vec![0u8; (width * height) as usize];
+            for y in 42..=79usize {
+                buf[y * (width as usize) + 36] = 1;
+            }
+            let stem = has_vertical_stem(&buf, width, height, 30.0, cy, line_gap);
+            assert_eq!(stem.direction, StemDirection::Up, "width={width} cy={cy}");
+            assert!((stem.stem_x - 36.0).abs() <= 0.1);
+            assert!((stem.tip_y - 42.0).abs() <= 0.1);
         }
-        let stem_odd = has_vertical_stem(&buf_odd, width_odd, height, 30.0, 80.5, line_gap);
-        assert_eq!(stem_odd.direction, StemDirection::None);
 
-        let width_even = 100u32;
-        let mut buf_even = vec![0u8; (width_even * height) as usize];
-        // At cy = 80.5, (80.5 - dy) * 100 + 36 == (80 - dy) * 100 + 86.
-        for y in 40..=78usize {
-            buf_even[y * (width_even as usize) + 86] = 1;
+        // Slightly tilted stem (±1px horizontal drift) with a 2px staff-removal gap must be traced cleanly.
+        let width = 120u32;
+        let wu = width as usize;
+        let mut tilted = vec![0u8; wu * (height as usize)];
+        for dy in 2..=38usize {
+            let y = 80 - dy;
+            if dy == 16 || dy == 17 {
+                continue; // 2px gap from staff line removal
+            }
+            let x = if dy >= 22 { 37 } else { 36 };
+            tilted[y * wu + x] = 1;
         }
-        let stem_even = has_vertical_stem(&buf_even, width_even, height, 30.0, 80.5, line_gap);
-        assert_eq!(stem_even.direction, StemDirection::Up);
+        let stem_tilted = has_vertical_stem(&tilted, width, height, 30.0, 80.4, line_gap);
+        assert_eq!(stem_tilted.direction, StemDirection::Up);
+        assert_eq!(stem_tilted.tip_y, 42.0);
+        assert_eq!(stem_tilted.stem_x, 37.0);
     }
 }

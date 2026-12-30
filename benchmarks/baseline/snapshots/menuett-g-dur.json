@@ -1078,8 +1078,8 @@
             "alter": 0,
             "octave": 5
           },
-          "stemDirection": "none",
-          "stemLength": 0,
+          "stemDirection": "down",
+          "stemLength": 33,
           "beamLevel": 0,
           "dots": 0,
           "noteType": "quarter",
@@ -1107,12 +1107,12 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "up",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -1136,12 +1136,12 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "up",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -1165,12 +1165,12 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "down",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -1194,12 +1194,12 @@
             "alter": 0,
             "octave": 5
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "down",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -1223,8 +1223,8 @@
             "alter": 0,
             "octave": 5
           },
-          "stemDirection": "none",
-          "stemLength": 0,
+          "stemDirection": "down",
+          "stemLength": 33,
           "beamLevel": 0,
           "dots": 0,
           "noteType": "quarter",
@@ -1252,8 +1252,8 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
+          "stemDirection": "up",
+          "stemLength": 33,
           "beamLevel": 0,
           "dots": 0,
           "noteType": "quarter",
@@ -1281,8 +1281,8 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
+          "stemDirection": "up",
+          "stemLength": 33,
           "beamLevel": 0,
           "dots": 0,
           "noteType": "quarter",
@@ -1310,8 +1310,8 @@
             "alter": 0,
             "octave": 5
           },
-          "stemDirection": "none",
-          "stemLength": 0,
+          "stemDirection": "down",
+          "stemLength": 33,
           "beamLevel": 0,
           "dots": 0,
           "noteType": "quarter",
@@ -1339,12 +1339,12 @@
             "alter": 0,
             "octave": 5
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "down",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -1368,12 +1368,12 @@
             "alter": 0,
             "octave": 5
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "down",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -1397,12 +1397,12 @@
             "alter": 0,
             "octave": 5
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "down",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -1455,8 +1455,8 @@
             "alter": 0,
             "octave": 5
           },
-          "stemDirection": "none",
-          "stemLength": 0,
+          "stemDirection": "down",
+          "stemLength": 33,
           "beamLevel": 0,
           "dots": 0,
           "noteType": "quarter",
@@ -1484,8 +1484,8 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
+          "stemDirection": "up",
+          "stemLength": 33,
           "beamLevel": 0,
           "dots": 0,
           "noteType": "quarter",
@@ -1513,8 +1513,8 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
+          "stemDirection": "up",
+          "stemLength": 33,
           "beamLevel": 0,
           "dots": 0,
           "noteType": "quarter",
@@ -1542,8 +1542,8 @@
             "alter": 0,
             "octave": 5
           },
-          "stemDirection": "none",
-          "stemLength": 0,
+          "stemDirection": "down",
+          "stemLength": 33,
           "beamLevel": 0,
           "dots": 0,
           "noteType": "quarter",
@@ -1571,12 +1571,12 @@
             "alter": 0,
             "octave": 5
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "down",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -1600,12 +1600,12 @@
             "alter": 0,
             "octave": 5
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "down",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -1629,12 +1629,12 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "down",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -1658,12 +1658,12 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "up",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -1687,8 +1687,8 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
+          "stemDirection": "down",
+          "stemLength": 33,
           "beamLevel": 0,
           "dots": 0,
           "noteType": "quarter",
@@ -1716,12 +1716,12 @@
             "alter": 0,
             "octave": 5
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "down",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -1774,12 +1774,12 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "up",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -1832,8 +1832,8 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
+          "stemDirection": "up",
+          "stemLength": 33,
           "beamLevel": 0,
           "dots": 0,
           "noteType": "quarter",
@@ -1861,12 +1861,12 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "up",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -1890,12 +1890,12 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "up",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -1919,12 +1919,12 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "down",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -1948,12 +1948,12 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "up",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -1979,8 +1979,8 @@
             "alter": 0,
             "octave": 5
           },
-          "stemDirection": "none",
-          "stemLength": 0,
+          "stemDirection": "down",
+          "stemLength": 33,
           "beamLevel": 0,
           "dots": 0,
           "noteType": "quarter",
@@ -2008,12 +2008,12 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "up",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -2037,12 +2037,12 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "up",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -2066,12 +2066,12 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "down",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -2095,12 +2095,12 @@
             "alter": 0,
             "octave": 5
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "down",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -2124,8 +2124,8 @@
             "alter": 0,
             "octave": 5
           },
-          "stemDirection": "none",
-          "stemLength": 0,
+          "stemDirection": "down",
+          "stemLength": 33,
           "beamLevel": 0,
           "dots": 0,
           "noteType": "quarter",
@@ -2153,8 +2153,8 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
+          "stemDirection": "up",
+          "stemLength": 33,
           "beamLevel": 0,
           "dots": 0,
           "noteType": "quarter",
@@ -2182,8 +2182,8 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
+          "stemDirection": "up",
+          "stemLength": 33,
           "beamLevel": 0,
           "dots": 0,
           "noteType": "quarter",
@@ -2211,8 +2211,8 @@
             "alter": 0,
             "octave": 5
           },
-          "stemDirection": "none",
-          "stemLength": 0,
+          "stemDirection": "down",
+          "stemLength": 33,
           "beamLevel": 0,
           "dots": 0,
           "noteType": "quarter",
@@ -2240,12 +2240,12 @@
             "alter": 0,
             "octave": 5
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "down",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -2269,12 +2269,12 @@
             "alter": 0,
             "octave": 5
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "down",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -2298,12 +2298,12 @@
             "alter": 0,
             "octave": 5
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "down",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -2356,8 +2356,8 @@
             "alter": 0,
             "octave": 5
           },
-          "stemDirection": "none",
-          "stemLength": 0,
+          "stemDirection": "down",
+          "stemLength": 33,
           "beamLevel": 0,
           "dots": 0,
           "noteType": "quarter",
@@ -2385,8 +2385,8 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
+          "stemDirection": "up",
+          "stemLength": 33,
           "beamLevel": 0,
           "dots": 0,
           "noteType": "quarter",
@@ -2414,8 +2414,8 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
+          "stemDirection": "up",
+          "stemLength": 33,
           "beamLevel": 0,
           "dots": 0,
           "noteType": "quarter",
@@ -2443,8 +2443,8 @@
             "alter": 0,
             "octave": 5
           },
-          "stemDirection": "none",
-          "stemLength": 0,
+          "stemDirection": "down",
+          "stemLength": 33,
           "beamLevel": 0,
           "dots": 0,
           "noteType": "quarter",
@@ -2472,12 +2472,12 @@
             "alter": 0,
             "octave": 5
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "down",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -2501,12 +2501,12 @@
             "alter": 0,
             "octave": 5
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "down",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -2530,12 +2530,12 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "down",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -2559,12 +2559,12 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "up",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -2588,8 +2588,8 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
+          "stemDirection": "down",
+          "stemLength": 33,
           "beamLevel": 0,
           "dots": 0,
           "noteType": "quarter",
@@ -2617,12 +2617,12 @@
             "alter": 0,
             "octave": 5
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "down",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -2675,12 +2675,12 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "up",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -2733,8 +2733,8 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
+          "stemDirection": "up",
+          "stemLength": 33,
           "beamLevel": 0,
           "dots": 0,
           "noteType": "quarter",
@@ -2762,12 +2762,12 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "up",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -2791,12 +2791,12 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "up",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -2820,12 +2820,12 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "down",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -2849,12 +2849,12 @@
             "alter": 0,
             "octave": 4
           },
-          "stemDirection": "none",
-          "stemLength": 0,
-          "beamLevel": 0,
+          "stemDirection": "up",
+          "stemLength": 38,
+          "beamLevel": 1,
           "dots": 0,
-          "noteType": "quarter",
-          "durationBeats": 1,
+          "noteType": "eighth",
+          "durationBeats": 0.5,
           "localAccidental": "none",
           "voices": [
             1
@@ -2870,57 +2870,7 @@
     },
     "rests": [
       {
-        "id": "rest-sys-1-1",
-        "systemId": "sys-1",
-        "x": 237,
-        "y": 174,
-        "restType": "quarter",
-        "dots": 0,
-        "durationBeats": 1,
-        "voice": 1
-      },
-      {
-        "id": "rest-sys-1-2",
-        "systemId": "sys-1",
-        "x": 687,
-        "y": 174,
-        "restType": "quarter",
-        "dots": 0,
-        "durationBeats": 1,
-        "voice": 1
-      },
-      {
-        "id": "rest-sys-2-3",
-        "systemId": "sys-2",
-        "x": 226,
-        "y": 329,
-        "restType": "quarter",
-        "dots": 0,
-        "durationBeats": 1,
-        "voice": 1
-      },
-      {
-        "id": "rest-sys-2-4",
-        "systemId": "sys-2",
-        "x": 660,
-        "y": 329,
-        "restType": "16th",
-        "dots": 0,
-        "durationBeats": 0.25,
-        "voice": 1
-      },
-      {
-        "id": "rest-sys-2-5",
-        "systemId": "sys-2",
-        "x": 774,
-        "y": 329,
-        "restType": "quarter",
-        "dots": 0,
-        "durationBeats": 1,
-        "voice": 1
-      },
-      {
-        "id": "rest-sys-2-6",
+        "id": "rest-sys-2-1",
         "systemId": "sys-2",
         "x": 832,
         "y": 329,
@@ -2944,8 +2894,8 @@
           "alter": 0,
           "octave": 5
         },
-        "stemDirection": "none",
-        "stemLength": 0,
+        "stemDirection": "down",
+        "stemLength": 33,
         "beamLevel": 0,
         "dots": 0,
         "noteType": "quarter",
@@ -2973,12 +2923,12 @@
           "alter": 0,
           "octave": 4
         },
-        "stemDirection": "none",
-        "stemLength": 0,
-        "beamLevel": 0,
+        "stemDirection": "up",
+        "stemLength": 38,
+        "beamLevel": 1,
         "dots": 0,
-        "noteType": "quarter",
-        "durationBeats": 1,
+        "noteType": "eighth",
+        "durationBeats": 0.5,
         "localAccidental": "none",
         "voices": [
           1
@@ -3002,12 +2952,12 @@
           "alter": 0,
           "octave": 4
         },
-        "stemDirection": "none",
-        "stemLength": 0,
-        "beamLevel": 0,
+        "stemDirection": "up",
+        "stemLength": 38,
+        "beamLevel": 1,
         "dots": 0,
-        "noteType": "quarter",
-        "durationBeats": 1,
+        "noteType": "eighth",
+        "durationBeats": 0.5,
         "localAccidental": "none",
         "voices": [
           1
@@ -3031,12 +2981,12 @@
           "alter": 0,
           "octave": 4
         },
-        "stemDirection": "none",
-        "stemLength": 0,
-        "beamLevel": 0,
+        "stemDirection": "down",
+        "stemLength": 38,
+        "beamLevel": 1,
         "dots": 0,
-        "noteType": "quarter",
-        "durationBeats": 1,
+        "noteType": "eighth",
+        "durationBeats": 0.5,
         "localAccidental": "none",
         "voices": [
           1
@@ -3060,12 +3010,12 @@
           "alter": 0,
           "octave": 5
         },
-        "stemDirection": "none",
-        "stemLength": 0,
-        "beamLevel": 0,
+        "stemDirection": "down",
+        "stemLength": 38,
+        "beamLevel": 1,
         "dots": 0,
-        "noteType": "quarter",
-        "durationBeats": 1,
+        "noteType": "eighth",
+        "durationBeats": 0.5,
         "localAccidental": "none",
         "voices": [
           1
@@ -3089,8 +3039,8 @@
           "alter": 0,
           "octave": 5
         },
-        "stemDirection": "none",
-        "stemLength": 0,
+        "stemDirection": "down",
+        "stemLength": 33,
         "beamLevel": 0,
         "dots": 0,
         "noteType": "quarter",
@@ -3118,8 +3068,8 @@
           "alter": 0,
           "octave": 4
         },
-        "stemDirection": "none",
-        "stemLength": 0,
+        "stemDirection": "up",
+        "stemLength": 33,
         "beamLevel": 0,
         "dots": 0,
         "noteType": "quarter",
@@ -3147,8 +3097,8 @@
           "alter": 0,
           "octave": 4
         },
-        "stemDirection": "none",
-        "stemLength": 0,
+        "stemDirection": "up",
+        "stemLength": 33,
         "beamLevel": 0,
         "dots": 0,
         "noteType": "quarter",
@@ -3176,8 +3126,8 @@
           "alter": 0,
           "octave": 5
         },
-        "stemDirection": "none",
-        "stemLength": 0,
+        "stemDirection": "down",
+        "stemLength": 33,
         "beamLevel": 0,
         "dots": 0,
         "noteType": "quarter",
@@ -3205,12 +3155,12 @@
           "alter": 0,
           "octave": 5
         },
-        "stemDirection": "none",
-        "stemLength": 0,
-        "beamLevel": 0,
+        "stemDirection": "down",
+        "stemLength": 38,
+        "beamLevel": 1,
         "dots": 0,
-        "noteType": "quarter",
-        "durationBeats": 1,
+        "noteType": "eighth",
+        "durationBeats": 0.5,
         "localAccidental": "none",
         "voices": [
           1
@@ -3234,12 +3184,12 @@
           "alter": 0,
           "octave": 5
         },
-        "stemDirection": "none",
-        "stemLength": 0,
-        "beamLevel": 0,
+        "stemDirection": "down",
+        "stemLength": 38,
+        "beamLevel": 1,
         "dots": 0,
-        "noteType": "quarter",
-        "durationBeats": 1,
+        "noteType": "eighth",
+        "durationBeats": 0.5,
         "localAccidental": "none",
         "voices": [
           1
@@ -3263,12 +3213,12 @@
           "alter": 0,
           "octave": 5
         },
-        "stemDirection": "none",
-        "stemLength": 0,
-        "beamLevel": 0,
+        "stemDirection": "down",
+        "stemLength": 38,
+        "beamLevel": 1,
         "dots": 0,
-        "noteType": "quarter",
-        "durationBeats": 1,
+        "noteType": "eighth",
+        "durationBeats": 0.5,
         "localAccidental": "none",
         "voices": [
           1
@@ -3321,8 +3271,8 @@
           "alter": 0,
           "octave": 5
         },
-        "stemDirection": "none",
-        "stemLength": 0,
+        "stemDirection": "down",
+        "stemLength": 33,
         "beamLevel": 0,
         "dots": 0,
         "noteType": "quarter",
@@ -3350,8 +3300,8 @@
           "alter": 0,
           "octave": 4
         },
-        "stemDirection": "none",
-        "stemLength": 0,
+        "stemDirection": "up",
+        "stemLength": 33,
         "beamLevel": 0,
         "dots": 0,
         "noteType": "quarter",
@@ -3379,8 +3329,8 @@
           "alter": 0,
           "octave": 4
         },
-        "stemDirection": "none",
-        "stemLength": 0,
+        "stemDirection": "up",
+        "stemLength": 33,
         "beamLevel": 0,
         "dots": 0,
         "noteType": "quarter",
@@ -3408,8 +3358,8 @@
           "alter": 0,
           "octave": 5
         },
-        "stemDirection": "none",
-        "stemLength": 0,
+        "stemDirection": "down",
+        "stemLength": 33,
         "beamLevel": 0,
         "dots": 0,
         "noteType": "quarter",
@@ -3437,12 +3387,12 @@
           "alter": 0,
           "octave": 5
         },
-        "stemDirection": "none",
-        "stemLength": 0,
-        "beamLevel": 0,
+        "stemDirection": "down",
+        "stemLength": 38,
+        "beamLevel": 1,
         "dots": 0,
-        "noteType": "quarter",
-        "durationBeats": 1,
+        "noteType": "eighth",
+        "durationBeats": 0.5,
         "localAccidental": "none",
         "voices": [
           1
@@ -3466,12 +3416,12 @@
           "alter": 0,
           "octave": 5
         },
-        "stemDirection": "none",
-        "stemLength": 0,
-        "beamLevel": 0,
+        "stemDirection": "down",
+        "stemLength": 38,
+        "beamLevel": 1,
         "dots": 0,
-        "noteType": "quarter",
-        "durationBeats": 1,
+        "noteType": "eighth",
+        "durationBeats": 0.5,
         "localAccidental": "none",
         "voices": [
           1
@@ -3495,12 +3445,12 @@
           "alter": 0,
           "octave": 4
         },
-        "stemDirection": "none",
-        "stemLength": 0,
-        "beamLevel": 0,
+        "stemDirection": "down",
+        "stemLength": 38,
+        "beamLevel": 1,
         "dots": 0,
-        "noteType": "quarter",
-        "durationBeats": 1,
+        "noteType": "eighth",
+        "durationBeats": 0.5,
         "localAccidental": "none",
         "voices": [
           1
@@ -3524,12 +3474,12 @@
           "alter": 0,
           "octave": 4
         },
-        "stemDirection": "none",
-        "stemLength": 0,
-        "beamLevel": 0,
+        "stemDirection": "up",
+        "stemLength": 38,
+        "beamLevel": 1,
         "dots": 0,
-        "noteType": "quarter",
-        "durationBeats": 1,
+        "noteType": "eighth",
+        "durationBeats": 0.5,
         "localAccidental": "none",
         "voices": [
           1
@@ -3553,8 +3503,8 @@
           "alter": 0,
           "octave": 4
         },
-        "stemDirection": "none",
-        "stemLength": 0,
+        "stemDirection": "down",
+        "stemLength": 33,
         "beamLevel": 0,
         "dots": 0,
         "noteType": "quarter",
@@ -3582,12 +3532,12 @@
           "alter": 0,
           "octave": 5
         },
-        "stemDirection": "none",
-        "stemLength": 0,
-        "beamLevel": 0,
+        "stemDirection": "down",
+        "stemLength": 38,
+        "beamLevel": 1,
         "dots": 0,
-        "noteType": "quarter",
-        "durationBeats": 1,
+        "noteType": "eighth",
+        "durationBeats": 0.5,
         "localAccidental": "none",
         "voices": [
           1
@@ -3640,12 +3590,12 @@
           "alter": 0,
           "octave": 4
         },
-        "stemDirection": "none",
-        "stemLength": 0,
-        "beamLevel": 0,
+        "stemDirection": "up",
+        "stemLength": 38,
+        "beamLevel": 1,
         "dots": 0,
-        "noteType": "quarter",
-        "durationBeats": 1,
+        "noteType": "eighth",
+        "durationBeats": 0.5,
         "localAccidental": "none",
         "voices": [
           1
@@ -3698,8 +3648,8 @@
           "alter": 0,
           "octave": 4
         },
-        "stemDirection": "none",
-        "stemLength": 0,
+        "stemDirection": "up",
+        "stemLength": 33,
         "beamLevel": 0,
         "dots": 0,
         "noteType": "quarter",
@@ -3727,12 +3677,12 @@
           "alter": 0,
           "octave": 4
         },
-        "stemDirection": "none",
-        "stemLength": 0,
-        "beamLevel": 0,
+        "stemDirection": "up",
+        "stemLength": 38,
+        "beamLevel": 1,
         "dots": 0,
-        "noteType": "quarter",
-        "durationBeats": 1,
+        "noteType": "eighth",
+        "durationBeats": 0.5,
         "localAccidental": "none",
         "voices": [
           1
@@ -3756,12 +3706,12 @@
           "alter": 0,
           "octave": 4
         },
-        "stemDirection": "none",
-        "stemLength": 0,
-        "beamLevel": 0,
+        "stemDirection": "up",
+        "stemLength": 38,
+        "beamLevel": 1,
         "dots": 0,
-        "noteType": "quarter",
-        "durationBeats": 1,
+        "noteType": "eighth",
+        "durationBeats": 0.5,
         "localAccidental": "none",
         "voices": [
           1
@@ -3785,12 +3735,12 @@
           "alter": 0,
           "octave": 4
         },
-        "stemDirection": "none",
-        "stemLength": 0,
-        "beamLevel": 0,
+        "stemDirection": "down",
+        "stemLength": 38,
+        "beamLevel": 1,
         "dots": 0,
-        "noteType": "quarter",
-        "durationBeats": 1,
+        "noteType": "eighth",
+        "durationBeats": 0.5,
         "localAccidental": "none",
         "voices": [
           1
@@ -3814,12 +3764,12 @@
           "alter": 0,
           "octave": 4
         },
-        "stemDirection": "none",
-        "stemLength": 0,
-        "beamLevel": 0,
+        "stemDirection": "up",
+        "stemLength": 38,
+        "beamLevel": 1,
         "dots": 0,
-        "noteType": "quarter",
-        "durationBeats": 1,
+        "noteType": "eighth",
+        "durationBeats": 0.5,
         "localAccidental": "none",
         "voices": [
           1
@@ -3846,8 +3796,8 @@
     },
     "classicalSingleShot": {
       "ok": true,
-      "musicXmlBytes": 8192,
-      "musicXmlSha256": "0acac55d649b6f3b6c4c3ed442a3f48967183a2f8a4b8c893534ba6a83b729e1",
+      "musicXmlBytes": 8188,
+      "musicXmlSha256": "eb6545e25bcd3f728f8d1aec2f783dc6210168032b0e2fceb8600d45807d364c",
       "result": {
         "title": "menuett_g_dur",
         "subtitle": "",
@@ -3917,9 +3867,9 @@
                   "alter": 0,
                   "octave": 3
                 },
-                "type": "eighth",
+                "type": "quarter",
                 "dots": 0,
-                "durationBeats": 0.5
+                "durationBeats": 1
               },
               {
                 "id": "cv-m1-n2",
@@ -3946,8 +3896,7 @@
                 "durationBeats": 1
               }
             ],
-            "confidence": 85,
-            "noteHint": "Erkannte Schlagzahl 2.5 (erwartet 3)"
+            "confidence": 97
           },
           {
             "number": 2,
@@ -4034,9 +3983,9 @@
                   "alter": 0,
                   "octave": 3
                 },
-                "type": "eighth",
+                "type": "quarter",
                 "dots": 0,
-                "durationBeats": 0.5
+                "durationBeats": 1
               },
               {
                 "id": "cv-m4-n2",
@@ -4063,8 +4012,7 @@
                 "durationBeats": 1
               }
             ],
-            "confidence": 85,
-            "noteHint": "Erkannte Schlagzahl 2.5 (erwartet 3)"
+            "confidence": 97
           },
           {
             "number": 5,
@@ -4089,9 +4037,9 @@
                     "octave": 3
                   }
                 ],
-                "type": "eighth",
+                "type": "16th",
                 "dots": 0,
-                "durationBeats": 0.5
+                "durationBeats": 0.25
               },
               {
                 "id": "cv-m5-n2",
@@ -4107,7 +4055,7 @@
               }
             ],
             "confidence": 54,
-            "noteHint": "Erkannte Schlagzahl 1.5 (erwartet 3)"
+            "noteHint": "Erkannte Schlagzahl 1.25 (erwartet 3)"
           },
           {
             "number": 6,
