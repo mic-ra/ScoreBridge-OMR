@@ -30,8 +30,8 @@ Every editor step follows the same five colors for fast visual scanning:
 - **Opacity slider:** Adjusts overlay visibility against the original scan.
 - **Zoom controls:** Fit whole page (`Ctrl+0`), Fit width (`Ctrl+1`), Fit height (`Ctrl+2`), Zoom out, Zoom in, **Zoom area (`Z`)**, Reset, plus **trackpad & touchscreen pinch-to-zoom**.
 - **Tools:**
-  - **Select / Move (`V`):** Click to select, drag to move, `Shift`/`Ctrl` to multi-select, or hold `Shift` and drag a **marquee box**.
-  - **Add (`+`):** Places elements for the active step using the current tool settings in the right panel *(dedicated `+` shortcut with no double allocation)*.
+  - **Select / Move (`V`):** Click to select, drag to move (including whole selected staff bodies in Step 2), `Shift`/`Ctrl` to multi-select, or hold `Shift` and drag a **marquee box**.
+  - **Add (`+`):** Places elements for the active step using the current tool settings in the right panel *(dedicated `+` shortcut with no double allocation; includes compact staff preview in Step 2 and time-signature placement in Step 6)*.
   - **Eraser (`D`):** Click any element to remove it directly (or unlink beams / strip dots depending on step).
   - **Pan view (`M`):** Drag the viewport around when zoomed in.
   - **Zoom area (`Z`):** Drag a blue rectangle to zoom in and center that region; automatically returns to your previous tool right after zooming.

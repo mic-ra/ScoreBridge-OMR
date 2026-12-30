@@ -1,6 +1,6 @@
 # ScoreBridge OMR Wiki
 
-Welcome to the documentation for **ScoreBridge OMR** (`v3.1.0`) — a native, 100% offline **Optical Music Recognition (OMR)** desktop application built with **Rust + Tauri v2**.
+Welcome to the documentation for **ScoreBridge OMR** (`v3.2.0`) — a native, 100% offline **Optical Music Recognition (OMR)** desktop application built with **Rust + Tauri v2**.
 
 ScoreBridge OMR converts printed or scanned sheet music (`PNG`, `JPG`, `JPEG`, `WEBP`, and multi-page `PDF`) into standard **MusicXML 4.0** using a **semi-automatic, guided 15-step workflow**. Every step lets you verify and correct detections directly on the score before the next step runs, with no cloud APIs, AI model services, or internet connection required.
 
@@ -18,7 +18,7 @@ ScoreBridge OMR converts printed or scanned sheet music (`PNG`, `JPG`, `JPEG`, `
 
 | Property | Value |
 | :--- | :--- |
-| **Current Version** | `3.1.0` |
+| **Current Version** | `3.2.0` |
 | **Runtime** | Native **Rust + Tauri v2** desktop window (OS WebView2, no Electron/browser bundle) |
 | **OMR Engine** | Native Rust classical CV (`omr-core`) + offline `tesseract.js` (`deu` & `eng` via `tessdata://`) |
 | **Input Formats** | `PNG`, `JPG`, `JPEG`, `WEBP`, multi-page `PDF` (via bundled `pdfjs-dist`) |

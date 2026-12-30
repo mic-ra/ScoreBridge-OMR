@@ -11,8 +11,8 @@ You can switch steps anytime via the full-width **breadcrumb bar** at the top, a
 | Step | Breadcrumb | What You Check & Edit |
 | :---: | :--- | :--- |
 | **1** | **Upload** | Load a score image (`PNG`, `JPG`, `JPEG`, `WEBP`), a **multi-page PDF** (pick any page), or a bundled sample sheet. Upload and **Active Source** preview panels share equal 50/50 width and expand vertically to fill wide windows. |
-| **2** | **Staves** | Adjust detected 5-line staff start/end positions, add/remove staves, choose grouping mode (**Single**, **`\| System`**, **`[ Bracket`**, **`{ Brace`**), set **voices per staff (`1`–`4`)** via spin button, and edit instrument names (offline OCR), abbreviations, and transposition. |
-| **3** | **Barlines** | Move barlines along staves, switch types (single, double, final, repeats), and drag aligned accolade barlines together *(hold `Alt` to detach a single barline)*. |
+| **2** | **Staves** | Drag whole selected staves (`V`) or adjust start/end handles, add staves with a compact proportional `+` preview, set grouping (**Single**, **`\| System`**, **`[ Bracket`**, **`{ Brace`**) & **Accolade / Track / Voices (`1`–`4`)** synced automatically by notation rules, and edit **Instrument**, abbreviations, and localized **Transposition** (`EN`/`DE`). |
+| **3** | **Barlines** | Move barlines along staves, switch types via the 5-icon symbol bar (single, double, final, repeat start/end), and drag aligned accolade barlines together *(hold `Alt` to detach a single barline)*. |
 | **4** | **Clefs** | Assign or correct **Treble (G)**, **Bass (F)**, or **Alto (C)** clefs per staff or across selected staves. Confirmed clefs are masked out before note/rest detection. |
 | **5** | **Key** | Verify key signatures (`-7`♭ to `+7`♯) per staff and drag the left/right mask boundaries so key-signature accidentals are never misread as notes. |
 | **6** | **Time** | Confirm time signatures (including mid-score meter changes and common/cut time), adjust numerator with `Alt+↑`/`Alt+↓`, or add missing time signatures with the **`+`** tool. Confirmed headers are masked out before Step 7. |

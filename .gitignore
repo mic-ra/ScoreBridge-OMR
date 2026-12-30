@@ -14,4 +14,4 @@ rust/target/
 src-tauri/target/
 src-tauri/resources/tessdata/
 pkg-omr-wasm/
-
+.aistudio/

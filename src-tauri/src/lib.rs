@@ -487,11 +487,11 @@ mod tests {
             is_portable: true,
         };
         let cfg = RuntimeDesktopConfig::default();
-        let status = build_status_response(&paths, &cfg, "3.1.0");
+        let status = build_status_response(&paths, &cfg, "3.2.0");
         let val = serde_json::to_value(status).unwrap();
         assert_eq!(val["standalone"], serde_json::json!(true));
         assert_eq!(val["isPortable"], serde_json::json!(true));
-        assert_eq!(val["appVersion"], serde_json::json!("3.1.0"));
+        assert_eq!(val["appVersion"], serde_json::json!("3.2.0"));
         assert_eq!(val["uiLanguage"], serde_json::json!("en"));
         assert_eq!(val["autoCheckUpdates"], serde_json::json!(true));
         assert_eq!(val["githubRepo"], serde_json::json!(FIXED_GITHUB_REPO));

@@ -1,6 +1,6 @@
 [package]
 name = "scorebridge-omr"
-version = "3.1.0"
+version = "3.2.0"
 description = "ScoreBridge OMR — Standalone offline optical music recognition desktop app"
 authors = ["ScoreBridge Studio"]
 license = "MIT"
