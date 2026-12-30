@@ -62,6 +62,7 @@ import {
   getSystemGeometryAtX,
   getSystemVoiceCount,
   isSystemPolyphonicNotes,
+  normalizeAccoladeSystems,
   resolveSingleVoiceStemDirection,
   staffPosToY,
   yToStaffPos,
@@ -309,6 +310,15 @@ type DragTarget =
       startY: number;
       origById: Record<string, GuidedStaffSystem>;
       didMove: boolean;
+    }
+  | {
+      kind: 'sys-move';
+      systemId: string;
+      startX: number;
+      startY: number;
+      origById: Record<string, GuidedStaffSystem>;
+      didMove: boolean;
+      collapseOnNoMove?: boolean;
     }
   | { kind: 'sys-left-top'; systemId: string; startY: number; orig: GuidedStaffSystem; didMove: boolean }
   | { kind: 'sys-left-bot'; systemId: string; startY: number; orig: GuidedStaffSystem; didMove: boolean }
@@ -2114,6 +2124,43 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
       return;
     }
 
+    if (drag.kind === 'sys-move') {
+      const rawDx = pt.x - drag.startX;
+      const rawDy = pt.y - drag.startY;
+      if (!drag.didMove && Math.hypot(rawDx, rawDy) < 2) return;
+      const origValues = Object.values(drag.origById);
+      if (origValues.length === 0) return;
+      let minDx = -Infinity;
+      let maxDx = Infinity;
+      let minDy = -Infinity;
+      let maxDy = Infinity;
+      for (const orig of origValues) {
+        minDx = Math.max(minDx, 4 - orig.leftX);
+        maxDx = Math.min(maxDx, imageWidth - 4 - orig.rightX);
+        minDy = Math.max(minDy, 4 - Math.min(orig.leftTopY, orig.rightTopY));
+        maxDy = Math.min(maxDy, imageHeight - 4 - Math.max(orig.leftBottomY, orig.rightBottomY));
+      }
+      const dx = Math.round(Math.max(minDx, Math.min(maxDx, rawDx)));
+      const dy = Math.round(Math.max(minDy, Math.min(maxDy, rawDy)));
+      onChangeSystems(
+        systems.map((s) => {
+          const orig = drag.origById[s.id];
+          if (!orig) return s;
+          return {
+            ...s,
+            leftX: orig.leftX + dx,
+            rightX: orig.rightX + dx,
+            leftTopY: orig.leftTopY + dy,
+            leftBottomY: orig.leftBottomY + dy,
+            rightTopY: orig.rightTopY + dy,
+            rightBottomY: orig.rightBottomY + dy,
+          };
+        })
+      );
+      if (!drag.didMove) setDrag({ ...drag, didMove: true });
+      return;
+    }
+
     if (drag.kind === 'sys-left-top') {
       const dy = pt.y - drag.startY;
       onChangeSystems(
@@ -2861,8 +2908,21 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
     if (drag?.kind === 'draw-system') {
       const lx = Math.round(Math.min(drag.startX, drag.currX));
       const rx = Math.round(Math.max(drag.startX, drag.currX));
-      const midY = Math.round((drag.startY + drag.currY) / 2);
-      const spanY = Math.max(36, Math.round(Math.abs(drag.currY - drag.startY)));
+      const vertDrag = Math.abs(drag.currY - drag.startY);
+      const repHeight =
+        systems.length > 0
+          ? (() => {
+              const hs = systems
+                .map((s) =>
+                  Math.max(24, (s.leftBottomY - s.leftTopY + (s.rightBottomY - s.rightTopY)) / 2)
+                )
+                .sort((a, b) => a - b);
+              return Math.round(hs[Math.floor(hs.length / 2)]);
+            })()
+          : Math.min(96, Math.max(36, Math.round(imageHeight * 0.032)));
+      const useRepHeight = vertDrag < 18;
+      const midY = Math.round(useRepHeight ? drag.startY : (drag.startY + drag.currY) / 2);
+      const spanY = useRepHeight ? repHeight : Math.max(36, Math.round(vertDrag));
       if (rx - lx >= 40) {
         onAddSystemAtRect(lx, rx, Math.round(midY - spanY / 2), Math.round(midY + spanY / 2));
       }
@@ -2873,7 +2933,23 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
         onAddArcBetween?.(drag.startNoteId, null);
       }
     } else if (drag) {
-      if (drag.kind === 'barline' && !drag.didMove && drag.collapseOnNoMove) {
+      if (drag.kind === 'sys-move' && !drag.didMove && drag.collapseOnNoMove) {
+        onSelectSystem(drag.systemId);
+      } else if (drag.kind === 'sys-move' && drag.didMove) {
+        const normalized = normalizeAccoladeSystems(systems);
+        const changed = normalized.some((n, idx) => {
+          const cur = systems[idx];
+          return (
+            !cur ||
+            n.accoladeIndex !== cur.accoladeIndex ||
+            n.trackIndex !== cur.trackIndex ||
+            n.staffGroupType !== cur.staffGroupType ||
+            n.grandStaffGroupId !== cur.grandStaffGroupId ||
+            n.partName !== cur.partName
+          );
+        });
+        if (changed) onChangeSystems(normalized);
+      } else if (drag.kind === 'barline' && !drag.didMove && drag.collapseOnNoMove) {
         onSelectBarline(drag.barlineId);
       } else if (drag.kind === 'clef' && !drag.didMove && drag.collapseOnNoMove) {
         onSelectClef?.(drag.systemId);
@@ -3943,20 +4019,53 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                       className={
                         isStep1Active && isEraseMode
                           ? 'cursor-crosshair'
-                          : isStep1Active
-                            ? 'cursor-pointer'
-                            : ''
+                          : isStep1Active && isSelected && toolMode !== 'add' && toolMode !== 'zoom'
+                            ? 'cursor-move'
+                            : isStep1Active
+                              ? 'cursor-pointer'
+                              : ''
                       }
-                      onClick={(e) => {
-                        if (!isStep1Active || toolMode === 'add') return;
+                      onPointerDown={(e) => {
+                        if (
+                          !isStep1Active ||
+                          toolMode === 'add' ||
+                          toolMode === 'pan' ||
+                          toolMode === 'zoom' ||
+                          e.button !== 0
+                        ) {
+                          return;
+                        }
                         e.stopPropagation();
                         if (isEraseMode) {
                           onEraseElement?.({ kind: 'system', id: sys.id });
                           return;
                         }
-                        onSelectSystem(sys.id, {
-                          shiftKey: e.shiftKey,
-                          ctrlKey: e.ctrlKey || e.metaKey,
+                        const hasMod = e.shiftKey || e.ctrlKey || e.metaKey;
+                        if (hasMod) {
+                          onSelectSystem(sys.id, {
+                            shiftKey: e.shiftKey,
+                            ctrlKey: e.ctrlKey || e.metaKey,
+                          });
+                          return;
+                        }
+                        if (!isSelected) {
+                          onSelectSystem(sys.id);
+                          return;
+                        }
+                        const dragIds = selectedSystemIds;
+                        const origById: Record<string, GuidedStaffSystem> = {};
+                        for (const item of systems) {
+                          if (dragIds.includes(item.id)) origById[item.id] = { ...item };
+                        }
+                        const pt = clientToImageCoords(e.clientX, e.clientY);
+                        startHandleDrag(e, {
+                          kind: 'sys-move',
+                          systemId: sys.id,
+                          startX: pt.x,
+                          startY: pt.y,
+                          origById,
+                          didMove: false,
+                          collapseOnNoMove: selectedSystemIds.length > 1,
                         });
                       }}
                     />
@@ -3975,6 +4084,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                         y2={ry}
                         stroke={lineColor}
                         strokeWidth={activeStep === 1 ? 2.1 : 1.4 + pal.strokeBoost}
+                        pointerEvents="none"
                       />
                     );
                   })}
@@ -4189,8 +4299,24 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
             {drag?.kind === 'draw-system' && (() => {
               const rx0 = Math.min(drag.startX, drag.currX);
               const rx1 = Math.max(drag.startX, drag.currX);
-              const spanY = Math.max(36, Math.abs(drag.currY - drag.startY));
-              const midY = (drag.startY + drag.currY) / 2;
+              const vertDrag = Math.abs(drag.currY - drag.startY);
+              const repHeight =
+                systems.length > 0
+                  ? (() => {
+                      const hs = systems
+                        .map((s) =>
+                          Math.max(
+                            24,
+                            (s.leftBottomY - s.leftTopY + (s.rightBottomY - s.rightTopY)) / 2
+                          )
+                        )
+                        .sort((a, b) => a - b);
+                      return Math.round(hs[Math.floor(hs.length / 2)]);
+                    })()
+                  : Math.min(96, Math.max(36, Math.round(imageHeight * 0.032)));
+              const useRepHeight = vertDrag < 18;
+              const spanY = useRepHeight ? repHeight : Math.max(36, vertDrag);
+              const midY = useRepHeight ? drag.startY : (drag.startY + drag.currY) / 2;
               const ry0 = midY - spanY / 2;
               return (
                 <g pointerEvents="none">
@@ -4214,7 +4340,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                         x2={rx1}
                         y2={ly}
                         stroke="#7c3aed"
-                        strokeWidth={1.6}
+                        strokeWidth={2.1}
                         strokeDasharray="4 3"
                       />
                     );
@@ -6698,35 +6824,82 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
             {/* MOUSEOVER INPUT PREVIEW IN VIOLET (#7c3aed) */}
             {!isLocked && toolMode === 'add' && hoverPt && !drag && (() => {
               if (activeStep === 1) {
-                const w = Math.min(280, Math.max(120, Math.round(imageWidth * 0.24)));
-                const h = 44;
-                const x0 = Math.max(6, Math.min(imageWidth - w - 6, Math.round(hoverPt.x - w / 2)));
-                const y0 = Math.max(6, Math.min(imageHeight - h - 6, Math.round(hoverPt.y - h / 2)));
+                const repHeight =
+                  systems.length > 0
+                    ? (() => {
+                        const hs = systems
+                          .map((s) =>
+                            Math.max(
+                              24,
+                              (s.leftBottomY - s.leftTopY + (s.rightBottomY - s.rightTopY)) / 2
+                            )
+                          )
+                          .sort((a, b) => a - b);
+                        return Math.round(hs[Math.floor(hs.length / 2)]);
+                      })()
+                    : Math.min(96, Math.max(36, Math.round(imageHeight * 0.032)));
+                const repWidth =
+                  systems.length > 0
+                    ? (() => {
+                        const ws = systems
+                          .map((s) => Math.max(80, s.rightX - s.leftX))
+                          .sort((a, b) => a - b);
+                        return Math.round(ws[Math.floor(ws.length / 2)]);
+                      })()
+                    : Math.round(imageWidth * 0.85);
+                const h = Math.max(28, repHeight);
+                const w = Math.max(40, Math.round(repWidth * 0.1));
+                const x0 = Math.max(4, Math.min(imageWidth - 46, Math.round(hoverPt.x)));
+                const x1 = Math.min(imageWidth - 4, x0 + w);
+                const drawW = Math.max(40, x1 - x0);
+                const y0 = Math.max(4, Math.min(imageHeight - h - 4, Math.round(hoverPt.y - h / 2)));
+                const midY = y0 + h / 2;
                 return (
-                  <g pointerEvents="none" opacity={0.84}>
+                  <g pointerEvents="none" opacity={0.85}>
                     <rect
                       x={x0}
                       y={y0}
-                      width={w}
+                      width={drawW}
                       height={h}
-                      fill="rgba(124, 58, 237, 0.12)"
-                      stroke="#7c3aed"
-                      strokeWidth={1.6}
-                      strokeDasharray="5 3"
+                      fill="rgba(124, 58, 237, 0.14)"
+                      stroke="none"
                     />
                     {[0, 1, 2, 3, 4].map((idx) => (
                       <line
                         key={`hover-sys-${idx}`}
                         x1={x0}
                         y1={y0 + (h * idx) / 4}
-                        x2={x0 + w}
+                        x2={x0 + drawW}
                         y2={y0 + (h * idx) / 4}
                         stroke="#7c3aed"
-                        strokeWidth={1.6}
+                        strokeWidth={2.1}
                       />
                     ))}
-                    <circle cx={x0} cy={y0 + h / 2} r={5.5} fill="#ffffff" stroke="#7c3aed" strokeWidth={2} />
-                    <circle cx={x0 + w} cy={y0 + h / 2} r={5.5} fill="#ffffff" stroke="#7c3aed" strokeWidth={2} />
+                    <line x1={x0} y1={y0} x2={x0} y2={y0 + h} stroke="#7c3aed" strokeWidth={2.5} />
+                    <line
+                      x1={x0 + drawW}
+                      y1={y0}
+                      x2={x0 + drawW}
+                      y2={y0 + h}
+                      stroke="#7c3aed"
+                      strokeWidth={2.5}
+                    />
+                    <circle
+                      cx={x0}
+                      cy={midY}
+                      r={8}
+                      fill="#ffffff"
+                      stroke="#7c3aed"
+                      strokeWidth={2.5}
+                    />
+                    <circle
+                      cx={x0 + drawW}
+                      cy={midY}
+                      r={8}
+                      fill="#ffffff"
+                      stroke="#7c3aed"
+                      strokeWidth={2.5}
+                    />
                   </g>
                 );
               }
