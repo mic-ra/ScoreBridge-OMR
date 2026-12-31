@@ -4733,10 +4733,63 @@ export function detectGuidedStep6Rests(
       timeSignatures
     );
 
-    // Build exclusion boxes for already-locked noteheads (head + stem + beam + dot) & barlines
+    // Build exclusion boxes for already-locked noteheads (head + stem + flag + beam + dot) & barlines
     const exclusions: { x0: number; x1: number; y0: number; y1: number }[] = [];
+    const noteTypeFlagLevel = (nt: NoteType): number => {
+      switch (nt) {
+        case 'eighth':
+          return 1;
+        case '16th':
+          return 2;
+        case '32nd':
+          return 3;
+        case '64th':
+          return 4;
+        default:
+          return 0;
+      }
+    };
+    const pushFlagExclusion = (
+      nh: GuidedNotehead,
+      g: number,
+      side: 'up' | 'down',
+      tipY: number,
+      flagLevel: number
+    ) => {
+      if (flagLevel <= 0) return;
+      const rx = Math.max(4.5, g * 0.54);
+      const stemX =
+        side === 'up'
+          ? nh.upStemSide === 'left'
+            ? nh.x - rx * 0.9
+            : nh.x + rx * 0.9
+          : nh.downStemSide === 'right'
+            ? nh.x + rx * 0.9
+            : nh.x - rx * 0.9;
+      const extraH = Math.max(0, flagLevel - 1) * g * (flagLevel >= 3 ? 0.58 : 0.72);
+      const flagSpanY = g * (2.85 + extraH);
+      // Flags curve right from the stem tip (~1.48g peak in SMuFL/Bravura; include margin for scan/offset shift).
+      const x0 = stemX - g * 0.25;
+      const x1 = stemX + g * 1.55;
+      if (side === 'up') {
+        exclusions.push({
+          x0,
+          x1,
+          y0: tipY - g * 0.55,
+          y1: Math.max(tipY + g * 0.55, Math.min(nh.y + g * 0.15, tipY + flagSpanY)),
+        });
+      } else {
+        exclusions.push({
+          x0,
+          x1,
+          y0: Math.min(tipY - g * 0.55, Math.max(nh.y - g * 0.15, tipY - flagSpanY)),
+          y1: tipY + g * 0.55,
+        });
+      }
+    };
     for (const nh of sysNotes) {
       const g = getSystemGeometryAtX(sys, nh.x).lineGap;
+      const ntFlagLvl = noteTypeFlagLevel(nh.noteType);
       exclusions.push({
         x0: nh.x - g * 0.9,
         x1: nh.x + g * (nh.dots === 2 ? 2.55 : nh.dots === 1 ? 1.95 : 0.9),
@@ -4746,20 +4799,26 @@ export function detectGuidedStep6Rests(
       if (nh.stemDirection === 'both') {
         const upTipY = nh.y - nh.stemLength;
         const downTipY = nh.y + (nh.downStemLength ?? nh.stemLength);
+        const upFlagLvl = Math.max(nh.beamLevel, ntFlagLvl);
+        const downFlagLvl = nh.downBeamLevel ?? nh.beamLevel;
         exclusions.push({
           x0: nh.x - g * 0.95,
-          x1: nh.x + g * (Math.max(nh.beamLevel, nh.downBeamLevel ?? 0) > 0 ? 1.35 : 0.95),
+          x1: nh.x + g * (Math.max(upFlagLvl, downFlagLvl) > 0 ? 1.35 : 0.95),
           y0: upTipY - g * 0.55,
           y1: downTipY + g * 0.55,
         });
+        pushFlagExclusion(nh, g, 'up', upTipY, upFlagLvl);
+        pushFlagExclusion(nh, g, 'down', downTipY, downFlagLvl);
       } else if (nh.stemDirection !== 'none') {
         const tipY = nh.stemDirection === 'up' ? nh.y - nh.stemLength : nh.y + nh.stemLength;
+        const flagLvl = Math.max(nh.beamLevel, ntFlagLvl);
         exclusions.push({
           x0: nh.x - g * 0.95,
-          x1: nh.x + g * (nh.beamLevel > 0 ? 1.35 : 0.95),
+          x1: nh.x + g * (flagLvl > 0 ? 1.35 : 0.95),
           y0: Math.min(nh.y, tipY) - g * 0.55,
           y1: Math.max(nh.y, tipY) + g * 0.55,
         });
+        pushFlagExclusion(nh, g, nh.stemDirection, tipY, flagLvl);
       }
     }
     // Also mask horizontal beams spanning consecutive beamed eighth/16th notes so beams in space 2 are never misread as whole/half rests

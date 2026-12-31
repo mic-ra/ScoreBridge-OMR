@@ -9,7 +9,7 @@ use crate::preprocess::js_round;
 use crate::stems_beams::is_system_polyphonic;
 use crate::types::{
     GuidedBarline, GuidedClefItem, GuidedKeySignatureBox, GuidedNotehead, GuidedRest,
-    GuidedStaffSystem, GuidedTimeSignature, NoteType, StemDirection, VoiceAssignment,
+    GuidedStaffSystem, GuidedTimeSignature, NoteType, StemDirection, StemSide, VoiceAssignment,
 };
 
 #[derive(Clone, Copy)]
@@ -83,10 +83,65 @@ pub fn detect_guided_step6_rests(
             time_signatures,
         );
 
-        // Build exclusion boxes for already-locked noteheads (head + stem + beam + dot) & barlines
+        // Build exclusion boxes for already-locked noteheads (head + stem + flag + beam + dot) & barlines
         let mut exclusions: Vec<ExclBox> = Vec::new();
+        let note_type_flag_level = |nt: NoteType| -> u8 {
+            match nt {
+                NoteType::Eighth => 1,
+                NoteType::Sixteenth => 2,
+                NoteType::ThirtySecond => 3,
+                NoteType::SixtyFourth => 4,
+                _ => 0,
+            }
+        };
+        let push_flag_exclusion =
+            |exclusions: &mut Vec<ExclBox>,
+             nh: &GuidedNotehead,
+             g: f64,
+             is_up: bool,
+             tip_y: f64,
+             flag_level: u8| {
+                if flag_level == 0 {
+                    return;
+                }
+                let rx = (4.5f64).max(g * 0.54);
+                let stem_x = if is_up {
+                    if nh.up_stem_side == Some(StemSide::Left) {
+                        nh.x - rx * 0.9
+                    } else {
+                        nh.x + rx * 0.9
+                    }
+                } else if nh.down_stem_side == Some(StemSide::Right) {
+                    nh.x + rx * 0.9
+                } else {
+                    nh.x - rx * 0.9
+                };
+                let extra_h = (flag_level.saturating_sub(1) as f64)
+                    * g
+                    * if flag_level >= 3 { 0.58 } else { 0.72 };
+                let flag_span_y = g * (2.85 + extra_h);
+                // Flags curve right from the stem tip (~1.48g peak in SMuFL/Bravura; include margin for scan/offset shift).
+                let x0 = stem_x - g * 0.25;
+                let x1 = stem_x + g * 1.55;
+                if is_up {
+                    exclusions.push(ExclBox {
+                        x0,
+                        x1,
+                        y0: tip_y - g * 0.55,
+                        y1: (tip_y + g * 0.55).max((nh.y + g * 0.15).min(tip_y + flag_span_y)),
+                    });
+                } else {
+                    exclusions.push(ExclBox {
+                        x0,
+                        x1,
+                        y0: (tip_y - g * 0.55).min((nh.y - g * 0.15).max(tip_y - flag_span_y)),
+                        y1: tip_y + g * 0.55,
+                    });
+                }
+            };
         for nh in &sys_notes {
             let g = get_system_geometry_at_x(sys, nh.x).line_gap;
+            let nt_flag_lvl = note_type_flag_level(nh.note_type);
             let right_mult = match nh.dots {
                 2 => 2.55,
                 1 => 1.95,
@@ -102,25 +157,32 @@ pub fn detect_guided_step6_rests(
             if nh.stem_direction == StemDirection::Both {
                 let up_tip_y = nh.y - nh.stem_length;
                 let down_tip_y = nh.y + nh.down_stem_length.unwrap_or(nh.stem_length);
-                let max_beam = nh.beam_level.max(nh.down_beam_level.unwrap_or(0));
+                let up_flag_lvl = nh.beam_level.max(nt_flag_lvl);
+                let down_flag_lvl = nh.down_beam_level.unwrap_or(nh.beam_level);
+                let max_beam = up_flag_lvl.max(down_flag_lvl);
                 exclusions.push(ExclBox {
                     x0: nh.x - g * 0.95,
                     x1: nh.x + g * if max_beam > 0 { 1.35 } else { 0.95 },
                     y0: up_tip_y - g * 0.55,
                     y1: down_tip_y + g * 0.55,
                 });
+                push_flag_exclusion(&mut exclusions, nh, g, true, up_tip_y, up_flag_lvl);
+                push_flag_exclusion(&mut exclusions, nh, g, false, down_tip_y, down_flag_lvl);
             } else if nh.stem_direction != StemDirection::None {
-                let tip_y = if nh.stem_direction == StemDirection::Up {
+                let is_up = nh.stem_direction == StemDirection::Up;
+                let tip_y = if is_up {
                     nh.y - nh.stem_length
                 } else {
                     nh.y + nh.stem_length
                 };
+                let flag_lvl = nh.beam_level.max(nt_flag_lvl);
                 exclusions.push(ExclBox {
                     x0: nh.x - g * 0.95,
-                    x1: nh.x + g * if nh.beam_level > 0 { 1.35 } else { 0.95 },
+                    x1: nh.x + g * if flag_lvl > 0 { 1.35 } else { 0.95 },
                     y0: nh.y.min(tip_y) - g * 0.55,
                     y1: nh.y.max(tip_y) + g * 0.55,
                 });
+                push_flag_exclusion(&mut exclusions, nh, g, is_up, tip_y, flag_lvl);
             }
         }
 
@@ -767,5 +829,57 @@ mod tests {
         assert_eq!(rests.len(), 2, "got {:?}", rests);
         assert_eq!(rests[0].rest_type, NoteType::Quarter);
         assert_eq!(rests[1].rest_type, NoteType::Eighth);
+    }
+
+    #[test]
+    fn masks_isolated_eighth_flag_so_tail_is_not_misread_as_rest() {
+        let width = 360u32;
+        let height = 220u32;
+        let wu = width as usize;
+        let sys = sample_system(width as f64); // lineGap = 12; lines: 80, 92, 104, 116, 128
+        let mut bin = vec![0u8; wu * height as usize];
+        draw_staff(&mut bin, width, &sys);
+
+        // Up-stem eighth note at x=120, y=116 (line 3), stemX ~ 126, stemTipY = 78.
+        // Outer curved flag tail sits at x=138..143 (1.5g..1.92g right of nh.x), y=91..111.
+        for y in 91i32..=111 {
+            let x_center = 142i32 - ((y - 96).abs() / 6);
+            for dx in 0i32..4 {
+                bin[(y as usize) * wu + (x_center + dx) as usize] = 1;
+            }
+        }
+
+        let eighth = GuidedNotehead {
+            id: "n-flag".to_string(),
+            system_id: "sys-1".to_string(),
+            x: 120.0,
+            y: 116.0,
+            fill: NoteheadFill::Filled,
+            staff_pos: 2,
+            preliminary_pitch: staff_pos_to_pitch(2, ClefType::Treble, 0, LocalAccidental::None),
+            stem_direction: StemDirection::Up,
+            stem_length: 38.0,
+            beam_level: 1,
+            up_stem_side: None,
+            down_stem_side: None,
+            down_stem_length: None,
+            down_beam_level: None,
+            dots: 0,
+            note_type: NoteType::Eighth,
+            duration_beats: 0.5,
+            local_accidental: LocalAccidental::None,
+            final_pitch: None,
+            voice: Some(VoiceAssignment::Single(1)),
+            voices: Some(vec![1]),
+        };
+
+        let rests = detect_guided_step6_rests(
+            &bin, width, height, &[sys], &[], &[eighth], &[], &[], None, None,
+        );
+        assert!(
+            rests.is_empty(),
+            "outer flag tail of recognized eighth note should be masked: {:?}",
+            rests
+        );
     }
 }
