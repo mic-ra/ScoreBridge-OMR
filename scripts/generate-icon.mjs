@@ -172,7 +172,7 @@ fs.mkdirSync(resourcesDir, { recursive: true });
 fs.mkdirSync(publicDir, { recursive: true });
 
 const pkgJson = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf-8'));
-const appVersion = String(pkgJson.version || '3.2.1').replace(/^v/i, '');
+const appVersion = String(pkgJson.version || '3.2.2').replace(/^v/i, '');
 
 const svgPath = path.join(resourcesDir, 'icon.svg');
 let renderSvgSize = null;

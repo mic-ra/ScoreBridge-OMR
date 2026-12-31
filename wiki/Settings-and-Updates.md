@@ -11,7 +11,7 @@ Click the **Settings** button at the top right of the breadcrumb bar to configur
 | **Check automatically on startup** | **Enabled (`true`)** | On / Off (`autoCheckUpdates`) | `runtime-config.json` & `localStorage` |
 | **Shortcut cheatsheet** | Button | Opens the bilingual keyboard shortcuts modal (`Esc` to close) | — |
 
-The Settings popover also displays the **installed app version** (for example `Installed v3.2.1`) — this is the single place in the UI showing the version alongside the native window title **`ScoreBridge OMR - 3.2.1`**.
+The Settings popover also displays the **installed app version** (for example `Installed v3.2.2`) — this is the single place in the UI showing the version alongside the native window title **`ScoreBridge OMR - 3.2.2`**.
 
 ## Where `runtime-config.json` Lives
 

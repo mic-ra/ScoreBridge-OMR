@@ -25,6 +25,7 @@ import {
   sanitizeGitHubHttpsUrl,
   type GitHubUpdateCheckResult,
 } from './utils/githubUpdateChecker.ts';
+import { isEditableKeyboardTarget } from './utils/keyboard.ts';
 import { UiLanguageProvider } from './context/UiLanguageContext.tsx';
 import { LanguageFlagDropdown } from './components/LanguageFlagDropdown.tsx';
 import {
@@ -39,7 +40,7 @@ import { OmrScannerView } from './components/OmrScannerView.tsx';
 import { ShortcutCheatsheetModal } from './components/ShortcutCheatsheetModal.tsx';
 
 const FALLBACK_APP_VERSION =
-  (import.meta.env.VITE_APP_VERSION || '3.2.1').replace(/^v/i, '');
+  (import.meta.env.VITE_APP_VERSION || '3.2.2').replace(/^v/i, '');
 const STORAGE_AUTO_CHECK_UPDATES_KEY = 'scorebridge_auto_check_updates_v1';
 
 export default function App() {
@@ -131,13 +132,7 @@ export default function App() {
       setIsAppFullscreen(Boolean(document.fullscreenElement));
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName;
-      const isTyping =
-        tag === 'INPUT' ||
-        tag === 'TEXTAREA' ||
-        tag === 'SELECT' ||
-        Boolean(target?.isContentEditable);
+      const isTyping = isEditableKeyboardTarget(e.target);
 
       if (
         !isTyping &&

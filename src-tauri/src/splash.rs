@@ -31,7 +31,7 @@ pub fn format_splash_version_label(version: &str, is_portable: bool) -> String {
         .strip_prefix('v')
         .or_else(|| trimmed.strip_prefix('V'))
         .unwrap_or(trimmed);
-    let clean = if stripped.is_empty() { "3.2.1" } else { stripped };
+    let clean = if stripped.is_empty() { "3.2.2" } else { stripped };
     if is_portable {
         format!("v{clean} (portable)")
     } else {
@@ -196,24 +196,24 @@ mod tests {
 
     #[test]
     fn formats_version_label_for_installed_and_portable() {
-        assert_eq!(format_splash_version_label("3.2.1", false), "v3.2.1");
+        assert_eq!(format_splash_version_label("3.2.2", false), "v3.2.2");
         assert_eq!(
-            format_splash_version_label("v3.2.1", true),
-            "v3.2.1 (portable)"
+            format_splash_version_label("v3.2.2", true),
+            "v3.2.2 (portable)"
         );
-        assert_eq!(format_splash_version_label("", false), "v3.2.1");
+        assert_eq!(format_splash_version_label("", false), "v3.2.2");
     }
 
     #[test]
     fn splash_html_includes_brand_version_and_hold_escape() {
-        let normal = build_splash_html("3.2.1", false, false);
+        let normal = build_splash_html("3.2.2", false, false);
         assert!(normal.contains("ScoreBridge OMR"));
         assert!(normal.contains("#0ceefeff"));
-        assert!(normal.contains("v3.2.1"));
+        assert!(normal.contains("v3.2.2"));
         assert!(!normal.contains("Preview hold"));
 
-        let held = build_splash_html("3.2.1", true, true);
-        assert!(held.contains("v3.2.1 (portable)"));
+        let held = build_splash_html("3.2.2", true, true);
+        assert!(held.contains("v3.2.2 (portable)"));
         assert!(held.contains("Preview hold"));
         assert!(held.contains("Escape"));
     }

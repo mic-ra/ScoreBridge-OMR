@@ -41,6 +41,7 @@ import type {
   StemDirection,
   VoiceNumber,
 } from '../types/omr.ts';
+import { isEditableKeyboardTarget } from '../utils/keyboard.ts';
 import {
   formatLyricRowLabel,
   getLyricNoteSlotsForSystem,
@@ -1395,9 +1396,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
   useEffect(() => {
     const onZoomKeyDown = (e: KeyboardEvent) => {
       if (!e.ctrlKey && !e.metaKey) return;
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+      if (isEditableKeyboardTarget(e.target)) {
         return;
       }
       if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') {

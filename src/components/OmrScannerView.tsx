@@ -8,7 +8,7 @@ import {
 import { useUiLanguage } from '../context/UiLanguageContext.tsx';
 import { getWorkbenchStrings } from '../utils/i18n.ts';
 import { GuidedOmrWorkspace } from './GuidedOmrWorkspace.tsx';
-import { initGuidedOmr } from '../services/desktopBridge.ts';
+import { initGuidedOmr, restoreDesktopWindowFocus } from '../services/desktopBridge.ts';
 
 interface OmrScannerViewProps {
   headerEndSlot?: React.ReactNode;
@@ -148,6 +148,8 @@ export const OmrScannerView: React.FC<OmrScannerViewProps> = ({
             ? 'Lokale Dateivorbereitung fehlgeschlagen.'
             : 'Local file preparation failed.'
       );
+    } finally {
+      restoreDesktopWindowFocus();
     }
   };
 

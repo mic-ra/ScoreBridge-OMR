@@ -22,8 +22,10 @@ import {
   detectInstruments,
   detectLyricBands,
   detectLyrics,
+  restoreDesktopWindowFocus,
   runGuidedStep,
 } from '../services/desktopBridge.ts';
+import { isEditableKeyboardTarget } from '../utils/keyboard.ts';
 import type {
   ArcKind,
   ArcPlacement,
@@ -3714,7 +3716,10 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     e.preventDefault();
     if (isCurrentLocked || isSourceLoading || isStepLoading) return;
     const file = e.dataTransfer.files?.[0];
-    if (file) onSelectFile(file);
+    if (file) {
+      onSelectFile(file);
+      restoreDesktopWindowFocus();
+    }
   };
 
   // Editing Helpers (Steps 2..9 / OMR 1..8)
@@ -8463,9 +8468,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
   };
 
   shortcutHandlerRef.current = (e: KeyboardEvent) => {
-    const target = e.target as HTMLElement | null;
-    const tag = target?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+    if (isEditableKeyboardTarget(e.target)) {
       return;
     }
     if (
@@ -9080,6 +9083,9 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   const file = e.target.files?.[0];
                   if (file) onSelectFile(file);
                   e.target.value = '';
+                  e.currentTarget.blur();
+                  restoreDesktopWindowFocus();
+                  window.setTimeout(restoreDesktopWindowFocus, 60);
                 }}
               />
               {isSourceLoading ? (

@@ -215,6 +215,13 @@ fn desktop_heartbeat(state: State<'_, AppState>) {
 }
 
 #[tauri::command]
+fn focus_main_window(app: tauri::AppHandle) {
+    if let Some(main_win) = app.get_webview_window("main") {
+        let _ = main_win.set_focus();
+    }
+}
+
+#[tauri::command]
 fn update_desktop_settings(
     payload: DesktopSettingsPayload,
     state: State<'_, AppState>,
@@ -454,6 +461,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_desktop_status,
             desktop_heartbeat,
+            focus_main_window,
             update_desktop_settings,
             check_desktop_updates,
             open_in_musescore,
@@ -487,11 +495,11 @@ mod tests {
             is_portable: true,
         };
         let cfg = RuntimeDesktopConfig::default();
-        let status = build_status_response(&paths, &cfg, "3.2.1");
+        let status = build_status_response(&paths, &cfg, "3.2.2");
         let val = serde_json::to_value(status).unwrap();
         assert_eq!(val["standalone"], serde_json::json!(true));
         assert_eq!(val["isPortable"], serde_json::json!(true));
-        assert_eq!(val["appVersion"], serde_json::json!("3.2.1"));
+        assert_eq!(val["appVersion"], serde_json::json!("3.2.2"));
         assert_eq!(val["uiLanguage"], serde_json::json!("en"));
         assert_eq!(val["autoCheckUpdates"], serde_json::json!(true));
         assert_eq!(val["githubRepo"], serde_json::json!(FIXED_GITHUB_REPO));

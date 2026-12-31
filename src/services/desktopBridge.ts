@@ -485,3 +485,20 @@ export async function openExternalGitHubUrl(url: string): Promise<void> {
   }
   window.open(safeUrl, '_blank', 'noopener,noreferrer');
 }
+
+export function restoreDesktopWindowFocus(): void {
+  if (typeof document !== 'undefined') {
+    const active = document.activeElement;
+    if (active instanceof HTMLInputElement && active.type === 'file') {
+      active.blur();
+    }
+  }
+  if (typeof window !== 'undefined' && typeof window.focus === 'function') {
+    window.focus();
+  }
+  if (isTauriRuntime()) {
+    void invokeTauri<void>('focus_main_window', undefined).catch(() => {
+      // Ignore transient focus errors if the window is closing or unavailable.
+    });
+  }
+}
