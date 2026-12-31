@@ -94,6 +94,105 @@ pub fn detect_guided_step6_rests(
                 _ => 0,
             }
         };
+        let has_horizontal_beam_link =
+            |nh: &GuidedNotehead, g: f64, is_up: bool, tip_y: f64| -> bool {
+                let own_beam_lvl = if nh.stem_direction == StemDirection::Both && !is_up {
+                    nh.down_beam_level.unwrap_or(nh.beam_level)
+                } else {
+                    nh.beam_level
+                };
+                if own_beam_lvl == 0 {
+                    return false;
+                }
+                let rx = (4.5f64).max(g * 0.54);
+                let stem_x = if is_up {
+                    if nh.up_stem_side == Some(StemSide::Left) {
+                        nh.x - rx * 0.9
+                    } else {
+                        nh.x + rx * 0.9
+                    }
+                } else if nh.down_stem_side == Some(StemSide::Right) {
+                    nh.x + rx * 0.9
+                } else {
+                    nh.x - rx * 0.9
+                };
+                let tol_y = (g * 0.25).round().max(2.0) as i32;
+                let samples = 14usize;
+                for other in &sys_notes {
+                    if other.id == nh.id {
+                        continue;
+                    }
+                    let other_has_side = other.stem_direction == StemDirection::Both
+                        || (is_up && other.stem_direction == StemDirection::Up)
+                        || (!is_up && other.stem_direction == StemDirection::Down);
+                    if !other_has_side {
+                        continue;
+                    }
+                    let other_beam_lvl = if other.stem_direction == StemDirection::Both && !is_up {
+                        other.down_beam_level.unwrap_or(other.beam_level)
+                    } else {
+                        other.beam_level
+                    };
+                    if other_beam_lvl == 0 {
+                        continue;
+                    }
+                    let dx = (other.x - nh.x).abs();
+                    if dx < g * 0.6 || dx > g * 5.8 {
+                        continue;
+                    }
+                    let other_len = if other.stem_direction == StemDirection::Both && !is_up {
+                        other.down_stem_length.unwrap_or(other.stem_length)
+                    } else {
+                        other.stem_length
+                    };
+                    let other_tip_y = if is_up {
+                        other.y - other_len
+                    } else {
+                        other.y + other_len
+                    };
+                    if (other_tip_y - tip_y).abs() > g * 2.5 {
+                        continue;
+                    }
+                    let other_g = get_system_geometry_at_x(sys, other.x).line_gap;
+                    let other_rx = (4.5f64).max(other_g * 0.54);
+                    let other_stem_x = if is_up {
+                        if other.up_stem_side == Some(StemSide::Left) {
+                            other.x - other_rx * 0.9
+                        } else {
+                            other.x + other_rx * 0.9
+                        }
+                    } else if other.down_stem_side == Some(StemSide::Right) {
+                        other.x + other_rx * 0.9
+                    } else {
+                        other.x - other_rx * 0.9
+                    };
+                    let mut hits = 0usize;
+                    for s in 0..samples {
+                        let t = 0.18 + (0.64 * s as f64) / ((samples - 1) as f64);
+                        let sx = (stem_x + (other_stem_x - stem_x) * t).round() as i32;
+                        let sy = (tip_y + (other_tip_y - tip_y) * t).round() as i32;
+                        if sx < 0 || sx >= w {
+                            continue;
+                        }
+                        let yy0 = (sy - tol_y).max(0) as usize;
+                        let yy1 = (sy + tol_y).min(h - 1) as usize;
+                        let mut found = false;
+                        for yy in yy0..=yy1 {
+                            if no_staff[yy * wu + sx as usize] == 1 {
+                                found = true;
+                                break;
+                            }
+                        }
+                        if found {
+                            hits += 1;
+                        }
+                    }
+                    if (hits as f64) / (samples as f64) >= 0.75 {
+                        return true;
+                    }
+                }
+                false
+            };
         let push_flag_exclusion =
             |exclusions: &mut Vec<ExclBox>,
              nh: &GuidedNotehead,
@@ -101,7 +200,7 @@ pub fn detect_guided_step6_rests(
              is_up: bool,
              tip_y: f64,
              flag_level: u8| {
-                if flag_level == 0 {
+                if flag_level == 0 || has_horizontal_beam_link(nh, g, is_up, tip_y) {
                     return;
                 }
                 let rx = (4.5f64).max(g * 0.54);
@@ -881,5 +980,73 @@ mod tests {
             "outer flag tail of recognized eighth note should be masked: {:?}",
             rests
         );
+    }
+
+    #[test]
+    fn beamed_eighth_pair_skips_flag_tail_exclusion() {
+        let width = 360u32;
+        let height = 220u32;
+        let wu = width as usize;
+        let sys = sample_system(width as f64); // lineGap = 12; lines: 80, 92, 104, 116, 128
+        let mut bin = vec![0u8; wu * height as usize];
+        draw_staff(&mut bin, width, &sys);
+
+        // Two beamed up-stem eighth notes connected by a horizontal beam above line 0 (y=68..72).
+        for y in 68usize..=72 {
+            for x in 105usize..=168 {
+                bin[y * wu + x] = 1;
+            }
+        }
+        // Eighth-rest-shaped ink at x=117..125, y=94..113 (outside old 1.35g=116.2, inside flag box x=102.8..124.4).
+        // Because the pair is horizontally beamed, flag-tail exclusion must be skipped.
+        for y in 94usize..=99 {
+            for x in 117usize..=122 {
+                bin[y * wu + x] = 1;
+            }
+        }
+        for y in 94usize..=113 {
+            let x = 124 - ((y - 94) / 4);
+            bin[y * wu + x] = 1;
+            bin[y * wu + x + 1] = 1;
+        }
+
+        let make_eighth = |id: &str, x: f64| GuidedNotehead {
+            id: id.to_string(),
+            system_id: "sys-1".to_string(),
+            x,
+            y: 116.0,
+            fill: NoteheadFill::Filled,
+            staff_pos: 2,
+            preliminary_pitch: staff_pos_to_pitch(2, ClefType::Treble, 0, LocalAccidental::None),
+            stem_direction: StemDirection::Up,
+            stem_length: 46.0,
+            beam_level: 1,
+            up_stem_side: None,
+            down_stem_side: None,
+            down_stem_length: None,
+            down_beam_level: None,
+            dots: 0,
+            note_type: NoteType::Eighth,
+            duration_beats: 0.5,
+            local_accidental: LocalAccidental::None,
+            final_pitch: None,
+            voice: Some(VoiceAssignment::Single(1)),
+            voices: Some(vec![1]),
+        };
+
+        let rests = detect_guided_step6_rests(
+            &bin,
+            width,
+            height,
+            &[sys],
+            &[],
+            &[make_eighth("n1", 100.0), make_eighth("n2", 160.0)],
+            &[],
+            &[],
+            None,
+            None,
+        );
+        // The detached ink outside the old 1.35g box stays visible because n1 and n2 are beamed.
+        assert_eq!(rests.len(), 1, "expected beam-skipped ink to remain unmasked: {:?}", rests);
     }
 }

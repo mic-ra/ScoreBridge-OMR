@@ -4749,6 +4749,74 @@ export function detectGuidedStep6Rests(
           return 0;
       }
     };
+    const hasHorizontalBeamLink = (
+      nh: GuidedNotehead,
+      g: number,
+      side: 'up' | 'down',
+      tipY: number
+    ): boolean => {
+      const ownBeamLvl =
+        nh.stemDirection === 'both' && side === 'down'
+          ? (nh.downBeamLevel ?? nh.beamLevel)
+          : nh.beamLevel;
+      if (ownBeamLvl <= 0) return false;
+      const rx = Math.max(4.5, g * 0.54);
+      const stemX =
+        side === 'up'
+          ? nh.upStemSide === 'left'
+            ? nh.x - rx * 0.9
+            : nh.x + rx * 0.9
+          : nh.downStemSide === 'right'
+            ? nh.x + rx * 0.9
+            : nh.x - rx * 0.9;
+      const tolY = Math.max(2, Math.round(g * 0.25));
+      const samples = 14;
+      for (const other of sysNotes) {
+        if (other.id === nh.id) continue;
+        const otherHasSide = other.stemDirection === side || other.stemDirection === 'both';
+        if (!otherHasSide) continue;
+        const otherBeamLvl =
+          other.stemDirection === 'both' && side === 'down'
+            ? (other.downBeamLevel ?? other.beamLevel)
+            : other.beamLevel;
+        if (otherBeamLvl <= 0) continue;
+        const dx = Math.abs(other.x - nh.x);
+        if (dx < g * 0.6 || dx > g * 5.8) continue;
+        const otherLen =
+          other.stemDirection === 'both' && side === 'down'
+            ? (other.downStemLength ?? other.stemLength)
+            : other.stemLength;
+        const otherTipY = side === 'up' ? other.y - otherLen : other.y + otherLen;
+        if (Math.abs(otherTipY - tipY) > g * 2.5) continue;
+        const otherG = getSystemGeometryAtX(sys, other.x).lineGap;
+        const otherRx = Math.max(4.5, otherG * 0.54);
+        const otherStemX =
+          side === 'up'
+            ? other.upStemSide === 'left'
+              ? other.x - otherRx * 0.9
+              : other.x + otherRx * 0.9
+            : other.downStemSide === 'right'
+              ? other.x + otherRx * 0.9
+              : other.x - otherRx * 0.9;
+        let hits = 0;
+        for (let s = 0; s < samples; s++) {
+          const t = 0.18 + (0.64 * s) / (samples - 1);
+          const sx = Math.round(stemX + (otherStemX - stemX) * t);
+          const sy = Math.round(tipY + (otherTipY - tipY) * t);
+          if (sx < 0 || sx >= width) continue;
+          let found = false;
+          for (let yy = Math.max(0, sy - tolY); yy <= Math.min(height - 1, sy + tolY); yy++) {
+            if (noStaff[yy * width + sx] === 1) {
+              found = true;
+              break;
+            }
+          }
+          if (found) hits++;
+        }
+        if (hits / samples >= 0.75) return true;
+      }
+      return false;
+    };
     const pushFlagExclusion = (
       nh: GuidedNotehead,
       g: number,
@@ -4756,7 +4824,7 @@ export function detectGuidedStep6Rests(
       tipY: number,
       flagLevel: number
     ) => {
-      if (flagLevel <= 0) return;
+      if (flagLevel <= 0 || hasHorizontalBeamLink(nh, g, side, tipY)) return;
       const rx = Math.max(4.5, g * 0.54);
       const stemX =
         side === 'up'

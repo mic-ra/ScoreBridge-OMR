@@ -56,7 +56,7 @@ const GROUPS_BY_LANG: Record<UiLanguage, ShortcutGroup[]> = {
         {
           keys: 'Alt + ↑ / Alt + ↓',
           description:
-            'Increase / Decrease: Step 3 Barline type · Step 4 Clef type · Step 5 Key accidentals · Step 6 Time numerator · Step 7 Note pitch · Step 8 Note value · Step 10 Rest value',
+            'Increase / Decrease: Step 3 Barline type · Step 4 Clef type · Step 5 Key accidentals · Step 6 Time numerator · Step 7 Note pitch · Step 8 Note value · Step 10 Rest value · Step 12 Move chord to next / previous note',
         },
         {
           keys: '# / B',
@@ -122,7 +122,7 @@ const GROUPS_BY_LANG: Record<UiLanguage, ShortcutGroup[]> = {
         {
           keys: 'Alt + ↑ / Alt + ↓',
           description:
-            'Erhöhen / Verringern: Schritt 3 Taktstrich-Typ · Schritt 4 Schlüssel · Schritt 5 Tonart-Vorzeichen · Schritt 6 Taktzähler · Schritt 7 Tonhöhe · Schritt 8 Notenwert · Schritt 10 Pausenwert',
+            'Erhöhen / Verringern: Schritt 3 Taktstrich-Typ · Schritt 4 Schlüssel · Schritt 5 Tonart-Vorzeichen · Schritt 6 Taktzähler · Schritt 7 Tonhöhe · Schritt 8 Notenwert · Schritt 10 Pausenwert · Schritt 12 Akkord zur nächsten / vorherigen Note verschieben',
         },
         {
           keys: '# / B',

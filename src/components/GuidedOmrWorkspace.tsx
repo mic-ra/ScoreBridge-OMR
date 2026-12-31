@@ -5363,6 +5363,81 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     }
   };
 
+  const getHarmonyAnchorColumns = (systemId: string) => {
+    const sys = session?.systems.find((s) => s.id === systemId);
+    if (!session || !sys) return [];
+    const sysNotes = session.noteheads
+      .filter((n) => n.systemId === systemId)
+      .sort((a, b) => a.x - b.x || a.y - b.y || a.id.localeCompare(b.id));
+    const items =
+      sysNotes.length > 0
+        ? sysNotes.map((n) => ({ id: n.id, x: n.x, y: n.y }))
+        : session.rests
+            .filter((r) => r.systemId === systemId)
+            .sort((a, b) => a.x - b.x || a.y - b.y || a.id.localeCompare(b.id))
+            .map((r) => ({ id: r.id, x: r.x, y: r.y }));
+    const columns: { id: string; x: number; memberIds: Set<string> }[] = [];
+    for (const item of items) {
+      const g = getSystemGeometryAtX(sys, item.x).lineGap;
+      const mergeTol = Math.max(4, Math.round(g * 0.45));
+      const last = columns[columns.length - 1];
+      if (last && item.x - last.x <= mergeTol) {
+        last.memberIds.add(item.id);
+      } else {
+        columns.push({ id: item.id, x: item.x, memberIds: new Set([item.id]) });
+      }
+    }
+    return columns;
+  };
+
+  const moveSelectedHarmonyToNeighborNote = (delta: -1 | 1) => {
+    if (!session || !selectedHarmonyId || isCurrentLocked) return;
+    const list = session.harmonies ?? [];
+    const target = list.find((h) => h.id === selectedHarmonyId);
+    if (!target) return;
+    const sys = session.systems.find((s) => s.id === target.systemId);
+    if (!sys) return;
+    const columns = getHarmonyAnchorColumns(target.systemId);
+    if (columns.length === 0) return;
+    const cx = target.x + Math.max(24, target.width) / 2;
+    let curIdx = target.anchorNoteId
+      ? columns.findIndex((c) => c.memberIds.has(target.anchorNoteId!))
+      : -1;
+    if (curIdx < 0) {
+      let bestDist = Infinity;
+      columns.forEach((c, idx) => {
+        const d = Math.abs(c.x - cx);
+        if (d < bestDist) {
+          bestDist = d;
+          curIdx = idx;
+        }
+      });
+    }
+    const nextIdx = Math.max(0, Math.min(columns.length - 1, curIdx + delta));
+    if (nextIdx === curIdx && target.anchorNoteId === columns[nextIdx].id) return;
+    const nextAnchor = columns[nextIdx];
+    const w = Math.max(24, target.width);
+    const nextX = Math.round(
+      Math.max(sys.leftX + 4, Math.min(sys.rightX - w - 4, nextAnchor.x - w / 2))
+    );
+    commitDiscreteMutation();
+    setSession((prev) =>
+      prev
+        ? {
+            ...prev,
+            harmonies: (prev.harmonies ?? [])
+              .map((h) =>
+                h.id === target.id
+                  ? { ...h, x: nextX, anchorNoteId: nextAnchor.id }
+                  : h
+              )
+              .sort((a, b) => a.x - b.x),
+          }
+        : prev
+    );
+    focusPoint(nextX + w / 2, target.y + target.height / 2);
+  };
+
   const updateSelectedRests = (
     patchOrFn: Partial<GuidedRest> | ((r: GuidedRest) => Partial<GuidedRest>)
   ) => {
@@ -8079,6 +8154,37 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             </div>
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              <span className="text-[10px] text-slate-600">
+                {isEn ? 'Move to note:' : 'An Note verschieben:'}
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => moveSelectedHarmonyToNeighborNote(-1)}
+                  title={
+                    isEn
+                      ? 'Move chord to previous note (Alt+↓)'
+                      : 'Akkord zur vorherigen Note verschieben (Alt+↓)'
+                  }
+                  className="px-2 py-0.5 bg-white hover:bg-slate-100 border border-slate-300 rounded text-[11px] text-slate-700 cursor-pointer"
+                >
+                  {isEn ? '← Prev note' : '← Vorh. Note'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => moveSelectedHarmonyToNeighborNote(1)}
+                  title={
+                    isEn
+                      ? 'Move chord to next note (Alt+↑)'
+                      : 'Akkord zur nächsten Note verschieben (Alt+↑)'
+                  }
+                  className="px-2 py-0.5 bg-white hover:bg-slate-100 border border-slate-300 rounded text-[11px] text-slate-700 cursor-pointer"
+                >
+                  {isEn ? 'Next note →' : 'Nächste Note →'}
+                </button>
+              </div>
+            </div>
           </div>
         )}
 
@@ -8673,6 +8779,15 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
           const nextIdx = Math.max(0, Math.min(order.length - 1, (curIdx >= 0 ? curIdx : 4) + delta));
           e.preventDefault();
           updateSelectedRests({ restType: order[nextIdx] });
+          return;
+        }
+        if (
+          (isHarmonyStep || (omrStep === 12 && !isLyricsStep && controlInputMode === 'harmony')) &&
+          !(isHarmonyStep && showHarmonySearchBands) &&
+          selectedHarmonyId
+        ) {
+          e.preventDefault();
+          moveSelectedHarmonyToNeighborNote(delta);
           return;
         }
       }
