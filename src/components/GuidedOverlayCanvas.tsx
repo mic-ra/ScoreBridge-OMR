@@ -7960,7 +7960,14 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                   const isBandSel = selectedLyricBandIds.includes(sys.id);
                   const isBandEraseHover =
                     !isLocked && toolMode === 'erase' && hoveredLyricBandId === sys.id;
-                  const rows = [...(band.rows ?? [])].sort((a, b) => a.yTop - b.yTop);
+                  const seenRowIds = new Set<string>();
+                  const rows = (band.rows ?? [])
+                    .filter((r) => {
+                      if (seenRowIds.has(r.id)) return false;
+                      seenRowIds.add(r.id);
+                      return true;
+                    })
+                    .sort((a, b) => a.yTop - b.yTop);
                   const labelText =
                     uiLanguage === 'en'
                       ? `Lyric band S${sIdx + 1}${rows.length > 0 ? ` (${rows.length} ${rows.length === 1 ? 'line' : 'lines'})` : ''}`

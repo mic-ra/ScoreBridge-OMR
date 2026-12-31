@@ -9589,20 +9589,44 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                       const nextBand = data.resolvedSearchBands?.[sysId];
                       if (!nextBand) continue;
                       const prevRows = prevBand?.rows ?? [];
+                      const claimedPrevIds = new Set<string>();
+                      const usedRowIds = new Set<string>();
                       const nextRows = (nextBand.rows ?? []).map((nr) => {
                         const nrMid = (nr.yTop + nr.yBottom) / 2;
-                        const match = prevRows.find(
-                          (pr) => nrMid >= pr.yTop - 6 && nrMid <= pr.yBottom + 6
-                        );
-                        return match
-                          ? {
-                              ...nr,
-                              id: match.id,
-                              verses: match.verses,
-                              repeats: match.repeats,
-                              label: match.label,
-                            }
-                          : nr;
+                        let bestMatch: LyricRowBand | undefined;
+                        let bestDist = Infinity;
+                        for (const pr of prevRows) {
+                          if (claimedPrevIds.has(pr.id)) continue;
+                          if (nrMid < pr.yTop - 6 || nrMid > pr.yBottom + 6) continue;
+                          const dist = Math.abs(nrMid - (pr.yTop + pr.yBottom) / 2);
+                          if (dist < bestDist) {
+                            bestDist = dist;
+                            bestMatch = pr;
+                          }
+                        }
+                        if (bestMatch) {
+                          claimedPrevIds.add(bestMatch.id);
+                          let uniqueId = bestMatch.id;
+                          let suffix = 2;
+                          while (usedRowIds.has(uniqueId)) {
+                            uniqueId = `${bestMatch.id}-${suffix++}`;
+                          }
+                          usedRowIds.add(uniqueId);
+                          return {
+                            ...nr,
+                            id: uniqueId,
+                            verses: bestMatch.verses,
+                            repeats: bestMatch.repeats,
+                            label: bestMatch.label,
+                          };
+                        }
+                        let uniqueId = nr.id;
+                        let suffix = 2;
+                        while (usedRowIds.has(uniqueId)) {
+                          uniqueId = `${nr.id}-${suffix++}`;
+                        }
+                        usedRowIds.add(uniqueId);
+                        return uniqueId === nr.id ? nr : { ...nr, id: uniqueId };
                       });
                       merged[sysId] = { ...nextBand, rows: nextRows };
                     }
