@@ -8168,8 +8168,8 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   }}
                   title={
                     isEn
-                      ? 'Click: Select · Double-click: Edit inline on score'
-                      : 'Klick: Auswählen · Doppelklick: Inline im Blatt bearbeiten'
+                      ? 'Click: Select · Double-click / F2: Edit inline on score'
+                      : 'Klick: Auswählen · Doppelklick / F2: Inline im Blatt bearbeiten'
                   }
                   className={`w-full px-2.5 py-1.5 rounded border text-left flex items-center justify-between gap-2 cursor-pointer ${
                     isSel
@@ -8483,6 +8483,32 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
 
     if (activeStep < 2 || activeStep > 14 || omrStep === null || !session) {
       return;
+    }
+
+    // F2 -> Inline-edit selected chord (same as double-click)
+    if (
+      e.key === 'F2' &&
+      !mod &&
+      !e.altKey &&
+      !e.shiftKey &&
+      !isCurrentLocked &&
+      selectedHarmonyId &&
+      (isHarmonyStep || (omrStep === 12 && !isLyricsStep && controlInputMode === 'harmony'))
+    ) {
+      const target = (session.harmonies ?? []).find((h) => h.id === selectedHarmonyId);
+      if (target) {
+        e.preventDefault();
+        if (isHarmonyStep && showHarmonySearchBands) {
+          setShowHarmonySearchBands(false);
+        } else if (!isHarmonyStep && toolMode === 'add') {
+          setToolMode('select');
+        }
+        setHarmonyError(null);
+        setHarmonyEditText(target.rawText);
+        setEditingHarmonyId(target.id);
+        focusPoint(target.x + Math.max(24, target.width) / 2, target.y + target.height / 2);
+        return;
+      }
     }
 
     // Alt + ArrowLeft / ArrowRight -> Prev / Next element

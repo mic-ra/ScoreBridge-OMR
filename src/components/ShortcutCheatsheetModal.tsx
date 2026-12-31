@@ -71,6 +71,7 @@ const GROUPS_BY_LANG: Record<UiLanguage, ShortcutGroup[]> = {
           keys: 'Alt + Drag',
           description: 'Move a single barline without linked accolade barlines (Step 3)',
         },
+        { keys: 'F2', description: 'Edit selected chord inline (Step 12 Chords & Step 13 Verify)' },
         { keys: 'Enter', description: 'Confirm inline chord symbol or lyric syllable edit' },
         {
           keys: '-',
@@ -137,6 +138,7 @@ const GROUPS_BY_LANG: Record<UiLanguage, ShortcutGroup[]> = {
           keys: 'Alt + Ziehen',
           description: 'Einzelnen Taktstrich ohne Akkoladen-Kopplung verschieben (Schritt 3)',
         },
+        { keys: 'F2', description: 'Ausgewählten Akkord inline bearbeiten (Schritt 12 & 13)' },
         { keys: 'Enter', description: 'Inline-Bearbeitung von Akkord oder Silbe bestätigen' },
         {
           keys: '-',
