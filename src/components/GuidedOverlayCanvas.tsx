@@ -1093,8 +1093,10 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
     vpOffsetX: number;
     vpOffsetY: number;
   } | null>(null);
+  const pendingZoomRef = useRef<number | null>(null);
   const activeTouchPointersRef = useRef<Map<number, { clientX: number; clientY: number }>>(new Map());
   const pinchSessionRef = useRef<{
+    source: 'pointer' | 'touch';
     initialDistance: number;
     initialZoom: number;
     prevMidX: number;
@@ -1102,6 +1104,7 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
   } | null>(null);
 
   useLayoutEffect(() => {
+    pendingZoomRef.current = null;
     const vp = viewportRef.current;
     const box = canvasBoxRef.current;
     if (!vp || !box) return;
@@ -1127,6 +1130,10 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
   }, [displayWidth, displayHeight, clampedZoom]);
 
   useEffect(() => {
+    pendingZoomRef.current = null;
+  }, [zoomMode]);
+
+  useEffect(() => {
     if (!focusTarget) return;
     const vp = viewportRef.current;
     const box = canvasBoxRef.current;
@@ -1147,10 +1154,90 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
     }
   }, [focusTarget]);
 
-  const adjustZoomBy = (factor: number, baseScale = clampedZoomRef.current) => {
-    const next = Math.max(0.15, Math.min(4.0, Number((baseScale * factor).toFixed(3))));
+  const adjustZoomBy = (factor: number, baseScale?: number) => {
+    const current = baseScale ?? pendingZoomRef.current ?? clampedZoomRef.current;
+    const nextRaw = Math.max(0.15, Math.min(4.0, current * factor));
+    pendingZoomRef.current = nextRaw;
+    const next = Number(nextRaw.toFixed(3));
     setZoomMode('custom');
     setCustomZoom(next);
+  };
+
+  const releaseAllTouchCaptures = () => {
+    for (const pid of activeTouchPointersRef.current.keys()) {
+      try {
+        if (svgRef.current?.hasPointerCapture(pid)) {
+          svgRef.current.releasePointerCapture(pid);
+        }
+      } catch {
+        // Pointer capture may already have been released by WebView2.
+      }
+      try {
+        if (viewportRef.current?.hasPointerCapture(pid)) {
+          viewportRef.current.releasePointerCapture(pid);
+        }
+      } catch {
+        // Pointer capture may already have been released by WebView2.
+      }
+    }
+  };
+
+  const beginPinchSession = (
+    p0: { clientX: number; clientY: number },
+    p1: { clientX: number; clientY: number },
+    source: 'pointer' | 'touch'
+  ) => {
+    const dist = Math.hypot(p1.clientX - p0.clientX, p1.clientY - p0.clientY);
+    const midX = (p0.clientX + p1.clientX) / 2;
+    const midY = (p0.clientY + p1.clientY) / 2;
+    pinchSessionRef.current = {
+      source,
+      initialDistance: Math.max(8, dist),
+      initialZoom: pendingZoomRef.current ?? clampedZoomRef.current,
+      prevMidX: midX,
+      prevMidY: midY,
+    };
+    suppressNextClickRef.current = true;
+    releaseAllTouchCaptures();
+    setDrag(null);
+    setPanDrag(null);
+  };
+
+  const updatePinchSession = (
+    p0: { clientX: number; clientY: number },
+    p1: { clientX: number; clientY: number },
+    source: 'pointer' | 'touch'
+  ) => {
+    const sessionPinch = pinchSessionRef.current;
+    if (!sessionPinch || sessionPinch.source !== source) return;
+    const dist = Math.max(8, Math.hypot(p1.clientX - p0.clientX, p1.clientY - p0.clientY));
+    const midX = (p0.clientX + p1.clientX) / 2;
+    const midY = (p0.clientY + p1.clientY) / 2;
+    const ratio = dist / sessionPinch.initialDistance;
+    const nextRaw = Math.max(0.15, Math.min(4.0, sessionPinch.initialZoom * ratio));
+    const nextZoom = Number(nextRaw.toFixed(3));
+    const vp = viewportRef.current;
+    const box = canvasBoxRef.current;
+    if (vp && box) {
+      const renderedZoom = Math.max(0.01, clampedZoomRef.current);
+      const boxRect = box.getBoundingClientRect();
+      const vpRect = vp.getBoundingClientRect();
+      const imgX = (sessionPinch.prevMidX - boxRect.left) / renderedZoom;
+      const imgY = (sessionPinch.prevMidY - boxRect.top) / renderedZoom;
+      const vpOffsetX = midX - vpRect.left;
+      const vpOffsetY = midY - vpRect.top;
+      pendingZoomAnchorRef.current = { imgX, imgY, vpOffsetX, vpOffsetY };
+      if (nextZoom === renderedZoom && pendingZoomRef.current === null) {
+        vp.scrollLeft = Math.max(0, vp.scrollLeft - (midX - sessionPinch.prevMidX));
+        vp.scrollTop = Math.max(0, vp.scrollTop - (midY - sessionPinch.prevMidY));
+        pendingZoomAnchorRef.current = null;
+      }
+    }
+    sessionPinch.prevMidX = midX;
+    sessionPinch.prevMidY = midY;
+    pendingZoomRef.current = nextRaw;
+    setZoomMode('custom');
+    setCustomZoom(nextZoom);
   };
 
   useEffect(() => {
@@ -1158,26 +1245,98 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
     if (!vp) return;
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return;
+      const target = e.target as Node | null;
+      if (!target || !vp.contains(target)) return;
       e.preventDefault();
+      e.stopPropagation();
+      let deltaY = e.deltaY;
+      if (e.deltaMode === 1) deltaY *= 16;
+      else if (e.deltaMode === 2) deltaY *= Math.max(100, vp.clientHeight);
+      if (deltaY === 0) return;
+
       const box = canvasBoxRef.current;
-      const curZoom = Math.max(0.01, clampedZoomRef.current);
+      const renderedZoom = Math.max(0.01, clampedZoomRef.current);
+      const baseZoom = Math.max(0.01, pendingZoomRef.current ?? renderedZoom);
       if (box) {
         const boxRect = box.getBoundingClientRect();
         const vpRect = vp.getBoundingClientRect();
         pendingZoomAnchorRef.current = {
-          imgX: (e.clientX - boxRect.left) / curZoom,
-          imgY: (e.clientY - boxRect.top) / curZoom,
+          imgX: (e.clientX - boxRect.left) / renderedZoom,
+          imgY: (e.clientY - boxRect.top) / renderedZoom,
           vpOffsetX: e.clientX - vpRect.left,
           vpOffsetY: e.clientY - vpRect.top,
         };
       }
-      const absDelta = Math.abs(e.deltaY);
+      const absDelta = Math.abs(deltaY);
       const factor =
-        absDelta < 40 ? Math.exp(-e.deltaY * 0.008) : e.deltaY < 0 ? 1.12 : 1 / 1.12;
-      adjustZoomBy(factor, curZoom);
+        absDelta < 40 ? Math.exp(-deltaY * 0.008) : deltaY < 0 ? 1.12 : 1 / 1.12;
+      adjustZoomBy(factor, baseZoom);
     };
-    vp.addEventListener('wheel', onWheel, { passive: false });
-    return () => vp.removeEventListener('wheel', onWheel);
+    window.addEventListener('wheel', onWheel, { passive: false, capture: true });
+    return () => window.removeEventListener('wheel', onWheel, { capture: true });
+  }, []);
+
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length < 2) return;
+      e.preventDefault();
+      if (!pinchSessionRef.current) {
+        beginPinchSession(e.touches[0], e.touches[1], 'touch');
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length < 2) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!pinchSessionRef.current) {
+        beginPinchSession(e.touches[0], e.touches[1], 'touch');
+        return;
+      }
+      if (pinchSessionRef.current.source === 'touch') {
+        updatePinchSession(e.touches[0], e.touches[1], 'touch');
+      }
+    };
+
+    const onTouchEndOrCancel = (e: TouchEvent) => {
+      if (e.touches.length < 2 && pinchSessionRef.current?.source === 'touch') {
+        pinchSessionRef.current = null;
+      }
+      if (e.touches.length === 0) {
+        activeTouchPointersRef.current.clear();
+        pinchSessionRef.current = null;
+      }
+    };
+
+    vp.addEventListener('touchstart', onTouchStart, { passive: false, capture: true });
+    vp.addEventListener('touchmove', onTouchMove, { passive: false, capture: true });
+    vp.addEventListener('touchend', onTouchEndOrCancel, { capture: true });
+    vp.addEventListener('touchcancel', onTouchEndOrCancel, { capture: true });
+    return () => {
+      vp.removeEventListener('touchstart', onTouchStart, { capture: true });
+      vp.removeEventListener('touchmove', onTouchMove, { capture: true });
+      vp.removeEventListener('touchend', onTouchEndOrCancel, { capture: true });
+      vp.removeEventListener('touchcancel', onTouchEndOrCancel, { capture: true });
+    };
+  }, []);
+
+  useEffect(() => {
+    const clearTouchState = () => {
+      activeTouchPointersRef.current.clear();
+      pinchSessionRef.current = null;
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) clearTouchState();
+    };
+    window.addEventListener('blur', clearTouchState);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('blur', clearTouchState);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, []);
 
   useEffect(() => {
@@ -1190,10 +1349,10 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
       }
       if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') {
         e.preventDefault();
-        adjustZoomBy(1.15, clampedZoomRef.current);
+        adjustZoomBy(1.15);
       } else if (e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract') {
         e.preventDefault();
-        adjustZoomBy(1 / 1.15, clampedZoomRef.current);
+        adjustZoomBy(1 / 1.15);
       }
     };
     window.addEventListener('keydown', onZoomKeyDown);
@@ -1203,28 +1362,11 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
   const handleViewportPointerDownCapture = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType !== 'touch') return;
     activeTouchPointersRef.current.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
-    if (activeTouchPointersRef.current.size === 2) {
+    if (activeTouchPointersRef.current.size >= 2) {
       const pts = Array.from(activeTouchPointersRef.current.values());
-      const dist = Math.hypot(pts[1].clientX - pts[0].clientX, pts[1].clientY - pts[0].clientY);
-      const midX = (pts[0].clientX + pts[1].clientX) / 2;
-      const midY = (pts[0].clientY + pts[1].clientY) / 2;
-      pinchSessionRef.current = {
-        initialDistance: Math.max(8, dist),
-        initialZoom: clampedZoomRef.current,
-        prevMidX: midX,
-        prevMidY: midY,
-      };
-      suppressNextClickRef.current = true;
-      for (const pid of activeTouchPointersRef.current.keys()) {
-        if (svgRef.current?.hasPointerCapture(pid)) {
-          svgRef.current.releasePointerCapture(pid);
-        }
-        if (viewportRef.current?.hasPointerCapture(pid)) {
-          viewportRef.current.releasePointerCapture(pid);
-        }
+      if (!pinchSessionRef.current) {
+        beginPinchSession(pts[0], pts[1], 'pointer');
       }
-      setDrag(null);
-      setPanDrag(null);
       e.preventDefault();
       e.stopPropagation();
     }
@@ -1234,49 +1376,18 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
     if (e.pointerType !== 'touch' || !activeTouchPointersRef.current.has(e.pointerId)) return;
     activeTouchPointersRef.current.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
     const sessionPinch = pinchSessionRef.current;
-    if (activeTouchPointersRef.current.size >= 2 && sessionPinch) {
+    if (activeTouchPointersRef.current.size >= 2 && sessionPinch?.source === 'pointer') {
       e.preventDefault();
       e.stopPropagation();
       const pts = Array.from(activeTouchPointersRef.current.values());
-      const dist = Math.max(
-        8,
-        Math.hypot(pts[1].clientX - pts[0].clientX, pts[1].clientY - pts[0].clientY)
-      );
-      const midX = (pts[0].clientX + pts[1].clientX) / 2;
-      const midY = (pts[0].clientY + pts[1].clientY) / 2;
-      const ratio = dist / sessionPinch.initialDistance;
-      const nextZoom = Math.max(
-        0.15,
-        Math.min(4.0, Number((sessionPinch.initialZoom * ratio).toFixed(3)))
-      );
-      const vp = viewportRef.current;
-      const box = canvasBoxRef.current;
-      if (vp && box) {
-        const curZoom = Math.max(0.01, clampedZoomRef.current);
-        const boxRect = box.getBoundingClientRect();
-        const vpRect = vp.getBoundingClientRect();
-        const imgX = (sessionPinch.prevMidX - boxRect.left) / curZoom;
-        const imgY = (sessionPinch.prevMidY - boxRect.top) / curZoom;
-        const vpOffsetX = midX - vpRect.left;
-        const vpOffsetY = midY - vpRect.top;
-        pendingZoomAnchorRef.current = { imgX, imgY, vpOffsetX, vpOffsetY };
-        if (nextZoom === curZoom) {
-          vp.scrollLeft = Math.max(0, vp.scrollLeft - (midX - sessionPinch.prevMidX));
-          vp.scrollTop = Math.max(0, vp.scrollTop - (midY - sessionPinch.prevMidY));
-          pendingZoomAnchorRef.current = null;
-        }
-      }
-      sessionPinch.prevMidX = midX;
-      sessionPinch.prevMidY = midY;
-      setZoomMode('custom');
-      setCustomZoom(nextZoom);
+      updatePinchSession(pts[0], pts[1], 'pointer');
     }
   };
 
   const handleViewportPointerEndCapture = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType !== 'touch') return;
     activeTouchPointersRef.current.delete(e.pointerId);
-    if (pinchSessionRef.current !== null) {
+    if (pinchSessionRef.current?.source === 'pointer') {
       if (activeTouchPointersRef.current.size < 2) {
         pinchSessionRef.current = null;
       }
@@ -3658,15 +3769,15 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
         onPointerCancel={handleViewportPointerUp}
         className={`relative flex-1 min-h-0 overflow-auto bg-slate-100 p-3 ${
           panDrag
-            ? 'cursor-grabbing select-none'
+            ? 'cursor-grabbing select-none touch-none'
             : toolMode === 'pan'
-              ? 'cursor-grab select-none'
-              : ''
+              ? 'cursor-grab select-none touch-none'
+              : 'touch-pan-x touch-pan-y'
         }`}
       >
         <div
           ref={canvasBoxRef}
-          className="relative mx-auto bg-white shadow-sm border border-slate-300 select-none shrink-0"
+          className="relative mx-auto bg-white shadow-sm border border-slate-300 select-none shrink-0 touch-none"
           style={{ width: `${displayWidth}px`, height: `${displayHeight}px` }}
         >
           <img
