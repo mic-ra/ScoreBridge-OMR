@@ -57,11 +57,12 @@ Every editor step follows the same five colors for fast visual scanning:
 | `^` | Toggle **Side panel** *(Steps `2–15`, works with EN `Shift+6` and DE `^` dead key)* |
 | `#` / `B` *(Steps 11 Accidental & 13 Verify)* | Assign `#` (**sharp**) / `b` (**flat**) accidental to selected note(s) |
 | `.` / `,` *(Steps 8 Duration, 9 Dots, 10 Rests & 13 Verify)* | **Increase** / **Decrease** augmentation dots (`0` ↔ `1` ↔ `2`) on selected note(s) or rest(s) |
-| `Alt+↑` / `Alt+↓` *(contextual step adjustment)* | **Increase** / **Decrease** by step: Step 3 **Barline**: next/previous barline type · Step 4 **Clefs**: next/previous clef type · Step 5 **Key**: +/- accidentals · Step 6 **Time**: next/previous numerator · Step 7 **Noteheads**: pitch Up/Down · Step 8 **Duration**: increase/decrease Note value · Step 10 **Rests**: increase/decrease Rest value *(and corresponding Verify modes)* |
+| `Alt+↑` / `Alt+↓` *(contextual step adjustment)* | **Increase** / **Decrease** by step: Step 3 **Barline**: next/previous barline type · Step 4 **Clefs**: next/previous clef type · Step 5 **Key**: +/- accidentals · Step 6 **Time**: next/previous numerator · Step 7 **Noteheads**: pitch Up/Down · Step 8 **Duration**: increase/decrease Note value · Step 10 **Rests**: increase/decrease Rest value · Step 12 **Chords**: move selected chord to next/previous note *(and corresponding Verify modes)* |
 | `Ctrl+A` / `Cmd+A` | Select all elements in the active step (respects voice filter in Step 13) |
 | `Delete` / `Backspace` | Delete selected element(s) *(ignored inside text fields, inline editors, or modals)* |
 | `Shift` + Drag | Marquee box selection (`Ctrl+Shift` adds to selection) |
 | `Alt` + Drag *(Step 3)* | Move a single barline without moving aligned accolade barlines |
+| `F2` *(Step 12 Chords & Step 13 Verify)* | Edit selected chord symbol inline on the score |
 | `Enter` | Confirm inline edit (chord chips / lyric cells) |
 | `Esc` | Cancel inline edit, clear selection, close Settings popover, or exit fullscreen |
 | `-` *(Step 14 lyric cell)* | Mark syllable hyphenation and automatically jump to the next note |

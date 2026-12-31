@@ -9,7 +9,7 @@ Current community builds are **not code-signed** with a commercial certificate. 
 
 ## Portable Settings Are Not Saved Next to `ScoreBridgeOMR.exe`
 
-If you extracted `ScoreBridgeOMR-Portable-v3.2.0-x64.zip` into a write-protected folder (for example `C:\Program Files`), ScoreBridge OMR automatically falls back to storing data inside `%LOCALAPPDATA%\ScoreBridgeOMR\data`. Move the extracted folder to a writable location (Desktop, Downloads, or USB drive) and keep the `.portable` marker file beside `ScoreBridgeOMR.exe` for side-by-side storage in `data/`.
+If you extracted `ScoreBridgeOMR-Portable-v3.2.1-x64.zip` into a write-protected folder (for example `C:\Program Files`), ScoreBridge OMR automatically falls back to storing data inside `%LOCALAPPDATA%\ScoreBridgeOMR\data`. Move the extracted folder to a writable location (Desktop, Downloads, or USB drive) and keep the `.portable` marker file beside `ScoreBridgeOMR.exe` for side-by-side storage in `data/`.
 
 ## Startup Splash Screen Preview
 

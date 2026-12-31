@@ -97,10 +97,10 @@ mod tests {
             is_portable: true,
         };
 
-        let report = run_check_report(&paths, "3.2.0");
+        let report = run_check_report(&paths, "3.2.1");
         assert_eq!(report["ok"], json!(true));
         assert_eq!(report["mode"], json!("tauri-check"));
-        assert_eq!(report["version"], json!("3.2.0"));
+        assert_eq!(report["version"], json!("3.2.1"));
         assert_eq!(report["isPortable"], json!(true));
         assert_eq!(report["distReady"], json!(true));
         assert_eq!(report["runtimeConfigReady"], json!(true));
