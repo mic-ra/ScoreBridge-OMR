@@ -1688,6 +1688,18 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
       .map((arc) => arc.id);
   }, [session, systemRankMap]);
 
+  const orderedHarmonyIds = useMemo(() => {
+    if (!session) return [];
+    return [...(session.harmonies ?? [])]
+      .sort((a, b) => {
+        const ra = systemRankMap[a.systemId] ?? 999;
+        const rb = systemRankMap[b.systemId] ?? 999;
+        if (ra !== rb) return ra - rb;
+        return a.x - b.x;
+      })
+      .map((h) => h.id);
+  }, [session, systemRankMap]);
+
   const orderedLyricRowIds = useMemo(() => {
     if (!session) return [];
     const sortedSys = [...session.systems].sort((a, b) => a.leftTopY - b.leftTopY);
@@ -5331,6 +5343,26 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     }
   };
 
+  const selectNeighborHarmony = (dir: -1 | 1) => {
+    if (!session || orderedHarmonyIds.length === 0) return;
+    const list = session.harmonies ?? [];
+    const idx = selectedHarmonyId ? orderedHarmonyIds.indexOf(selectedHarmonyId) : -1;
+    const nextIdx =
+      idx < 0
+        ? dir > 0
+          ? 0
+          : orderedHarmonyIds.length - 1
+        : (idx + dir + orderedHarmonyIds.length) % orderedHarmonyIds.length;
+    const nextId = orderedHarmonyIds[nextIdx];
+    setEditingHarmonyId(null);
+    setHarmonyError(null);
+    handleSelectHarmony(nextId);
+    const harm = list.find((h) => h.id === nextId);
+    if (harm) {
+      focusPoint(harm.x + Math.max(24, harm.width) / 2, harm.y + harm.height / 2);
+    }
+  };
+
   const updateSelectedRests = (
     patchOrFn: Partial<GuidedRest> | ((r: GuidedRest) => Partial<GuidedRest>)
   ) => {
@@ -7961,6 +7993,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                 type="text"
                 value={harmonyEditText}
                 onChange={(e) => setHarmonyEditText(e.target.value)}
+                onFocus={(e) => e.currentTarget.select()}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') applySelectedHarmonyEdit();
                 }}
@@ -8082,6 +8115,33 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
               </>
             )}
           </p>
+        </div>
+
+        {/* List header with Prev/Next navigation */}
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-medium text-slate-700 tabular-nums">
+            {isEn ? 'Detected chords' : 'Erkannte Akkorde'}: {currentHarmonies.length}
+          </span>
+          {currentHarmonies.length > 0 && (
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => selectNeighborHarmony(-1)}
+                title={wt.previousItemTitle}
+                className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+              >
+                {isEn ? '← Prev' : '← Vorherige'}
+              </button>
+              <button
+                type="button"
+                onClick={() => selectNeighborHarmony(1)}
+                title={wt.nextItemTitle}
+                className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+              >
+                {isEn ? 'Next →' : 'Nächste →'}
+              </button>
+            </div>
+          )}
         </div>
 
         {/* List of current harmonies (click selects, double-click edits inline) */}
@@ -8468,6 +8528,11 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         (omrStep === 12 && !isLyricsStep && controlInputMode === 'arc')
       ) {
         selectNeighborArc(dir);
+      } else if (
+        isHarmonyStep ||
+        (omrStep === 12 && !isLyricsStep && controlInputMode === 'harmony')
+      ) {
+        selectNeighborHarmony(dir);
       }
       return;
     }

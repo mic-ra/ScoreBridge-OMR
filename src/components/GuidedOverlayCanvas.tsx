@@ -736,9 +736,20 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
   const [inlineHarmonyText, setInlineHarmonyText] = useState('');
   const inlineHarmonyInputRef = useRef<HTMLInputElement>(null);
   const inlineHarmonyCommittedRef = useRef(false);
+  const pendingSelectHarmonyRef = useRef(false);
+  const harmonySelectTimerRef = useRef<number | null>(null);
   const lastHarmonyClickRef = useRef<{ id: string; time: number; x: number; y: number } | null>(null);
 
+  const cancelPendingHarmonySelect = () => {
+    pendingSelectHarmonyRef.current = false;
+    if (harmonySelectTimerRef.current !== null) {
+      window.clearTimeout(harmonySelectTimerRef.current);
+      harmonySelectTimerRef.current = null;
+    }
+  };
+
   useEffect(() => {
+    cancelPendingHarmonySelect();
     if (!editingHarmonyId) {
       setInlineHarmonyText('');
       inlineHarmonyCommittedRef.current = false;
@@ -747,17 +758,43 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
     const found = harmonies.find((item) => item.id === editingHarmonyId);
     setInlineHarmonyText(found?.rawText ?? '');
     inlineHarmonyCommittedRef.current = false;
-    const rafId = window.requestAnimationFrame(() => {
-      const el = inlineHarmonyInputRef.current;
-      if (el) {
-        el.focus();
-        el.select();
-      }
-    });
-    return () => window.cancelAnimationFrame(rafId);
-    // Only reset/focus/select when the target harmony being edited changes.
+    pendingSelectHarmonyRef.current = true;
+    // Only reset when the target harmony being edited changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingHarmonyId]);
+
+  useEffect(() => {
+    if (!editingHarmonyId || !pendingSelectHarmonyRef.current) return;
+    const found = harmonies.find((item) => item.id === editingHarmonyId);
+    const targetText = found?.rawText ?? '';
+    if (inlineHarmonyText !== targetText) return;
+
+    const selectAll = () => {
+      const el = inlineHarmonyInputRef.current;
+      if (!el || !pendingSelectHarmonyRef.current) return;
+      if (el.value !== targetText) return;
+      el.focus();
+      el.setSelectionRange(0, el.value.length);
+    };
+
+    const rafId = window.requestAnimationFrame(selectAll);
+    // Re-apply once after trailing pointerup/mouseup/click from add or double-click settles.
+    harmonySelectTimerRef.current = window.setTimeout(() => {
+      selectAll();
+      pendingSelectHarmonyRef.current = false;
+      harmonySelectTimerRef.current = null;
+    }, 30);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      if (harmonySelectTimerRef.current !== null) {
+        window.clearTimeout(harmonySelectTimerRef.current);
+        harmonySelectTimerRef.current = null;
+      }
+    };
+    // Only run auto-select when the active harmony or its synced text updates.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingHarmonyId, inlineHarmonyText]);
 
   const [inlineLyricText, setInlineLyricText] = useState('');
   const [hoveredLyricCellKey, setHoveredLyricCellKey] = useState<string | null>(null);
@@ -7748,8 +7785,8 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                   const anchorStroke = isSel
                     ? '#dc2626'
                     : isHarmonyMode
-                      ? 'rgba(22, 163, 74, 0.50)'
-                      : 'rgba(37, 99, 235, 0.45)';
+                      ? 'rgba(21, 128, 61, 0.90)'
+                      : 'rgba(29, 78, 216, 0.82)';
 
                   const isEditingThis = interactive && editingHarmonyId === h.id;
                   const inputW = Math.max(chipW + 20, Math.round(Math.max(64, geom.lineGap * 3.8)));
@@ -7761,16 +7798,43 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                   return (
                     <g key={h.id}>
                       {anchorX !== undefined && anchorY !== undefined && (
-                        <line
-                          x1={chipX + chipW / 2}
-                          y1={chipY + chipH}
-                          x2={anchorX}
-                          y2={Math.max(geom.topY, anchorY - 4)}
-                          stroke={anchorStroke}
-                          strokeWidth={isSel ? 1.8 : 1.1}
-                          strokeDasharray="3 2"
-                          pointerEvents="none"
-                        />
+                        <g pointerEvents="none">
+                          <line
+                            x1={chipX + chipW / 2}
+                            y1={chipY + chipH}
+                            x2={anchorX}
+                            y2={anchorY}
+                            stroke="rgba(255, 255, 255, 0.86)"
+                            strokeWidth={isSel ? 4.4 : 3.6}
+                            strokeLinecap="round"
+                          />
+                          <line
+                            x1={chipX + chipW / 2}
+                            y1={chipY + chipH}
+                            x2={anchorX}
+                            y2={anchorY}
+                            stroke={anchorStroke}
+                            strokeWidth={isSel ? 2.4 : 1.85}
+                            strokeDasharray={isSel ? '5 2.5' : '4 2.5'}
+                            strokeLinecap="round"
+                          />
+                          <circle
+                            cx={chipX + chipW / 2}
+                            cy={chipY + chipH}
+                            r={isSel ? 2.8 : 2.3}
+                            fill={anchorStroke}
+                            stroke="#ffffff"
+                            strokeWidth={0.9}
+                          />
+                          <circle
+                            cx={anchorX}
+                            cy={anchorY}
+                            r={isSel ? 4.2 : 3.4}
+                            fill={anchorStroke}
+                            stroke="#ffffff"
+                            strokeWidth={1.2}
+                          />
+                        </g>
                       )}
                       {isEditingThis ? (
                         <foreignObject
@@ -7787,8 +7851,17 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                           <input
                             ref={inlineHarmonyInputRef}
                             type="text"
+                            autoFocus
                             value={inlineHarmonyText}
-                            onChange={(e) => setInlineHarmonyText(e.target.value)}
+                            onChange={(e) => {
+                              cancelPendingHarmonySelect();
+                              setInlineHarmonyText(e.target.value);
+                            }}
+                            onFocus={(e) => {
+                              if (pendingSelectHarmonyRef.current) {
+                                e.currentTarget.setSelectionRange(0, e.currentTarget.value.length);
+                              }
+                            }}
                             aria-label={wt.editChordAria}
                             title={
                               harmonyEditError ||
@@ -7798,6 +7871,9 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
                             }
                             onKeyDown={(e) => {
                               e.stopPropagation();
+                              if (e.key !== 'Shift' && e.key !== 'Control' && e.key !== 'Alt' && e.key !== 'Meta') {
+                                cancelPendingHarmonySelect();
+                              }
                               if (e.key === 'Enter') {
                                 e.preventDefault();
                                 inlineHarmonyCommittedRef.current = true;
