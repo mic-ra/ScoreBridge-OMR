@@ -1167,7 +1167,9 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
   }, [displayWidth, displayHeight, clampedZoom]);
 
   useEffect(() => {
-    pendingZoomRef.current = null;
+    if (zoomMode !== 'custom') {
+      pendingZoomRef.current = null;
+    }
   }, [zoomMode]);
 
   useEffect(() => {
@@ -1282,8 +1284,22 @@ export const GuidedOverlayCanvas: React.FC<GuidedOverlayCanvasProps> = ({
     if (!vp) return;
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return;
-      const target = e.target as Node | null;
-      if (!target || !vp.contains(target)) return;
+      const target = e.target;
+      const vpRect = vp.getBoundingClientRect();
+      const insideViewport =
+        target instanceof Node && vp.contains(target)
+          ? true
+          : (target === null ||
+              target === window ||
+              target === document ||
+              target === document.documentElement ||
+              target === document.body ||
+              (target instanceof Element && target.id === 'root')) &&
+            e.clientX >= vpRect.left &&
+            e.clientX <= vpRect.right &&
+            e.clientY >= vpRect.top &&
+            e.clientY <= vpRect.bottom;
+      if (!insideViewport) return;
       e.preventDefault();
       e.stopPropagation();
       let deltaY = e.deltaY;
