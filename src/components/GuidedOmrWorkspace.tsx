@@ -6236,6 +6236,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
 
         if (!targetSet) {
           const wasInherited = (raw?.detectedBy ?? eff.detectedBy) === 'inherited' && idx > 0;
+          const wasCleared = Boolean(raw ? raw.cleared : eff.cleared);
           return {
             systemId: sys.id,
             beats: patch.beats ?? eff.beats,
@@ -6243,8 +6244,12 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
             x: baseX,
             yTop: baseTop,
             yBottom: baseBot,
-            detectedBy: wasInherited ? 'inherited' : 'manual',
-            cleared: wasInherited ? Boolean(raw?.cleared) : false,
+            detectedBy: wasInherited
+              ? 'inherited'
+              : wasCleared
+                ? (raw?.detectedBy ?? eff.detectedBy)
+                : 'manual',
+            cleared: wasCleared,
           };
         }
         if (targetSet.has(sys.id)) {
@@ -6262,9 +6267,13 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
         return raw ? { ...raw, systemId: sys.id } : { ...eff, systemId: sys.id };
       });
 
+      const fallbackPrimary =
+        nextList.find((item) => !item.cleared && item.detectedBy !== 'inherited') ??
+        nextList[0] ??
+        prev.timeSignature;
       const resolvedMap = resolveEffectiveTimeSignaturesBySystem(
         prev.systems,
-        prev.timeSignature,
+        fallbackPrimary,
         nextList
       );
       const syncedList = nextList.map((item) => {
