@@ -1041,9 +1041,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
   const currentProcessPageIndex = processedPageNumbers.indexOf(activePdfPageKey);
 
   useEffect(() => {
-    if (currentProcessPageIndex >= 0) {
-      setPageJumpInput(String(currentProcessPageIndex + 1));
-    }
+    setPageJumpInput(currentProcessPageIndex >= 0 ? String(currentProcessPageIndex + 1) : '1');
   }, [currentProcessPageIndex]);
 
   const [toolMode, setToolMode] = useState<OverlayToolMode>('select');
@@ -2436,7 +2434,10 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
   };
 
   const commitPageJumpInput = () => {
-    if (processedPageNumbers.length === 0) return;
+    if (processedPageNumbers.length === 0) {
+      setPageJumpInput('1');
+      return;
+    }
     const parsed = parseInt(pageJumpInput, 10);
     if (Number.isNaN(parsed)) {
       setPageJumpInput(String(Math.max(1, currentProcessPageIndex + 1)));
@@ -6509,9 +6510,11 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
     });
   }, [session]);
 
-  const showPageJumpControl =
-    processedPageNumbers.length > 0 &&
-    (isMultiPagePdf || processedPageNumbers.length > 1 || isAppendingPage);
+  const pageSelectorTotal = Math.max(1, processedPageNumbers.length);
+  const pageSelectorTooltip =
+    processedPageNumbers.length > 0
+      ? wt.processedPdfPagesTitle(processedPageNumbers.join(', '), activePdfPageKey)
+      : wt.jumpToPageAria;
 
   const buildFallbackLyricBand = (
     sys: GuidedStaffSystem,
@@ -8917,32 +8920,30 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
 
   const renderBreadcrumbBar = () => (
     <header className="w-full shrink-0 bg-white border-b border-slate-200 px-3 pt-1.5 pb-1 flex items-start gap-2 relative z-30">
-      {showPageJumpControl && (
-        <div
-          className="h-8 flex items-center gap-1.5 pr-2.5 border-r border-slate-200 shrink-0 text-xs"
-          title={wt.processedPdfPagesTitle(processedPageNumbers.join(', '), activePdfPageKey)}
-        >
-          <span className="text-slate-600 font-medium whitespace-nowrap">{wt.pageWord}</span>
-          <input
-            type="number"
-            aria-label={wt.jumpToPageAria}
-            min={1}
-            max={processedPageNumbers.length}
-            value={pageJumpInput}
-            onChange={(e) => setPageJumpInput(e.target.value)}
-            onBlur={commitPageJumpInput}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.currentTarget.blur();
-              }
-            }}
-            className="w-11 h-7 px-1.5 text-center font-mono tabular-nums text-xs bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-          />
-          <span className="font-mono tabular-nums text-slate-500 whitespace-nowrap">
-            /{processedPageNumbers.length}
-          </span>
-        </div>
-      )}
+      <div
+        className="h-8 flex items-center gap-1.5 pr-2.5 border-r border-slate-200 shrink-0 text-xs"
+        title={pageSelectorTooltip}
+      >
+        <input
+          type="number"
+          aria-label={wt.jumpToPageAria}
+          min={1}
+          max={pageSelectorTotal}
+          disabled={pageSelectorTotal <= 1}
+          value={pageJumpInput}
+          onChange={(e) => setPageJumpInput(e.target.value)}
+          onBlur={commitPageJumpInput}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.currentTarget.blur();
+            }
+          }}
+          className="w-11 h-7 px-1.5 text-center font-mono tabular-nums text-xs bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-default [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+        />
+        <span className="font-mono tabular-nums text-slate-500 whitespace-nowrap">
+          /{pageSelectorTotal}
+        </span>
+      </div>
 
       <nav
         ref={breadcrumbNavRef}

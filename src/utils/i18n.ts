@@ -421,7 +421,6 @@ export function getNoteTypeLabels(lang: UiLanguage) {
 export interface WorkbenchStrings {
   workflowAria: string;
   stepWord: string;
-  pageWord: string;
   completedAria: string;
   jumpToPageAria: string;
   processedPdfPagesTitle: (pages: string, active: number) => string;
@@ -590,7 +589,6 @@ const WORKBENCH_STRINGS: Record<UiLanguage, WorkbenchStrings> = {
   en: {
     workflowAria: 'Guided recognition workflow',
     stepWord: 'Step',
-    pageWord: 'Page',
     completedAria: 'Completed',
     jumpToPageAria: 'Jump to processed page',
     processedPdfPagesTitle: (pages, active) =>
@@ -775,7 +773,6 @@ const WORKBENCH_STRINGS: Record<UiLanguage, WorkbenchStrings> = {
   de: {
     workflowAria: 'Geführter Erkennungs-Workflow',
     stepWord: 'Schritt',
-    pageWord: 'Seite',
     completedAria: 'Abgeschlossen',
     jumpToPageAria: 'Zur bearbeiteten Seite springen',
     processedPdfPagesTitle: (pages, active) =>
