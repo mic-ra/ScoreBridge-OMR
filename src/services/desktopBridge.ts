@@ -24,6 +24,7 @@ import {
   sanitizeGitHubHttpsUrl,
   type GitHubUpdateCheckResult,
 } from '../utils/githubUpdateChecker.ts';
+import { isEditableKeyboardTarget } from '../utils/keyboard.ts';
 import {
   detectHarmoniesInTauri,
   detectInstrumentsInTauri,
@@ -486,6 +487,8 @@ export async function openExternalGitHubUrl(url: string): Promise<void> {
   window.open(safeUrl, '_blank', 'noopener,noreferrer');
 }
 
+let pendingFocusRestoreTimers: number[] = [];
+
 export function restoreDesktopWindowFocus(): void {
   if (typeof document !== 'undefined') {
     const active = document.activeElement;
@@ -500,5 +503,31 @@ export function restoreDesktopWindowFocus(): void {
     void invokeTauri<void>('focus_main_window', undefined).catch(() => {
       // Ignore transient focus errors if the window is closing or unavailable.
     });
+  }
+}
+
+export function restoreDesktopWindowFocusAfterDialog(): void {
+  if (typeof window !== 'undefined') {
+    for (const id of pendingFocusRestoreTimers) {
+      window.clearTimeout(id);
+    }
+    pendingFocusRestoreTimers = [];
+  }
+  restoreDesktopWindowFocus();
+  if (typeof window === 'undefined' || !isTauriRuntime()) {
+    return;
+  }
+  for (const delayMs of [80, 220]) {
+    const timerId = window.setTimeout(() => {
+      pendingFocusRestoreTimers = pendingFocusRestoreTimers.filter((id) => id !== timerId);
+      if (
+        typeof document !== 'undefined' &&
+        (document.visibilityState !== 'visible' || isEditableKeyboardTarget(document.activeElement))
+      ) {
+        return;
+      }
+      restoreDesktopWindowFocus();
+    }, delayMs);
+    pendingFocusRestoreTimers.push(timerId);
   }
 }

@@ -217,7 +217,22 @@ fn desktop_heartbeat(state: State<'_, AppState>) {
 #[tauri::command]
 fn focus_main_window(app: tauri::AppHandle) {
     if let Some(main_win) = app.get_webview_window("main") {
+        if main_win.is_minimized().unwrap_or(false) || !main_win.is_visible().unwrap_or(true) {
+            return;
+        }
         let _ = main_win.set_focus();
+        #[cfg(windows)]
+        {
+            let _ = main_win.with_webview(|webview| {
+                // Closing a native modal file dialog (<input type="file">) often
+                // returns activation only to the outer host HWND; MoveFocus pushes
+                // keyboard focus back into WebView2's inner control.
+                // COREWEBVIEW2_MOVE_FOCUS_REASON::default() == PROGRAMMATIC (0).
+                unsafe {
+                    let _ = webview.controller().MoveFocus(Default::default());
+                }
+            });
+        }
     }
 }
 

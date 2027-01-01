@@ -23,6 +23,7 @@ import {
   detectLyricBands,
   detectLyrics,
   restoreDesktopWindowFocus,
+  restoreDesktopWindowFocusAfterDialog,
   runGuidedStep,
 } from '../services/desktopBridge.ts';
 import { isEditableKeyboardTarget } from '../utils/keyboard.ts';
@@ -9085,8 +9086,7 @@ export const GuidedOmrWorkspace: React.FC<GuidedOmrWorkspaceProps> = ({
                   if (file) onSelectFile(file);
                   e.target.value = '';
                   e.currentTarget.blur();
-                  restoreDesktopWindowFocus();
-                  window.setTimeout(restoreDesktopWindowFocus, 60);
+                  restoreDesktopWindowFocusAfterDialog();
                 }}
               />
               {isSourceLoading ? (
