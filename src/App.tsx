@@ -163,9 +163,18 @@ export default function App() {
     };
     document.addEventListener('fullscreenchange', onFsChange);
     window.addEventListener('keydown', onKeyDown);
+    const preventFileNavigation = (e: DragEvent) => {
+      if (e.dataTransfer?.types?.includes('Files')) {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('dragover', preventFileNavigation);
+    window.addEventListener('drop', preventFileNavigation);
     return () => {
       document.removeEventListener('fullscreenchange', onFsChange);
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('dragover', preventFileNavigation);
+      window.removeEventListener('drop', preventFileNavigation);
     };
   }, [isAppFullscreen, settingsMenuOpen, shortcutsModalOpen, toggleAppFullscreen]);
 

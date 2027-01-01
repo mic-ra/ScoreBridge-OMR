@@ -21,7 +21,8 @@
         "visible": false,
         "center": true,
         "resizable": true,
-        "zoomHotkeysEnabled": true
+        "zoomHotkeysEnabled": true,
+        "dragDropEnabled": false
       }
     ],
     "security": {
