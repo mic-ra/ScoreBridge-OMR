@@ -4,7 +4,7 @@ ScoreBridge OMR uses a **full-viewport layout** so the scanned sheet music gets 
 
 ## Layout Overview
 
-- **Top Breadcrumb Bar:** Spans the full window width with Steps `1` through `15` (auto-scrolls to keep the active step visible), with the app-wide **Fullscreen** toggle (`Shift+F`, works on all Steps `1–15` independent of the overlay editor) directly to the left of the **Settings** button (which also includes the **Shortcut cheatsheet** dialog) docked on the right.
+- **Top Breadcrumb Bar:** Spans the full window width with a compact **page selector** on the left (visible across all 15 steps without a "Page" label; disabled when `<= 1` page is loaded) and Steps `1` through `15` (auto-scrolls to keep the active step visible), with the app-wide **Fullscreen** toggle (`Shift+F`, works on all Steps `1–15` independent of the overlay editor) directly to the left of the **Settings** button (which also includes the **Shortcut cheatsheet** dialog) docked on the right.
 - **Overlay Canvas (Center/Left):** Takes all remaining width and height beside the right panel. In Step 15 it is replaced by the full-size confirmed score preview. Supports **pinch-to-zoom** via trackpad gestures or 2-finger touchscreen pinch.
 - **Right Side Panel (`<aside>`):** Docked flush to the right edge at full height below the breadcrumb bar. Shows controls for the active step (scroll lists expand dynamically to use available vertical space) plus the **Auto-detection target bar** pinned above **`← Back` / `Next →`** at the bottom.
   - **Drag-to-Resize:** Drag the vertical separator on the left edge of the right side panel to resize it smoothly between **`280 px`** and **`760 px`** (capped at `65%` of window width).

@@ -53,4 +53,4 @@ In **Step 12 (Akkorde)** and **Step 14 (Liedtext)**, the search-band adjustment 
 1. Select page 1 in **Step 1 (Upload)** and walk through Steps 2–15.
 2. In **Step 15 (Partitur)**, use the **next page selector** to pick another page from the same PDF.
 3. Repeat Steps 2–15 — ScoreBridge OMR merges completed pages continuously with sequential measure numbers into a single MusicXML 4.0 export.
-4. Use the **page jump field** next to the top breadcrumb to switch between processed pages.
+4. Use the compact **page selector** next to the top breadcrumb (always visible across all steps; enabled once more than one page is processed) to switch between processed pages.

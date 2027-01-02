@@ -27,7 +27,7 @@
 | :--- | :--- |
 | `get_desktop_status` | Desktop version, portable flag, `uiLanguage`, `musescoreDetectedPath`, `autoCheckUpdates`, fixed `githubRepo` |
 | `desktop_heartbeat` | Keep-alive heartbeat |
-| `focus_main_window` | Reclaim native window keyboard focus after OS file dialogs or drag-and-drop |
+| `focus_main_window` | Reclaim native window and inner WebView2 keyboard focus (`MoveFocus(PROGRAMMATIC)` on Windows) after OS file dialogs or drag-and-drop |
 | `update_desktop_settings` | Atomically persist `uiLanguage`, `musescorePath`, and `autoCheckUpdates` to `runtime-config.json` |
 | `check_desktop_updates` | Check `mic-ra/ScoreBridge-OMR` releases/tags on GitHub (`reqwest`, `rustls-tls`, 8 s timeout) |
 | `open_in_musescore` | Validate and atomically write `.musicxml`, then launch MuseScore without a shell |
@@ -67,4 +67,4 @@ The workflow **`.github/workflows/build-windows-installer.yml`** enforces:
 
 1. Bump the version consistently across `package.json`, `rust/Cargo.toml`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` (including window title), `index.html`, fallback constants (`vite.config.ts`, `src/App.tsx`, `src/utils/githubUpdateChecker.ts`), `README.md`, `PRD.md`, and `wiki/`.
 2. Verify with `npm run check:version`, `npm run lint`, `npm run build`, and `cargo test --manifest-path src-tauri/Cargo.toml`.
-3. Push to `main` (triggers CI, **Sync GitHub Wiki**, and **Build Windows Installer & Portable**) and create a matching Git tag/release (for example `v3.2.2`) attaching the 4 inner release files (`.zip`, `.zip.sha256`, `.exe`, `.exe.sha256`).
+3. Push to `main` (triggers CI, **Sync GitHub Wiki**, and **Build Windows Installer & Portable**) and create a matching Git tag/release (for example `v3.2.3`) attaching the 4 inner release files (`.zip`, `.zip.sha256`, `.exe`, `.exe.sha256`).

@@ -14,7 +14,7 @@ function readPackageVersion(): string {
   } catch {
     // Fallback below
   }
-  return '3.2.2';
+  return '3.2.3';
 }
 
 export default defineConfig(() => {

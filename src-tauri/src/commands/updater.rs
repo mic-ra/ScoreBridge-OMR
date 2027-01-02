@@ -276,7 +276,7 @@ pub async fn check_github_updates(current_version_raw: &str) -> Result<GitHubUpd
         .or_else(|| trimmed.strip_prefix('V'))
         .unwrap_or(trimmed);
     let current_version = if current_version.is_empty() {
-        "3.2.2"
+        "3.2.3"
     } else {
         current_version
     };
@@ -469,15 +469,15 @@ mod tests {
     #[test]
     fn classifies_release_assets() {
         assert_eq!(
-            classify_release_asset("ScoreBridgeOMR-Portable-v3.2.2-x64.zip"),
+            classify_release_asset("ScoreBridgeOMR-Portable-v3.2.3-x64.zip"),
             "portable"
         );
         assert_eq!(
-            classify_release_asset("ScoreBridgeOMR-Setup-v3.2.2-x64.exe"),
+            classify_release_asset("ScoreBridgeOMR-Setup-v3.2.3-x64.exe"),
             "installer"
         );
         assert_eq!(
-            classify_release_asset("ScoreBridgeOMR-Setup-v3.2.2-x64.exe.sha256"),
+            classify_release_asset("ScoreBridgeOMR-Setup-v3.2.3-x64.exe.sha256"),
             "checksum"
         );
     }
